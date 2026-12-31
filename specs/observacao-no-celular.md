@@ -2,6 +2,8 @@
 
 > **Nota da rodada 349 (2026-12-30, `specs/observacao-linha-nova-e-pergunta.md`)**: os resíduos 1 e 3 daqui estão fechados. O toque no cardápio cria uma linha sem observação quando a que existe tem, e o mais da linha continua somando nela: a parte do
 > critério 12 sobre tocar no produto de novo e o primeiro caso da seção 6 deixaram de valer. Tirar a observação do cliente, na linha do pedido da mesa, pergunta antes.
+>
+> **Nota da rodada 350 (2026-12-31, `specs/montar-de-novo-com-observacao.md`)**: o resíduo 2 daqui está fechado. O item que trava porque a escolha acabou é montado de novo no mesmo lugar, com a quantidade e a observação. No critério 17, a observação dele continua só para ler, e agora vai com o item novo.
 
 ## 1. Escopo
 Decisão do dono de 2026-12-30, em resposta a "O celular do garçom não tem onde escrever observação. Quer que eu coloque um campo igual ao Obs. do computador?": sim.
@@ -189,7 +191,7 @@ Só tela: sem migration e sem mudança no banco. Pode ir para a `main` quando a 
 ### Resíduos
 1. **(Fechado pela rodada 349)** **O segundo toque no mesmo produto leva a observação do primeiro, nas duas telas.** Escrito "sem gelo" num Chope, tocar em Chope de novo faz dois "sem gelo", e não há como pôr um com e um sem no mesmo pedido. É como o computador sempre foi, e o pedido foi não mudar as duas telas
    por conta própria. **Recomendação**: o toque no cardápio cria uma linha sem observação quando a que existe tem, e o mais da linha continua somando nela, como já é na do pedido da mesa. A regra é uma só (`acrescentar`), e a decisão é do dono.
-2. **O item que precisa ser montado de novo perde a observação** (a escolha acabou): ela sai com ele, à vista, e a pessoa escreve outra vez. O manual diz. Levar a observação para o item novo, ou dizê-la no aviso, vale uma rodada curta.
+2. **(Fechado pela rodada 350, `specs/montar-de-novo-com-observacao.md`)** **O item que precisa ser montado de novo perde a observação** (a escolha acabou): ela sai com ele, à vista, e a pessoa escreve outra vez. O manual diz. Levar a observação para o item novo, ou dizê-la no aviso, vale uma rodada curta.
 3. **(Fechado pela rodada 349)** **Tirar a observação do cliente na linha dele não avisa**, no celular e na Frente de Caixa. É um toque, ao lado do texto. Vale perguntar antes, ou avisar depois, nas duas telas.
 4. **O ramo da frase sem campo de observação ficou sem uso** em `avisoDoQueFicou`: as duas telas passam `escreveObs`. Dá para tirar o parâmetro.
 5. **Uma palavra comprida demais para a largura do cartão, sem espaço, sai dele na cozinha do computador** quando o item não abre o Acabou. Já era assim pela Frente de Caixa, e a tela da cozinha é só leitura nesta rodada.

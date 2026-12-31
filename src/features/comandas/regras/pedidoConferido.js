@@ -9,6 +9,8 @@
 //   que o item pode já estar numa comanda (`marcasQueFicam`, em carrinhoGuardado.js).
 // - O que não pode ir como está fica no pedido, marcado, e trava o envio até a pessoa
 //   tirar: nada some do pedido sem ela ver.
+// - Se o que trava é uma escolha, o item da pessoa se monta de novo no mesmo lugar (rodada 350,
+//   montarDeNovo.js, que acrescenta `montar` e `obs` à mudança dele).
 // - O pedido montado não é reescrito: a conta é refeita sobre ele a cada mudança do
 //   catálogo. O preço de antes continua lá para a tela dizer, também depois de outro
 //   recarregar, e trocar o preço não conta como a pessoa mexer no carrinho (as marcas
@@ -42,7 +44,7 @@ export const semMarcasDaTela = ({ _key, doAparelho: _doAparelho, levadoAoCaixa: 
 const naoVai = ({ situacao }) => situacao === "fora" || situacao === "remontar";
 
 /** O item como a tela o chama: o nome e, entre parênteses, o que foi escolhido. */
-function nomeDoItem(item) {
+export function nomeDoItem(item) {
   const escolhas = escolhasDoItem(item).map((e) => (e.qtd > 1 ? `${e.qtd}× ${e.nome}` : e.nome)).join(", ");
   return escolhas ? `${item.name} (${escolhas})` : item.name;
 }
@@ -132,25 +134,28 @@ const REFAZER_O_DA_MESA = {
 export const comoRefazerODaMesa = (caminho, semInternet) => `${semInternet ? "espere a internet voltar e só então " : ""}${REFAZER_O_DA_MESA[caminho]}`;
 const paraTrocar = (caminho, semInternet) => `Avise a mesa. Para trocar, ${comoRefazerODaMesa(caminho, semInternet)}`;
 
-/** O que fazer com o item que não pode ir, além de tirar: montar de novo, avisar a mesa que mandou o pedido. */
-const oQueFazer = ({ situacao, parte, mesa, semInternet }) => {
+/** O que fazer com o item que não pode ir, além de tirar: montar de novo, ou por que agora não dá, e avisar a mesa que mandou o pedido. */
+const oQueFazer = ({ situacao, parte, mesa, semInternet, montar }) => {
   if (mesa) return ` ${situacao === "fora" ? "Avise a mesa." : paraTrocar(mesa, semInternet)}`;
   if (situacao !== "remontar") return "";
+  if (montar?.porque) return ` ${montar.porque}`;
   return parte ? " Monte de novo com outra escolha." : " Monte de novo.";
 };
 
 /** "Pão", ou "3× Pão": como a faixa do pedido da mesa e a lista de esperas escrevem. */
-const comQuantidade = ({ nome, qtd }) => (qtd > 1 ? `${qtd}× ${nome}` : nome);
+export const comQuantidade = ({ nome, qtd }) => (qtd > 1 ? `${qtd}× ${nome}` : nome);
 
 /**
  * Uma mudança, com o nome do item: "Suco mudou de preço: era R$ 10,00, agora é R$ 12,00.". O que
  * trava diz também quantos eram, quando passa de um: a quantidade sai com o item, e quem vai
- * montar de novo precisa dela (ajuste da revisão).
+ * montar de novo precisa dela (ajuste da revisão). E a observação do que se monta de novo (`obs`):
+ * é ela que diz qual dos dois é (rodada 350).
  */
 export function fraseDaMudanca(mudanca) {
-  const { situacao, nome, qtd, de, para, porque, parte } = mudanca;
+  const { situacao, nome, qtd, de, para, porque, parte, obs = [] } = mudanca;
   if (situacao === "mudou") return `${nome} mudou de preço: era ${formatarReais(de)}, agora é ${formatarReais(para)}.`;
-  return `${parte || qtd > 1 ? `${comQuantidade(mudanca)}: ` : ""}${porque}${oQueFazer(mudanca)}`;
+  const leva = obs.length > 0 ? ` “${obs.join(", ")}”` : "";
+  return `${parte || qtd > 1 || leva ? `${comQuantidade(mudanca)}${leva}: ` : ""}${porque}${oQueFazer(mudanca)}`;
 }
 
 /** A mesma mudança na linha do item no carrinho, onde o nome, a quantidade e o preço de agora já estão escritos. */
@@ -158,6 +163,9 @@ export function fraseNaLinha(mudanca) {
   if (mudanca.situacao === "mudou") return `Mudou de preço, era ${formatarReais(mudanca.de)}.`;
   return `${mudanca.porque}${oQueFazer(mudanca)}`;
 }
+
+/** Há item que dá para montar de novo aqui (rodada 350): as frases dizem as duas saídas, e não só a de tirar. */
+export const daParaMontar = (mudancas) => mudancas.some((m) => m.montar?.pode);
 
 /**
  * A linha fixa embaixo da lista do carrinho: o que fazer com o que trava, e que o total já é
@@ -167,7 +175,7 @@ export function resumoDasMudancas(mudancas) {
   const travam = mudancas.filter((m) => m.trava).length;
   const precos = mudancas.length - travam;
   const partes = [];
-  if (travam > 0) partes.push(`Para lançar, tire do pedido ${plural(travam, "o item que não pode ir", `os ${travam} itens que não podem ir`)}.`);
+  if (travam > 0) partes.push(`Para lançar, ${daParaMontar(mudancas) ? "monte de novo ou tire" : "tire"} do pedido ${plural(travam, "o item que não pode ir", `os ${travam} itens que não podem ir`)}.`);
   if (precos > 0) partes.push(`${precos} ${plural(precos, "item mudou", "itens mudaram")} de preço, e o total já é o de agora.`);
   return partes.length > 0 ? partes.join(" ") : null;
 }

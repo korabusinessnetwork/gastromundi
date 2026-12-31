@@ -52,6 +52,7 @@ import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
 import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
 import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
+import SeguraOToque from "@/pages/mobile/sheets/escolhas/SeguraOToque";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import TransferirItensSheet from "@/pages/mobile/sheets/comanda/TransferirItensSheet";
 import MudarMesaSheet from "@/pages/mobile/sheets/comanda/MudarMesaSheet";
@@ -70,7 +71,7 @@ export default function MobilePage() {
     aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
-    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
+    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, montarDeNovo, conferindoCarrinho, conferindoEsperas,
     transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar, mudarMesa,
     manuaisNoAviso, setManuaisNoAviso,
   } = tela;
@@ -317,7 +318,15 @@ export default function MobilePage() {
   // O item do pedido da mesa por escolher não está no carrinho, e ainda vai para a comanda: o
   // aviso de tirar outro dele não pode dizer que não sobrou nada (ajuste 1 da rodada 316).
   const faltaEscolher = tela.pedidoDaMesa.naMao?.porEscolher.length > 0;
-  const tirarDoPedido = (chave) => tirarForaDaVenda(chave, { faltaEscolher });
+  // Com dois itens travados, o de baixo sobe para o lugar do que saiu: o segundo toque o levaria também (rodada 350).
+  const tirarDoPedido = (chave) => {
+    tirarForaDaVenda(chave, { faltaEscolher });
+    montarDeNovo.segurarOToque();
+  };
+  const tirarDaEspera = (comanda) => {
+    tirarForaDaEspera(comanda);
+    montarDeNovo.segurarOToque();
+  };
   const nomeLanc = lancComanda.trim();
   const existeLanc = mapa[nomeLanc];
   const textoConfirmarLancar =
@@ -496,6 +505,10 @@ export default function MobilePage() {
         />
       ) : null}
 
+      {/* Rodada 350: a mesma folha monta de novo, no lugar dele, o item que travou porque a escolha acabou. */}
+      {montarDeNovo.folha ? <EscolhasSheet {...montarDeNovo.folha} /> : null}
+      {montarDeNovo.toques > 0 ? <SeguraOToque key={montarDeNovo.toques} /> : null}
+
       <CarrinhoSheet
         aberto={cartAberto}
         fechouSozinho={cartFechouSozinho}
@@ -519,6 +532,7 @@ export default function MobilePage() {
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
         onTirar={tirarDoPedido}
+        onMontar={montarDeNovo.doCarrinho}
         observacao={observacao}
         porLer={tela.pedidoDaMesa.porLer}
       />
@@ -547,6 +561,7 @@ export default function MobilePage() {
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
         onTirar={() => tirarDoPedido()}
+        onMontar={(mudanca) => montarDeNovo.doCarrinho(cartItems[mudanca.indice]._key, mudanca)}
         conferindo={conferindoCarrinho}
         daComanda={existeLanc}
       />
@@ -564,7 +579,8 @@ export default function MobilePage() {
           })
         }
         onEnviarTodos={enviarEsperas}
-        onTirar={tirarForaDaEspera}
+        onTirar={tirarDaEspera}
+        onMontar={montarDeNovo.daEspera}
         enviando={salvando}
         conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
