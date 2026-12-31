@@ -41,10 +41,14 @@ export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou
     const relogio = setTimeout(() => setRecado(null), MS_DO_RECADO);
     return () => clearTimeout(relogio);
   }, [recado]);
-  // Fechada a folha, ou aberta a de outra comanda, a janela e o recado eram da de antes.
+  // Fechada a folha, ou aberta a de outra comanda, a janela e o recado eram da de antes. O que o lançamento tem a dizer da
+  // comanda que abre em seguida sai na folha dela.
+  const aoAbrir = useRef(null);
   useEffect(() => {
+    const deixado = daFolha !== null && aoAbrir.current?.id === daFolha ? aoAbrir.current : null;
+    if (daFolha !== null) aoAbrir.current = null;
     setJanela(null);
-    setRecado(null);
+    setRecado(deixado && { texto: deixado.texto, erro: false });
   }, [daFolha]);
 
   const dizer = (id, texto, erro = false) => {
@@ -109,6 +113,8 @@ export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou
     janela,
     salvando,
     recado,
+    /** O que a folha desta comanda diz assim que abrir. */
+    dizerAoAbrir: (id, texto) => { aoAbrir.current = { id, texto }; },
     abrir: (comanda) => { setRecado(null); setJanela(comanda); },
     fechar: () => setJanela(null),
     salvar,

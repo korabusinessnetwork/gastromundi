@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  LETRAS_DA_MESA, limparMesa, mesaEApelido, mudancaDaMesa, mesaNovaNaFila, mesaDoLancamento, registroDaMesa, textoDaMesaMudada, textoDaMesaQueJaTinha,
+  LETRAS_DA_MESA, limparMesa, mesaEApelido, mudancaDaMesa, mesaNovaNaFila, mesaDaEspera, mesaDoLancamento, registroDaMesa, textoDaMesaMudada, textoDaMesaQueJaTinha,
 } from "./mesaDaComanda";
 
 // Rodada 347: o garçom muda a mesa e o apelido da comanda pelo celular, sem senha.
@@ -98,8 +98,14 @@ describe("a mesa no lançamento", () => {
     expect(mesaDoLancamento(undefined, { mesa: "9", apelido: "" })).toEqual({ mesa: "9", apelido: "" });
   });
 
+  it("a espera separa o que a pessoa escreveu do que é da comanda, que só serve para abrir uma nova", () => {
+    expect(mesaDaEspera(DOZE, { mesa: "9", apelido: "Rui" })).toEqual({ mesa: "", apelido: "", daComanda: { mesa: "5", apelido: "João" } });
+    expect(mesaDaEspera({ ...DOZE, apelido: null }, { mesa: "9", apelido: " Rui " })).toEqual({ mesa: "", apelido: "Rui", daComanda: { mesa: "5", apelido: "" } });
+    for (const semNada of [undefined, { ...DOZE, mesa: "", apelido: null }]) expect(mesaDaEspera(semNada, { mesa: " 9 ", apelido: "" })).toEqual({ mesa: "9", apelido: "" });
+  });
+
   it("a comanda que o celular ainda não conhecia já tinha outra mesa: a tela diz qual ficou", () => {
-    expect(textoDaMesaQueJaTinha(DOZE, "9")).toBe("A Comanda 12 já estava na Mesa 5.");
+    expect(textoDaMesaQueJaTinha(DOZE, "9")).toBe("A Comanda 12 já estava na Mesa 5, e a Mesa 9 não valeu.");
     for (const igual of ["5", " 5 ", "05", "Mesa 5", ""]) expect(textoDaMesaQueJaTinha(DOZE, igual), igual).toBe("");
     expect(textoDaMesaQueJaTinha({ ...DOZE, mesa: "" }, "9")).toBe("");
   });

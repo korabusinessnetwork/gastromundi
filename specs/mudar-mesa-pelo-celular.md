@@ -127,7 +127,7 @@ Do ajuste 1 da revisão:
 - **"Mesa 5" escrito na mesa**: a folha, a lista e as frases dizem "Mesa 5", e não "Mesa Mesa 5". O papel e a cozinha do celular continuam pondo "Mesa" na frente, como sempre.
 - **A mesma mesa que outra pessoa acabou de pôr**: grava, a tela diz a mesa, e não há registro nem aviso de papel, porque nada mudou.
 - **A comanda paga em outro aparelho no meio da gravação**: a tela diz que ela saiu da lista, e não que está na mesa nova.
-- **O pedido em espera guardado com a mesa de antes**: ao ser enviado não muda a comanda, porque a espera só preenche a mesa vazia.
+- **O pedido em espera guardado com a mesa de antes**: ao ser enviado não muda a comanda. A mesa e o apelido que eram dela vão à parte, e só servem para a comanda que a espera vier a abrir; o que a pessoa escreveu continua preenchendo o que está vazio (seção 13).
 - **Outra pessoa entra no mesmo aparelho no meio da gravação**: o provedor já manda a mudança para a fila do estabelecimento de quem pediu (rodada 235), e nada é registrado com o login de quem entrou.
 - **A mensagem comprida em 360x640 com a conta pedida**: a frase ocupa até 78 px por 10 segundos e a lista de itens encolhe; os botões não saem do lugar.
 - **O caixa que abre em outro aparelho** só chega ao celular quando a pessoa volta para o app ou quando o tempo real volta (rodada 1.3). É como o aviso sempre funcionou, e por isso existe o Verificar de novo.
@@ -241,7 +241,8 @@ recusa `comanda_fechada` já é tratada aqui. Voltar para a versão anterior nã
 4. **O banco aceita, pela API, mesa e apelido no espelho do delivery.** Nenhuma tela faz isso, e o efeito é um texto errado no cartão da cozinha do próprio estabelecimento. **Correção proposta**: incluir `mesa` e `apelido` na comparação do ramo `dlv_` da `comanda_do_delivery_so_pelo_servidor`, numa migration.
 5. **Sem internet, o histórico não guarda a mudança**, como não guarda o lançamento feito sem ela: o registro é mandado uma vez e não vai para a fila. O manual e o texto do PDV.md dizem isso (ajuste 1).
 6. **O mapa compara a mesa letra por letra**: "08" ou "Mesa 8" não acendem a mesa 8, também pela Frente de Caixa. O QR Code já compara do outro jeito (`mesmaMesa`), e o mapa podia usar a mesma regra.
-7. **O reenvio da fila que já está no meio** quando a segunda mudança chega ainda pode levar a mesa velha por último: são milésimos de segundo, e só com duas mudanças da mesma comanda em menos de um minuto, em volta da queda da internet. A saída é o banco comparar a hora, que é migration.
+7. **A mudança que já estava a caminho do banco** quando a segunda é salva ainda pode chegar por último, e a mesa velha vale: é o tempo de uma gravação, e só com duas mudanças da mesma comanda em volta da queda da internet. Antes da integração a janela era a passada inteira do reenvio (seção 13).
+   A saída para o que resta é o banco comparar a hora, que é migration.
 8. **A conta e o comprovante impressos não trazem a mesa**, nem antes nem agora: a venda é que guarda a mesa, e guarda a de quando foi cobrada.
 9. **A mudança de mesa que o banco recusa desfaz da tela o pedido lançado no meio** (visto na revisão, e confirmado: o banco com Chope e Batata, a tela só com Chope). O `updatePending` devolve a comanda inteira ao que era antes da mudança, e não só a mesa. É de antes desta rodada, em
    `src/context/ComandasProvider.jsx`, que é da rodada 348 enquanto ela corre. **Correção proposta**, no fim do `updatePending`, no lugar de `? anterior : o`:
@@ -249,7 +250,8 @@ recusa `comanda_fechada` já é tratada aqui. Voltar para a versão anterior nã
    - Por que o lançamento não espera a resposta da mesa, que era a outra saída: a espera pegaria toda rede lenta, que é comum, para evitar uma recusa que é rara. O garçom ficaria sem lançar numa comanda boa. E só cobriria o lançamento, e não a exclusão de item nem a transferência, que o mesmo desfazer apaga.
 10. **O erro de lançar também move o teclado, em tela alta**, e já era assim. A folha é presa embaixo: em 412x915 a frase "Em uso por Caio..." sobe o teclado de 366 para 312, e o primeiro dígito seguinte a tira e o desce de volta. Em 360x640 e 390x844 ele não se move, porque a folha já
    está na altura máxima. **Recomendação**: reservar o lugar do erro, ou tirá-lo só quando a pessoa lançar de novo. Não é desta rodada nem do pedido da revisão.
-11. **Manual da Frente de Caixa** (`vendas.js`, "Trocar a mesa"): não diz que é só ali, então não ficou errado. Vale acrescentar "O garçom também troca, pelo celular." O arquivo não é desta rodada.
+11. **Manual da Frente de Caixa** (`vendas.js`, "Trocar a mesa"): fechado na integração: o artigo diz que o garçom também troca, pelo celular.
+12. **O teclado parado não se explica em tela baixa** (seção 13).
 
 ## 10. Para o integrador
 Em `docs/03_REGRAS_DE_NEGOCIO/PDV.md`:
@@ -300,3 +302,15 @@ ganhou o caso da mensalidade e compara a frase inteira.
   virava "Toque em Salvar de novo" e "Tente de novo", e o manual prometia o histórico sem ressalva.
 - **11 mutações** do código novo, uma por vez, com o código restaurado e conferido: todas pegas.
 - `npm run lint` sem erro e sem aviso; `npm test` com 929 arquivos e 15948 testes, verde; `npm run build` limpo. Sem migration, sem banco e sem cenário.
+
+## 13. Integração (2026-12-30)
+A revisão aprovou o ajuste 1 com dois pontos menores, e a de segurança confirmou cinco achados, um deles médio. Corrigidos na integração, com teste visto falhando antes:
+
+1. **A mesa que não valeu ficava ilegível (segurança, média).** A frase saía no aviso verde do alto, atrás do fundo escurecido da folha que abre em seguida (contraste de 1,57 para 1, medido no Chrome). Agora sai na folha da comanda, no mesmo recado do Mudar mesa, e diz as duas: "A Comanda 7 já estava na Mesa 5, e a
+   Mesa 9 não valeu." Vale também sem item nenhum no pedido. Quem ia sair (Lançar e sair, ou o envio das esperas) não sai antes de ler: a frase termina em "Confira e toque em Sair de novo."
+2. **A espera devolvia o apelido apagado, e punha a mesa e o nome do cliente anterior na comanda reaberta.** O que era da comanda vai em `daComanda`, também no aparelho, e só entra na comanda que a espera abrir.
+3. **A mesa velha voltava durante toda a passada do reenvio.** `drenarFila` e `enviarOpsDaComanda` mandavam a cópia da fila feita no começo. Agora cada operação vai como está na fila na vez dela.
+4. **Fechar os manuais no iPhone sem botão**: a folga de baixo é somada aos 52 px, como na barra de abas.
+5. **A comanda que só tem apelido**: a frase dizia "toque em Informar mesa", e a janela não salva só o apelido. Agora diz "informe também a mesa".
+
+**Fica como resíduo 12**: em tela baixa (360x640), com o teclado parado porque outra pessoa pôs a mesa, a frase que explica fica abaixo da borda. Nada entra no lugar errado e o pedido lança normalmente.

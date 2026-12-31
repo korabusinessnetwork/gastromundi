@@ -84,7 +84,7 @@ body:has(.mobile-page__alto .aviso-por-ler) .aviso-internet-voltou {
   justify-content: center;
   gap: 8px;
   flex: none;
-  min-height: 52px;
+  min-height: calc(52px + env(safe-area-inset-bottom, 0px));
   padding: 0 16px env(safe-area-inset-bottom, 0px);
   border: none;
   border-top: 1px solid var(--gm-border);

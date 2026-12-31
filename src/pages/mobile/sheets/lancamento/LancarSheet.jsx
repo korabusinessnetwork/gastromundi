@@ -60,8 +60,11 @@ const LINHAS_ABC = [
 
 const AJUDA_DO_NOME = "Sai impresso na comanda como referência. Não substitui o número.";
 /** Sem o número nem o nome da mesa: os dois estão escritos em cima, e o tamanho deles mudaria a altura da frase. */
-const jaTem = (oQue, botao) => `Esta comanda já tem ${oQue}. Para trocar, abra a comanda e toque em ${botao}.`;
-const A_FRASE_MAIOR = jaTem("mesa e apelido", "Mudar mesa");
+const jaTem = (oQue, faca) => `Esta comanda já tem ${oQue}. Para trocar, abra a comanda e ${faca}.`;
+const MUDE = "toque em Mudar mesa";
+/** Sem mesa, a janela não salva só o apelido. */
+const INFORME = "informe também a mesa";
+const A_FRASE_MAIOR = jaTem("mesa e apelido", MUDE);
 
 export default function LancarSheet({
   aberto,
@@ -91,8 +94,7 @@ export default function LancarSheet({
   const nomeFixo = daComanda?.apelido || "";
   const valorNome = nomeFixo || (nome ?? "");
   const fixos = [mesaFixa && "mesa", nomeFixo && "apelido"].filter(Boolean).join(" e ");
-  // Na folha da comanda que ainda não tem mesa, o botão diz Informar mesa.
-  const ajuda = fixos ? jaTem(fixos, mesaFixa ? "Mudar mesa" : "Informar mesa") : AJUDA_DO_NOME;
+  const ajuda = fixos ? jaTem(fixos, mesaFixa ? MUDE : INFORME) : AJUDA_DO_NOME;
   const semValor = valorComanda.trim().length === 0;
   const travado = mudancas.some((m) => m.trava);
   const ctaDesabilitado = salvando || semValor || travado || conferindo;

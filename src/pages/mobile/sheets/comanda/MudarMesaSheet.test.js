@@ -15,6 +15,7 @@ function regras(css, classe, media = null) {
 const janela = ler("MudarMesaSheet.css");
 const folha = ler("DetalheComandaSheet.css");
 const guarda = ler("..", "..", "chrome", "Guarda.css");
+const pagina = ler("..", "..", "..", "MobilePage.css");
 const DEITADO = /max-height: 480px/;
 
 describe("a janela de mudar a mesa", () => {
@@ -46,5 +47,10 @@ describe("o aviso Caixa fechado com os Manuais", () => {
   it("deitado, o Manuais fica ao lado do Sair, que continua à vista", () => {
     expect(regras(guarda, "guarda__discretos")).toMatch(/flex-direction: column;/);
     expect(regras(guarda, "guarda__discretos", DEITADO)).toMatch(/flex-direction: row;/);
+  });
+
+  // Descontada dos 52 px, a folga de 34 px do iPhone sem botão deixava 20 px para o texto.
+  it("o Fechar os manuais soma a folga de baixo do aparelho, como a barra de abas", () => {
+    expect(regras(pagina, "mobile-page__fechar-manuais")).toMatch(/min-height: calc\(52px \+ env\(safe-area-inset-bottom, 0px\)\);/);
   });
 });

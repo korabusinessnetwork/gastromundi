@@ -76,11 +76,24 @@ export function registroDaMesa(comanda, { mesa }) {
 export const mesaDoLancamento = (comanda, { mesa, apelido }) => ({ mesa: comanda?.mesa || mesa.trim(), apelido: comanda?.apelido || apelido.trim() });
 
 /**
+ * A mesa e o apelido que vão com um pedido em espera. O que é da comanda vai à parte, em `daComanda`, e só serve para a que a
+ * espera vier a abrir. Até ela ser enviada, alguém pode apagar o apelido, ou a comanda ser paga e reaberta para outro cliente,
+ * e o que era dela não pode preencher a de agora.
+ *
+ * @param {object|undefined} comanda a aberta com o número digitado, se há
+ */
+export const mesaDaEspera = (comanda, { mesa, apelido }) => ({
+  mesa: comanda?.mesa ? "" : mesa.trim(),
+  apelido: comanda?.apelido ? "" : apelido.trim(),
+  ...(comanda?.mesa || comanda?.apelido ? { daComanda: { mesa: comanda.mesa || "", apelido: comanda.apelido || "" } } : {}),
+});
+
+/**
  * O pedido foi para uma comanda que outro aparelho abriu, e que já tinha outra mesa: a digitada não vale, e a tela diz
  * qual ficou. Vazio quando a mesa é a mesma, ou não foi digitada.
  */
 export const textoDaMesaQueJaTinha = (comanda, digitada) => (digitada.trim() && comanda.mesa && !mesmaMesa(comanda.mesa, digitada)
-  ? `A ${rotuloNaFrase(comanda.comanda)} já estava na ${rotuloDaMesa(comanda.mesa)}.` : "");
+  ? `A ${rotuloNaFrase(comanda.comanda)} já estava na ${rotuloDaMesa(comanda.mesa)}, e a ${rotuloDaMesa(digitada.trim())} não valeu.` : "");
 
 /** Onde cada operação da fila guarda a mesa. */
 const ONDE_NA_FILA = { insert: "payload", update: "changes", update_itens: "resto" };

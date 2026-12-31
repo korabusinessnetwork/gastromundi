@@ -56,7 +56,7 @@ const campoDaMesa = () => screen.queryByRole("button", { name: "Editar mesa" });
 const nome = () => screen.getByLabelText(/Nome \/ complemento/);
 const PORQUE = "Esta comanda já tem mesa e apelido. Para trocar, abra a comanda e toque em Mudar mesa.";
 const SO_MESA = "Esta comanda já tem mesa. Para trocar, abra a comanda e toque em Mudar mesa.";
-const SO_APELIDO = "Esta comanda já tem apelido. Para trocar, abra a comanda e toque em Informar mesa.";
+const SO_APELIDO = "Esta comanda já tem apelido. Para trocar, abra a comanda e informe também a mesa.";
 const DO_NOME = "Sai impresso na comanda como referência. Não substitui o número.";
 
 describe("a mesa na folha de lançar", () => {
@@ -156,6 +156,33 @@ describe("a mesa na folha de lançar", () => {
     expect(addPending.mock.calls[0][0]).toMatchObject({ comanda: "7", mesa: "5" });
   });
 
+  // Integração da rodada 347: a mesa e o apelido copiados da comanda só servem para a que a espera vier a abrir. Preenchendo a que
+  // já existe, o apelido apagado voltava, e a comanda reaberta para outro cliente ganhava a mesa e o nome de quem já foi embora.
+  it.each([
+    ["o apelido que alguém apagou não volta", { ...SETE, apelido: "" }],
+    ["a comanda reaberta para outro cliente não ganha a mesa nem o nome do anterior", { ...comanda("7"), id: "OUTRA" }],
+  ])("a espera não preenche a comanda com o que era dela: %s", async (_qual, agora) => {
+    await montar();
+    await abrirLancamento();
+    digitarComanda("7");
+    await clicar(/Deixar em espera/);
+    await redesenhar({ pending: [agora, OITO] });
+    await clicar(/1 pedido em espera/);
+    await clicar(/Enviar todos/);
+    expect(updatePending.mock.calls.map(([id, mudou]) => [id, Object.keys(mudou).sort()])).toEqual([[agora.id, ["items", "total"]]]);
+  });
+
+  it("o que a pessoa escreveu na espera continua preenchendo o que está vazio", async () => {
+    await montar([comanda("7", { mesa: "5" }), OITO]);
+    await abrirLancamento();
+    digitarComanda("7");
+    fireEvent.change(nome(), { target: { value: "Rui" } });
+    await clicar(/Deixar em espera/);
+    await clicar(/1 pedido em espera/);
+    await clicar(/Enviar todos/);
+    expect(updatePending.mock.calls[0]).toEqual(["ORDEM7", { apelido: "Rui" }]);
+  });
+
   it("a espera não leva a mesa velha de volta: a comanda mudou de mesa antes de ela ser enviada", async () => {
     await montar();
     await abrirLancamento();
@@ -214,15 +241,53 @@ describe("o teclado não sai do lugar com o número digitado", () => {
 describe("a comanda que outro aparelho abriu em outra mesa", () => {
   beforeEach(() => { buscarAberta.mockResolvedValue({ data: SETE, error: null }); });
 
-  it("o pedido vai para ela, e o aviso diz em que mesa ela está", async () => {
-    await montar([]);
-    await abrirLancamento();
+  const NAO_VALEU = "A Comanda 7 já estava na Mesa 5, e a Mesa 9 não valeu.";
+  const naMesaNove = async () => {
     digitarComanda("7");
     fireEvent.click(campoDaMesa());
     teclar("Teclado numérico da mesa", "9");
+  };
+  const naFolha = async (frase) => within(await screen.findByRole("dialog", { name: "Detalhe de Comanda 7" })).findByText(frase);
+
+  // Integração da rodada 347: no aviso verde do alto, a frase ficava atrás do fundo escurecido da folha que abre em seguida.
+  it("o pedido vai para ela, e a folha dela diz em que mesa ela está", async () => {
+    await montar([]);
+    await abrirLancamento();
+    await naMesaNove();
     await clicar("Criar e Lançar");
     expect(addPending).not.toHaveBeenCalled();
-    expect(screen.getByText("✓ Pedido enviado com sucesso! A Comanda 7 já estava na Mesa 5.")).toBeInTheDocument();
+    expect(screen.getByText("✓ Pedido enviado com sucesso!")).toBeInTheDocument();
+    expect(await naFolha(NAO_VALEU)).toBeInTheDocument();
+  });
+
+  it("sem item nenhum no pedido também, e a frase não passa para a folha de outra comanda", async () => {
+    await montar([OITO]);
+    await act(async () => { fireEvent.click(screen.getByRole("tab", { name: /Comandas/ })); });
+    await clicar(/^Comanda 7Vazio/);
+    fireEvent.click(campoDaMesa());
+    teclar("Teclado numérico da mesa", "9");
+    await clicar("Criar Comanda");
+    expect(await naFolha(NAO_VALEU)).toBeInTheDocument();
+    await clicar("Fechar");
+    await clicar(/^Comanda 8Vazio/);
+    expect(await screen.findByRole("dialog", { name: "Detalhe de Comanda 8" })).toBeInTheDocument();
+    expect(screen.queryByText(NAO_VALEU)).toBeNull();
+  });
+
+  it("no Lançar e sair, o sistema não sai antes de a pessoa ler", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const logout = vi.fn();
+    await montar([]);
+    await redesenhar({ logout });
+    await clicar(/Cerveja/);
+    await clicar("Sair");
+    await clicar("Lançar e sair");
+    await naMesaNove();
+    await clicar("Criar e Lançar");
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(logout).not.toHaveBeenCalled();
+    expect(await naFolha(`${NAO_VALEU} Confira e toque em Sair de novo.`)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it("na espera também", async () => {
@@ -234,7 +299,24 @@ describe("a comanda que outro aparelho abriu em outra mesa", () => {
     await clicar(/Deixar em espera/);
     await clicar(/1 pedido em espera/);
     await clicar(/Enviar todos/);
-    expect(screen.getByText("✓ 1 comanda(s) enviada(s)! A Comanda 7 já estava na Mesa 5.")).toBeInTheDocument();
+    expect(screen.getByText(`✓ 1 comanda(s) enviada(s)! ${NAO_VALEU}`)).toBeInTheDocument();
+  });
+
+  it("na espera de quem está saindo, o sistema não sai antes de a pessoa ler", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const logout = vi.fn();
+    await montar([]);
+    await redesenhar({ logout });
+    await abrirLancamento();
+    await naMesaNove();
+    await clicar(/Deixar em espera/);
+    await clicar("Sair");
+    await act(async () => { fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Revisar e enviar" })); });
+    await clicar(/Enviar todos/);
+    await act(async () => { vi.advanceTimersByTime(4000); });
+    expect(logout).not.toHaveBeenCalled();
+    expect(screen.getByText(`✓ 1 comanda(s) enviada(s)! ${NAO_VALEU} Confira e toque em Sair de novo.`)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it("com a mesma mesa, ou sem mesa digitada, o aviso é o de sempre", async () => {

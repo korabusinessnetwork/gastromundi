@@ -41,7 +41,7 @@ import { abrirCampo, comOQueEstaEscrito, comOsCamposFechados, semObservacao } fr
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
-import { mesaDoLancamento, textoDaMesaQueJaTinha } from "@/features/comandas/regras/mesaDaComanda";
+import { mesaDaEspera, mesaDoLancamento, textoDaMesaQueJaTinha } from "@/features/comandas/regras/mesaDaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { produtoNoCardapio, produtoVendavel } from "@/features/cardapio/regras/categoriasProduto";
 import { montarItemProdutoEscolhas } from "@/features/cardapio/regras/combos";
@@ -83,6 +83,8 @@ const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para s
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
 // o celular sair, quando a pessoa veio da pergunta de sair.
 const MS_ATE_SAIR_DEPOIS_DE_ENVIAR = 2000;
+/** Quem ia sair, e a tela segurou porque há o que ler (rodada 347). */
+const CONFIRA_E_SAIA = "Confira e toque em Sair de novo.";
 // O aviso que traz uma instrução a mais, além do que aconteceu, fica tempo de ler.
 const MS_DO_AVISO_COM_INSTRUCAO = 10000;
 
@@ -658,7 +660,7 @@ export function useMobilePage() {
    * aqui fica em `abertasSemItens` até receber os itens: parar por isso ou a gravação deles
    * falhar dá no mesmo, ela fica vazia no salão.
    */
-  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "", daComanda = null) => {
     let naFila = false;
     let order = mapa[nomeComanda];
 
@@ -682,8 +684,8 @@ export function useMobilePage() {
       order = {
         id: crypto.randomUUID(),
         comanda: nomeComanda,
-        mesa,
-        apelido: apelido || null,
+        mesa: mesa || daComanda?.mesa || "",
+        apelido: apelido || daComanda?.apelido || null,
         items: [],
         status: "open",
         total: 0,
@@ -700,7 +702,7 @@ export function useMobilePage() {
       // o banco gravava a ação como autor e "[object Object]" como a ação.
       logAction(currentUser?.username, "comanda:abrir", {
         msg: `Comanda aberta: ${nomeComanda}`, name: currentUser?.name, role: currentUser?.role,
-        comanda: nomeComanda, mesa,
+        comanda: nomeComanda, mesa: order.mesa,
       });
     } else {
       // Preenche mesa/apelido só se ainda estiverem vazios na comanda — não
@@ -767,10 +769,10 @@ export function useMobilePage() {
   // agora (rodada 315): a espera é conferida também, e continua dizendo quanto era. A
   // marca de levado ao caixa vai junto. A hora é a da última mudança: é dela que conta a
   // validade da espera guardada.
-  const juntarAsEsperas = (comanda, mesa, apelido) => setEsperas((prev) => carimbarEspera(
+  const juntarAsEsperas = (comanda) => setEsperas((prev) => carimbarEspera(
     adicionarEspera(
       prev,
-      { comanda, mesa, apelido, items: itensMontados, ...(marcaDoCarrinho.levadoAoCaixa ? { levadaAoCaixa: true } : {}) },
+      { comanda, ...mesaDaEspera(mapa[comanda], { mesa: lancMesa, apelido: lancApelido }), items: itensMontados, ...(marcaDoCarrinho.levadoAoCaixa ? { levadaAoCaixa: true } : {}) },
       { podeSomarEm },
     ),
     comanda, Date.now(),
@@ -807,7 +809,7 @@ export function useMobilePage() {
       // Rodada 314: o carrinho vira espera e sai do aparelho antes, pela camada
       // de dados, para a espera ocupar o lugar dele (a espera vem antes na cota).
       tirarCarrinhoDoAparelho(donoDoCarrinho, versaoDoCarrinho);
-      juntarAsEsperas(nomeComanda, mesa, apelido);
+      juntarAsEsperas(nomeComanda);
       setCartItems([]);
       setLancComanda("");
       setLancMesa("");
@@ -846,13 +848,16 @@ export function useMobilePage() {
         apelido
       );
       if (cartItems.length > 0) tirarCarrinhoDoAparelho(dono, versao);
-      const sair = sairDepoisDeLancar.current;
+      // O celular ainda não conhecia a comanda, e a mesa digitada não vale (rodada 347). Quem diz é a folha dela, que abre em
+      // seguida: o aviso do alto fica atrás do fundo escurecido. Quem ia sair lê antes.
+      const jaTinha = textoDaMesaQueJaTinha(updatedOrder, mesa);
+      const iaSair = sairDepoisDeLancar.current;
+      const sair = iaSair && (naFila || !jaTinha);
       sairDepoisDeLancar.current = false;
+      if (jaTinha) mudarMesa.dizerAoAbrir(updatedOrder.id, iaSair && !naFila ? `${jaTinha} ${CONFIRA_E_SAIA}` : jaTinha);
       if (cartItems.length > 0 && !sair) {
-        // O celular ainda não conhecia a comanda, e a mesa digitada não vale (rodada 347).
-        const jaTinha = textoDaMesaQueJaTinha(updatedOrder, mesa);
-        setToast(["✓ Pedido enviado com sucesso!", jaTinha].filter(Boolean).join(" "));
-        depois(() => setToast(""), jaTinha ? 6000 : 3000);
+        setToast("✓ Pedido enviado com sucesso!");
+        depois(() => setToast(""), 3000);
       }
       setCartItems([]);
       setLancComanda("");
@@ -891,7 +896,6 @@ export function useMobilePage() {
     // botão já fica travado, e isto vale para qualquer outro chamador.
     if (salvando) return;
     const nomeComanda = lancComanda.trim();
-    const { mesa, apelido } = mesaDoLancamento(mapa[nomeComanda], { mesa: lancMesa, apelido: lancApelido });
     if (!nomeComanda) {
       setLancErro("Informe o número ou nome da comanda.");
       return;
@@ -905,7 +909,7 @@ export function useMobilePage() {
     // Rodada 314: o carrinho vira espera e sai do aparelho antes, pela camada de
     // dados, para a espera ocupar o lugar dele (a espera vem antes na cota).
     tirarCarrinhoDoAparelho(donoDoCarrinho, versaoDoCarrinho);
-    juntarAsEsperas(nomeComanda, mesa, apelido);
+    juntarAsEsperas(nomeComanda);
     setCartItems([]);
     setLancComanda("");
     setLancMesa("");
@@ -946,11 +950,11 @@ export function useMobilePage() {
         continue;
       }
       try {
-        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "");
+        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "", esp.daComanda);
         enviados++;
         if (gravado.naFila) naFila++;
         // Só a que o celular ainda não conhecia: a mesa das outras aparece na hora de lançar.
-        if (!existente) jaTinham.push(textoDaMesaQueJaTinha(gravado.order, esp.mesa || ""));
+        if (!existente) jaTinham.push(textoDaMesaQueJaTinha(gravado.order, esp.mesa || esp.daComanda?.mesa || ""));
         // Rodada 281: sai do aparelho e da lista assim que chega ao banco (ou à
         // fila sem internet). Quem recarrega no meio do envio não manda de novo
         // o que já foi.
@@ -969,8 +973,10 @@ export function useMobilePage() {
     // Veio da pergunta de sair e foi tudo: a saída que a pessoa pediu termina,
     // com o aviso. Se algum falhou, ela fica na lista com o erro, e o próximo
     // passo é dela.
-    const sair = sairDepoisDeEnviar.current && erros.length === 0;
+    const iaSair = sairDepoisDeEnviar.current && erros.length === 0;
     sairDepoisDeEnviar.current = false;
+    const outraMesa = jaTinham.filter(Boolean);
+    const sair = iaSair && (naFila > 0 || outraMesa.length === 0);
     // Sem internet o pedido foi para a fila do aparelho, que só sobe com alguém
     // no sistema: sair agora deixaria a cozinha sem ele até a próxima entrada
     // neste celular. A tela não sai e diz onde ele está (segundo ajuste da
@@ -988,8 +994,7 @@ export function useMobilePage() {
       return;
     }
     if (enviados > 0) {
-      const outraMesa = jaTinham.filter(Boolean);
-      setToast([`✓ ${enviados} comanda(s) enviada(s)!`, ...outraMesa].join(" "));
+      setToast([`✓ ${enviados} comanda(s) enviada(s)!`, ...outraMesa, iaSair ? CONFIRA_E_SAIA : ""].filter(Boolean).join(" "));
       depois(() => setToast(""), outraMesa.length > 0 ? 6000 : 3000);
     }
     if (erros.length === 0) {
