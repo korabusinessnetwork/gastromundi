@@ -254,6 +254,18 @@ describe("a espera levada para a página do Wi-Fi do caixa", () => {
     }
   });
 
+  // Rodada 347: a mesa e o apelido que eram da comanda só servem para a que a espera vier a abrir.
+  it("o que era da comanda vai e volta à parte, e o que está estragado fica de fora", () => {
+    const [guardada] = esperasParaGuardar([espera({ mesa: "", daComanda: { mesa: "5", apelido: "João", senha: "x" } })], AGORA);
+    expect(guardada.daComanda).toEqual({ mesa: "5", apelido: "João" });
+    expect(esperasDoGuardado([guardada], AGORA).esperas[0].daComanda).toEqual({ mesa: "5", apelido: "João" });
+    expect(esperasDoGuardado([{ ...guardada, daComanda: { mesa: 5, apelido: "João" } }], AGORA).esperas[0].daComanda).toEqual({ mesa: "", apelido: "João" });
+    for (const estranha of [undefined, null, "5", [], { mesa: "", apelido: "" }]) {
+      expect(esperasParaGuardar([espera({ daComanda: estranha })], AGORA)[0]).not.toHaveProperty("daComanda");
+      expect(esperasDoGuardado([{ ...guardada, daComanda: estranha }], AGORA).esperas[0]).not.toHaveProperty("daComanda");
+    }
+  });
+
   it("o aviso da volta diz quantas foram levadas, e pede para conferir a comanda", () => {
     expect(textoDasEsperasQueVoltaram({ voltaram: 1, vencidas: 0, levadas: 1 })).toBe(
       "1 pedido em espera voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. Confira a comanda antes de enviar: se ele já estiver nela, tire da lista.",

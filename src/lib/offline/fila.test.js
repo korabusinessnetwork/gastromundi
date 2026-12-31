@@ -590,3 +590,34 @@ describe("drenarFila, entrada que não é operação", () => {
     expect(fila.tamanho()).toBe(0);
   });
 });
+
+// Rodada 347: quem muda a mesa com a passada em curso atualiza a operação na fila. A passada lia a fila uma vez só, no começo, e
+// mandava a mesa velha da cópia por cima da nova, já gravada.
+describe("drenarFila, operação que muda na fila com a passada em curso", () => {
+  const mesas = [["a", "1"], ["b", "7"]];
+  const montar = () => {
+    const fila = criarFila({ storage: criarStorage() });
+    for (const [id, mesa] of mesas) fila.enfileirar({ tipo: "update", id, changes: { mesa } });
+    return fila;
+  };
+
+  it("vai como está na fila na vez dela", async () => {
+    const fila = montar();
+    const foram = [];
+    const r = await drenarFila({ fila, isErroDeRede, executar: async (op) => {
+      foram.push([op.id, op.changes.mesa]);
+      if (op.id === "a") fila.atualizarPorUid(fila.listar()[1].uid, { changes: { mesa: "8" } });
+      return { error: null };
+    } });
+    expect(foram).toEqual([["a", "1"], ["b", "8"]]);
+    expect(r.enviadas).toBe(2);
+    expect(fila.tamanho()).toBe(0);
+  });
+
+  it("e a que mudou durante a pergunta da mensalidade também", async () => {
+    const fila = montar();
+    const executar = vi.fn(async () => ({ error: null }));
+    await drenarFila({ fila, isErroDeRede, executar, conferirAntes: async () => { fila.atualizarPorUid(fila.listar()[0].uid, { changes: { mesa: "3" } }); } });
+    expect(executar.mock.calls.map(([op]) => op.changes.mesa)).toEqual(["3", "7"]);
+  });
+});

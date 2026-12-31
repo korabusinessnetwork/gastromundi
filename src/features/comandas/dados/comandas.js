@@ -267,7 +267,8 @@ export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
   if (emDia === false || isErroDeRede(semResposta)) return false;
   for (const op of ops) {
     if (!continuar()) return false;
-    const { error } = await reenviarOpDaComanda(op);
+    // Como está na fila agora: a mesa pode ter mudado com o envio em curso (rodada 347).
+    const { error } = await reenviarOpDaComanda(filaOffline.listar().find((atual) => atual.uid === op.uid) ?? op);
     if (error?.motivoGuardada === COMANDA_FECHADA) continue;
     if (error) return false;
     filaOffline.removerPorUid(new Set([op.uid]));

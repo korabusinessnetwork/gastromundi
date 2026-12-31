@@ -30,6 +30,24 @@ describe("Aviso Caixa fechado do celular", () => {
     expect(screen.getByRole("button", { name: "Sair" }).className).toBe("guarda__sair");
   });
 
+  // Rodada 347, decisão do dono de 2026-12-30: os Manuais abrem também no aviso Caixa fechado.
+  it.each([
+    ["quem pode abrir", { onAbrirCaixa: vi.fn() }, ["Abrir caixa", "Verificar de novo", "Manuais", "Sair"], "Abrir caixa"],
+    ["quem não pode", {}, ["Verificar de novo", "Manuais", "Sair"], "Verificar de novo"],
+    ["sem internet", { semInternet: true }, ["Verificar de novo", "Manuais", "Sair"], "Verificar de novo"],
+  ])("Manuais vem entre a ação principal e o Sair, discreto como ele: %s", (_nome, props, ordem, principal) => {
+    const onManuais = vi.fn();
+    abrir({ ...props, onManuais });
+    expect(rotulos()).toEqual(ordem);
+    expect(principais()).toEqual([principal]);
+    const manuais = screen.getByRole("button", { name: "Manuais" });
+    expect(manuais.className).toBe("guarda__sair");
+    // Lado a lado no celular deitado, para o Sair continuar à vista.
+    expect(manuais.parentElement).toBe(screen.getByRole("button", { name: "Sair" }).parentElement);
+    fireEvent.click(manuais);
+    expect(onManuais).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["nunca aberto, quem pode abrir", { nuncaAberto: true, onAbrirCaixa: vi.fn() }, "O caixa ainda não foi aberto."],
     ["nunca aberto, quem não pode", { nuncaAberto: true }, "O caixa ainda não foi aberto. Peça ao responsável para abrir."],

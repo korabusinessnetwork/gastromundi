@@ -10,7 +10,7 @@ import { rotuloDaMesa } from "@/features/qrNaMesa/regras/enderecoDaMesa";
 import { pegarPedido, recusarPedido, anotarPedido } from "@/features/qrNaMesa/dados/pedidosDaMesa";
 import {
   avisoDoQueFicou, comandaDoPedido, comandasParaOPedido, itemEscolhido, montarItensDoPedido, numeroSugerido, pedidoSemExplicacao, pedidosNasComandas,
-  pedidosNoCarrinho, porQueForaDaVenda, porQueNaoPego, recusaDoPedido, semOPedido,
+  pedidosNoCarrinho, porQueForaDaVenda, porQueNaoPego, quantosJaLevavam, recusaDoPedido, semOPedido,
 } from "@/features/qrNaMesa/regras/pedidoDaMesa";
 
 // Com a internet ruim, a conferência não pode segurar o Lançar pedido: sem resposta nesse
@@ -75,6 +75,8 @@ export function usePedidoDaMesa({
   const [pego, setPego] = useState(null);
   const [naMao, setNaMao] = useState(null);
   const entradas = useRef(0);
+  // Quantas unidades da pessoa já levavam a observação de cada item do pedido que está na mão (`quantosJaLevavam`).
+  const jaLevavam = useRef({});
   const [escolhendo, setEscolhendo] = useState(null);
   // A tela de quando a resposta chega, e não a de quando a pessoa tocou: nesse meio tempo a
   // comanda da mesa pode ter sido paga, ou o produto, acabado.
@@ -147,6 +149,7 @@ export function usePedidoDaMesa({
     fechar();
     // "O pedido continua na lista" deixou de ser verdade: ele está no carrinho. O lançamento que parou recomeça aqui.
     calar(mao.id);
+    jaLevavam.current = {};
     if (comAlgoDela.delete(mao.id)) tirarAviso?.(oQueEraDela(mao.id));
     setNaMao(mao);
     deAgora.current.entrar(destino, mao);
@@ -225,8 +228,9 @@ export function usePedidoDaMesa({
   // O que o carrinho engana (`avisoDoQueFicou`), por qualquer caminho e em qualquer ordem. É dito uma vez, quando
   // passa a valer; a internet que cai ou volta depois não é motivo para dizer de novo. Enquanto o pedido
   // está na mão, o que deixa de valer (a pessoa escreveu a observação) sai da tela.
+  if (naMao?.entrou) jaLevavam.current = quantosJaLevavam({ ...naMao, itens: cartItems, naoVai }, jaLevavam.current);
   const fraseDoQueFicou = (semInternet) => (naMao?.entrou
-    ? avisoDoQueFicou({ ...naMao, itens: cartItems, mesa: rotuloDaMesa(naMao.mesa), escreveObs, semInternet, naoVai }) : "");
+    ? avisoDoQueFicou({ ...naMao, itens: cartItems, mesa: rotuloDaMesa(naMao.mesa), escreveObs, semInternet, naoVai, jaLevavam: jaLevavam.current }) : "");
   const oQueFicou = fraseDoQueFicou(false);
   const dito = useRef("");
   useEffect(() => {

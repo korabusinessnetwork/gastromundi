@@ -120,12 +120,14 @@ const temPropria = (objeto, chave) => Object.prototype.hasOwnProperty.call(objet
  * @param {{ id: string, tela: object|null }} artigo
  * @param {{ role?: string }|null|undefined} usuario
  * @param {(rota: string) => boolean} temVersao - se a pessoa abre a versão do celular desta tela
+ * @param {{ caixaFechado?: boolean }} [agora] com o caixa fechado, o aviso dele cobre as telas do celular (rodada 347), e
+ *   `esperaOCaixa` diz isso. As do computador têm endereço próprio, que ele não cobre: abrir o caixa é numa delas.
  */
-export function fimNoCelular(artigo, usuario, temVersao) {
+export function fimNoCelular(artigo, usuario, temVersao, { caixaFechado = false } = {}) {
   const soDoCelular = temPropria(TELA_SO_DO_CELULAR, artigo.id) ? TELA_SO_DO_CELULAR[artigo.id] : null;
   const tela = soDoCelular ?? artigo.tela;
   if (!tela) return null;
   const faz = temPropria(FEITO_NO_CELULAR, artigo.id) && FEITO_NO_CELULAR[artigo.id].includes(usuario?.role) && temVersao(tela.rota);
   if (soDoCelular && !faz) return null;
-  return { ...tela, noComputador: !faz };
+  return { ...tela, noComputador: !faz, ...(faz && caixaFechado ? { esperaOCaixa: true } : {}) };
 }

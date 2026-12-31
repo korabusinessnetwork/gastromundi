@@ -22,7 +22,7 @@
  * nada, e transferir itens vem com a Frente de Caixa.
  *
  * Rodada 341: os Manuais abrem para toda a equipe, no pé do menu do computador e no
- * "Mais" do celular, e cada cargo lê os dele (regras/cargosDoManual.js).
+ * "Mais" do celular, e cada cargo lê os dele (regras/cargosDoManual.js). Rodada 347: no celular, também no aviso Caixa fechado.
  */
 
 const CONFIGURACOES = { rotulo: "Configurações", rota: "/app/configuracoes" };
@@ -77,6 +77,7 @@ export const MANUAIS = [
         titulo: "Garçom",
         passos: [
           "Tira pedidos pelo celular, onde vê o preço de cada produto na aba “Pedido”, e vê a cozinha.",
+          "Muda a mesa e o apelido da comanda pelo celular, sem senha. Para transferir ou excluir item, precisa da senha de um gerente ou administrador.",
           "Mudar preço e cardápio é do Gerente e do Administrador.",
           "De fábrica não abre os “Clientes”, e o Administrador pode liberar.",
           "Trabalha pelo celular. “Frente de Caixa”, “Estoque”, “Relatórios”, “Cadastro de produtos”, “Financeiro”, “Configurações” e “Jarvas, o assistente” não têm como ser ligados para ele. Se a pessoa precisa de um deles, mude o cargo dela.",
@@ -116,7 +117,7 @@ export const MANUAIS = [
       {
         titulo: "Os manuais de cada cargo",
         passos: [
-          "Cada pessoa abre os manuais em “Manuais”, no pé do menu do computador. No celular, eles ficam na aba “Mais”, no cartão “Manuais”.",
+          "Cada pessoa abre os manuais em “Manuais”, no pé do menu do computador. No celular, eles ficam na aba “Mais”, no cartão “Manuais”, e também no aviso “Caixa fechado”.",
           "O Garçom lê só os do Garçom, e o Caixa lê só os do Caixa. O que é mesmo dos dois, como o painel da cozinha, aparece para os dois.",
           "O Gerente lê os dele, os do Caixa e os do Garçom. O Administrador lê todos.",
           "O manual de uma tela que está desligada para o Caixa ou para o Garçom também não aparece para ele. Quando o Administrador liga o acesso, o manual aparece junto.",

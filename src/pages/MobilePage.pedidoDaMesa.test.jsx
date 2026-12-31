@@ -394,6 +394,14 @@ describe("o garçom e o pedido que veio da mesa", () => {
       semDestino();
     });
 
+    // Rodada 347: com o pedido na mão, alguém muda a comanda de mesa. A folha de lançar mostrava a de quando ele foi pego.
+    it("a comanda muda de mesa com o pedido na mão: a folha de lançar mostra a mesa de agora", async () => {
+      await porNaComanda();
+      setAppMock({ ...app, pending: [comanda("O7", "7", "8", { apelido: "Ana" }), comanda("O71", "71", "9")] });
+      await clicar(/^Lançar pedido/, carrinho());
+      expect(screen.getByLabelText("Mesa desta comanda")).toHaveTextContent("8");
+    });
+
     it("o número que a pessoa digitou não é do pedido, e fica", async () => {
       await porNaComanda();
       await clicar(/^Lançar pedido/, carrinho());
@@ -405,6 +413,9 @@ describe("o garçom e o pedido que veio da mesa", () => {
       await clicar("Remover Chope", carrinho());
       expect([...seguras]).toEqual(["O71"]);
       expect(daFolhaDeLancar("Editar número da comanda")).toHaveTextContent("71");
+      // A 71 já tem mesa, e a folha mostra a dela (rodada 347). A do pedido saiu com ele: sem o número, o campo está vazio.
+      expect(screen.getByLabelText("Mesa desta comanda")).toHaveTextContent("9");
+      fireEvent.click(daFolhaDeLancar("Limpar"));
       expect(daFolhaDeLancar("Editar mesa")).toHaveTextContent("Toque para digitar");
     });
   });
@@ -500,11 +511,146 @@ describe("o garçom e o pedido que veio da mesa", () => {
       expect(linhas()).toHaveLength(2);
       expect(linhas()[1].queryByText("copo alto")).not.toBeInTheDocument();
       await clicar("Tirar observação sem gelo", linhas()[0]);
+      await clicar("Tirar", linhas()[0]);
       // Ele não tirou o item do carrinho: o pedido continua indo, e não há o que avisar.
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       await lancar();
       await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
       expect(postos()).toEqual([["Chope", 2, ["copo alto"], "ped1"], ["Chope", 1, undefined, undefined]]);
+    });
+
+    // Rodada 349 (decisão do dono de 2026-12-30): pode ser alergia, e o xis fica ao lado do texto dela.
+    describe("tirar a observação do cliente pergunta antes, na própria etiqueta", () => {
+      const xis = () => carrinho().queryByRole("button", { name: "Tirar observação sem gelo" });
+      const pergunta = () => carrinho().queryByRole("group", { name: "Tirar “sem gelo” do pedido do cliente?" });
+      const perguntar = async () => {
+        await pegar();
+        await clicar("Tirar observação sem gelo", carrinho());
+        expect(pergunta()).toBeInTheDocument();
+      };
+      const foiComEla = async () => {
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"]]);
+      };
+
+      it("o xis pergunta, sem outra janela por cima do carrinho, e só o Tirar tira", async () => {
+        await perguntar();
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        await clicar("Deixar", carrinho());
+        expect(xis()).toBeInTheDocument();
+        await clicar("Tirar observação sem gelo", carrinho());
+        await clicar("Tirar", carrinho());
+        expect(pergunta()).not.toBeInTheDocument();
+        await lancar();
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
+      });
+
+      // Ajuste 1 da revisão: sem a etiqueta, a folha encolhia e a lixeira do Chope descia para baixo do dedo.
+      it("tirada, o lugar dela fica, sem nada que se toque, e o Lançar pedido já vai sem ela", async () => {
+        await perguntar();
+        await clicar("Tirar", carrinho());
+        const lugar = linhas()[0].getByText("Observação tirada").parentElement;
+        expect(lugar).toHaveClass("observacao-do-item");
+        // O segundo toque do mesmo gesto.
+        await act(async () => { fireEvent.pointerDown(lugar); fireEvent.click(lugar); });
+        expect(linhas()[0].getByText("Observação tirada")).toBeInTheDocument();
+        await lancar();
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
+      });
+
+      // Ajuste 2 da revisão: ele fechava sozinho, com o dedo já a caminho do botão seguinte.
+      it("o lugar dela fica enquanto a pessoa mexe na lista, e o carrinho fechado e aberto de novo volta sem ele", async () => {
+        await perguntar();
+        await clicar("Tirar", carrinho());
+        await clicar("Aumentar quantidade de Chope", carrinho());
+        expect(screen.getByText("Observação tirada")).toBeInTheDocument();
+        await clicar("Fechar", carrinho());
+        await clicar("Abrir carrinho do pedido");
+        expect(screen.queryByText("Observação tirada")).not.toBeInTheDocument();
+        expect(linhas()).toHaveLength(2);
+      });
+
+      it("sem resposta, no Lançar pedido, a observação vai com o item", async () => {
+        await perguntar();
+        await lancar();
+        await foiComEla();
+      });
+
+      const puxador = () => document.querySelector(".carrinho-sheet__puxador-alvo");
+      it.each([
+        ["no X", () => clicar("Fechar", carrinho())],
+        ["no fundo", () => clicar("Fechar carrinho")],
+        ["puxando a folha para baixo", async () => {
+          fireEvent.pointerDown(puxador(), { clientY: 0, pointerId: 1 });
+          fireEvent.pointerMove(puxador(), { clientY: 200, pointerId: 1 });
+          await act(async () => { fireEvent.pointerUp(puxador(), { clientY: 200, pointerId: 1 }); });
+        }],
+      ])("fechado o carrinho %s, ele abre de novo com a etiqueta, sem a pergunta", async (_como, fechar) => {
+        await perguntar();
+        await fechar();
+        await clicar("Abrir carrinho do pedido");
+        expect(pergunta()).not.toBeInTheDocument();
+        expect(xis()).toBeInTheDocument();
+      });
+
+      it("o caixa fecha em outro aparelho e abre de novo: também", async () => {
+        await perguntar();
+        const caixa = async (caixaAberto) => {
+          setAppMock({ ...app, caixaAberto });
+          await act(async () => { mock.supabase.emitRealtime(CANAL, { eventType: "UPDATE", new: pedido({ vez: 2 }) }); });
+        };
+        await caixa(false);
+        expect(screen.queryByRole("dialog", { name: "Carrinho" })).not.toBeInTheDocument();
+        await caixa(true);
+        expect(pergunta()).not.toBeInTheDocument();
+        expect(xis()).toBeInTheDocument();
+      });
+
+      it("a observação que o garçom escreveu na linha do cliente também pergunta; na linha dele, sai com um toque", async () => {
+        await pegar();
+        const escrever = async (linha, texto) => {
+          await clicar("Adicionar observação em Chope", linhas()[linha]);
+          fireEvent.change(carrinho().getByPlaceholderText("Observação do item..."), { target: { value: texto } });
+          await clicar("Confirmar", carrinho());
+        };
+        await clicar("Aumentar quantidade de Chope", carrinho());
+        await escrever(0, "copo alto");
+        await escrever(1, "com limão");
+        await clicar("Tirar observação com limão", linhas()[1]);
+        expect(linhas()[1].queryByText("com limão")).not.toBeInTheDocument();
+        await clicar("Tirar observação copo alto", linhas()[0]);
+        expect(linhas()[0].getByRole("group", { name: "Tirar “copo alto” do pedido do cliente?" })).toBeInTheDocument();
+        await clicar("Tirar", linhas()[0]);
+        expect(xis()).toBeInTheDocument();
+        await lancar();
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, [], undefined]]);
+      });
+
+      // Menos e lixeira tiram o item inteiro, e têm o aviso deles.
+      it("o menos da linha do cliente continua tirando com um toque, com a pergunta aberta ou não", async () => {
+        await perguntar();
+        await clicar("Diminuir quantidade de Chope", carrinho());
+        expect(pergunta()).not.toBeInTheDocument();
+        await clicar("Remover Chope", carrinho());
+        expect(screen.getByRole("dialog", { name: "Carrinho" })).toHaveTextContent("Carrinho vazio");
+      });
+    });
+
+    it("com a observação escrita na linha dele, o toque seguinte abre outra, e a marca diz quantos foram sem", async () => {
+      await pegar();
+      await naGrade(/^2\s?Chope/);
+      await clicar("Adicionar observação em Chope", linhas()[1]);
+      fireEvent.change(carrinho().getByPlaceholderText("Observação do item..."), { target: { value: "Sem gelo" } });
+      await clicar("Confirmar", carrinho());
+      expect(marca(linhas()[0])).toHaveTextContent(/^Pedido da mesa\. Você pôs mais 1 em outra linha\.$/);
+      await naGrade(/^3\s?Chope/);
+      expect(marca(linhas()[0])).toHaveTextContent(/^Pedido da mesa\. Você pôs mais 2 em outras linhas, 1 sem esta observação\.$/);
+      await lancar();
+      await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+      expect(postos()).toEqual([["Chope", 2, ["sem gelo"], "ped1"], ["Chope", 1, ["Sem gelo"], undefined], ["Chope", 1, undefined, undefined]]);
     });
 
     // Quem fecha o carrinho é a tela, com o campo aberto.
@@ -599,6 +745,21 @@ describe("o garçom e o pedido que veio da mesa", () => {
         expect(verde).toHaveClass("toast--visible");
         expect(verde).toHaveTextContent(texto);
       };
+
+      // Integração da rodada 349, revisão de segurança (B-1): o Chope que ela já tinha posto com a mesma alergia, para outra
+      // pessoa da mesa, contava pelo do cliente, e o refeito pelo cardápio ia para a cozinha sem ela e sem aviso.
+      it("com outro igual já no carrinho, com a mesma alergia, o do cliente refeito pelo cardápio sem ela também é avisado", async () => {
+        const ALERGIA = "sem amendoim, alergia";
+        await pegar({ pedidos: CHOPE_E_COCA(ALERGIA) });
+        await naGrade(/^1\s?Chope/);
+        await clicar("Adicionar observação em Chope", linhas()[1]);
+        fireEvent.change(carrinho().getByPlaceholderText("Observação do item..."), { target: { value: ALERGIA } });
+        await clicar("Confirmar", carrinho());
+        await clicar("Remover Chope", linhas()[0]);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await naGrade(/^1\s?Chope/);
+        esperaLer(SEM_A_DO_CLIENTE.replace("O que você pôs a mais", "Parte do que você pôs a mais"));
+      });
 
       it("o carrinho fecha para a frase no alto ser lida, e ela diz que o pedido continua na lista", async () => {
         await pegar({ pedidos: [pedido({ itens: [item({ qtd: 1 })] })] });

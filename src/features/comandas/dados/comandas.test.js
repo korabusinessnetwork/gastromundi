@@ -9,7 +9,7 @@ vi.mock("@/lib/supabase", async () => {
 
 import {
   apagarComanda, excluirComanda, excluirComandaConferida, reenviarItensComanda, aoSobrarComanda, COMANDA_NAO_APAGADA, buscarComandaAbertaPorNumero, gravarItensComanda,
-  soltarOQueEsperaOCaixa, MOTIVO_ESPERA_O_CAIXA,
+  soltarOQueEsperaOCaixa, MOTIVO_ESPERA_O_CAIXA, enviarOpsDaComanda,
   transferirItensNoBanco, bancoTransfereItens, relerDepoisDaTransferencia,
 } from "./comandas";
 import { drenarFila } from "@/lib/offline/fila";
@@ -398,5 +398,25 @@ describe("transferir itens pela função do banco (rodada 342)", () => {
     const rede = { message: "TypeError: Failed to fetch" };
     mockSupabase.current.setTableError("pending", rede);
     expect(await relerDepoisDaTransferencia(["a"], "k1")).toEqual({ data: null, error: rede });
+  });
+});
+
+// Rodada 347: o envio de uma comanda antes do próximo pedido dela percorre a fila como a passada, e tem o mesmo cuidado.
+describe("mandar o que uma comanda tem na fila", () => {
+  it("a operação que mudou no caminho vai como está na fila na vez dela", async () => {
+    filaOffline.limpar();
+    for (const mesa of ["1", "7"]) filaOffline.enfileirar({ tipo: "update", id: "c5", changes: { mesa }, __tenant: "loja-a" });
+    const segunda = filaOffline.listar()[1].uid;
+    const foram = [];
+    mockSupabase.current.setTableHandler("pending", ({ method, args }) => {
+      if (method !== "update") return undefined;
+      foram.push(args[0].mesa);
+      if (foram.length === 1) filaOffline.atualizarPorUid(segunda, { changes: { mesa: "8" } });
+      return undefined;
+    });
+    mockSupabase.current.setTableResult("pending", { data: [{ id: "c5" }], error: null });
+    expect(await enviarOpsDaComanda(filaOffline.listar())).toBe(true);
+    expect(foram).toEqual(["1", "8"]);
+    expect(filaOffline.tamanho()).toBe(0);
   });
 });

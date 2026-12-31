@@ -12,7 +12,7 @@ import { porQueSaiuDaVenda, produtoAcabadoNoCombo } from "@/features/cardapio/re
 import { categoriasQueSumiram, motivoDoComboDeMontar } from "@/features/cardapio/regras/composicaoDoCombo";
 import { resolverOpcoes } from "@/features/cardapio/dados/gruposEscolha";
 import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
-import { acrescentadoPelaPessoa, mesmoDoCardapio } from "@/features/comandas/regras/linhaDoCarrinho";
+import { acrescentadoPelaPessoa, mesmoDoCardapio, unidadesComAsDele } from "@/features/comandas/regras/linhaDoCarrinho";
 import { comoRefazerODaMesa, emLista } from "@/features/comandas/regras/pedidoConferido";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { fusoDoEstabelecimento } from "@/utils/datas";
@@ -73,6 +73,25 @@ export const semOPedido = (itens, id) => itens.filter((item) => item.pedidoDaMes
 /** O mesmo do cardápio, com a mesma observação. */
 const comoEle = (item) => (outro) => mesmoDoCardapio(item, outro) && String(item.obs ?? "") === String(outro.obs ?? "");
 
+/** O que do pedido está no carrinho, como entrou: quem apaga a observação numa linha dele não a tirou do carrinho. */
+const oQueResta = (itens, prontos) => itens.filter(doPedidoDaMesa).map((i) => prontos.find((p) => p._key === i._key) ?? i);
+const aindaVai = (item, restam, porEscolher) => porEscolher.some((p) => p.chave === item._key) || restam.some(comoEle(item));
+
+/**
+ * Quantas unidades da pessoa já levam a observação de cada item do pedido, pela chave dele, para `avisoDoQueFicou`.
+ * Acompanha o carrinho enquanto o item vai, e guarda a última conta (`antes`) quando ele sai: a unidade com a
+ * mesma alergia, que é de outra pessoa da mesa, não pode calar o aviso do que ela refez sem ela. Na dúvida, avisa: quem
+ * montou o substituto com a alergia antes de tirar o do cliente lê o aviso se puser mais um sem ela.
+ *
+ * @returns {Record<string, number[]>}
+ */
+export function quantosJaLevavam({ vieram, prontos, porEscolher, itens, naoVai = () => false }, antes = {}) {
+  const restam = oQueResta(itens, prontos);
+  const quePodemIr = itens.filter((i) => !naoVai(i));
+  return Object.fromEntries(vieram.map((item) => [item._key,
+    aindaVai(item, restam, porEscolher) ? unidadesComAsDele(quePodemIr, item, mesmoDoCardapio) : antes[item._key] ?? []]));
+}
+
 /**
  * O que dizer do pedido que está na mão, pelo que há no carrinho agora, ou "" (rodada 340). O que a pessoa
  * pôs a mais do mesmo produto fica em linha dela, e parece o do cliente:
@@ -85,30 +104,29 @@ const comoEle = (item) => (outro) => mesmoDoCardapio(item, outro) && String(item
  *   última, e a saída: escrever, onde há campo para isso, ou refazer pelo pedido.
  *
  * É uma conta sobre o carrinho, e não sobre o toque: a ordem e o caminho por onde o item saiu, ou o da
- * pessoa entrou, não mudam a resposta (ajuste 2 da revisão).
+ * pessoa entrou, não mudam a resposta (ajuste 2 da revisão). Do que passou ela só recebe `jaLevavam`.
  *
  * @param {{ vieram: object[], prontos: object[], porEscolher: object[], itens: object[], mesa: string,
- *   escreveObs?: boolean, semInternet?: boolean, naoVai?: (item: object) => boolean }} p
+ *   escreveObs?: boolean, semInternet?: boolean, naoVai?: (item: object) => boolean, jaLevavam?: Record<string, number[]> }} p
  *   `vieram`: tudo o que o pedido trazia, o que esperava escolha com a chave dela em `_key`; `prontos`: o que
  *   dele entrou no carrinho, como entrou; `itens`: o carrinho de agora; `mesa`: como a tela a chama, "Mesa 5";
- *   `escreveObs`: a tela tem onde escrever observação; `naoVai`: a linha que não pode mais ir
+ *   `escreveObs`: a tela tem onde escrever observação; `naoVai`: a linha que não pode mais ir; `jaLevavam`: `quantosJaLevavam`
  */
-export function avisoDoQueFicou({ vieram, prontos, porEscolher, itens, mesa, escreveObs = false, semInternet = false, naoVai = () => false }) {
+export function avisoDoQueFicou({ vieram, prontos, porEscolher, itens, mesa, escreveObs = false, semInternet = false, naoVai = () => false, jaLevavam = {} }) {
   const quePodemIr = itens.filter((i) => !naoVai(i));
-  const daPessoa = (item) => acrescentadoPelaPessoa(quePodemIr, item, mesmoDoCardapio);
-  // Como entraram: quem apaga a observação numa linha do pedido não a tirou do carrinho.
-  const restam = itens.filter(doPedidoDaMesa).map((i) => prontos.find((p) => p._key === i._key) ?? i);
+  const daPessoa = (item) => acrescentadoPelaPessoa(quePodemIr, item, mesmoDoCardapio, jaLevavam[item._key]);
+  const restam = oQueResta(itens, prontos);
   if (restam.length === 0 && porEscolher.length === 0) {
     return vieram.some((item) => daPessoa(item).qtd > 0)
       ? `O pedido da ${mesa} saiu do carrinho e continua na lista. O que você pôs a mais não faz parte dele.` : "";
   }
-  const aindaVai = (item) => porEscolher.some((p) => p.chave === item._key) || restam.some(comoEle(item));
-  const sairam = vieram.filter((item) => !aindaVai(item) && daPessoa(item).semAObservacao);
+  const sairam = vieram.filter((item) => !aindaVai(item, restam, porEscolher) && daPessoa(item).semAObservacao);
   if (sairam.length === 0) return "";
+  const oQueFoiSem = sairam.some((item) => daPessoa(item).qtdSemEla < daPessoa(item).qtd) ? "Parte do que" : "O que";
   const saida = escreveObs
     ? `escreva ${emLista(sairam.map(({ name, obs }) => `“${obs.join(", ")}” em Obs. de ${name}`))}.`
     : comoRefazerODaMesa("limpar", semInternet);
-  return `Você tirou ${emLista([...new Set(sairam.map((i) => i.name))])} do pedido da ${mesa}. O que você pôs a mais entrou sem a observação do cliente. Para levá-la, ${saida}`;
+  return `Você tirou ${emLista([...new Set(sairam.map((i) => i.name))])} do pedido da ${mesa}. ${oQueFoiSem} você pôs a mais entrou sem a observação do cliente. Para levá-la, ${saida}`;
 }
 
 // A chave da linha no carrinho é um uuid (integração das rodadas 330 a 336, resíduo da

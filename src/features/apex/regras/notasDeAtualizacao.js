@@ -20,6 +20,16 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2026-12-31",
+    titulo: "Um Chope sem gelo e um normal no mesmo pedido, e a observação do cliente não sai sem querer",
+    itens: [
+      { tipo: "melhoria", texto: "No carrinho, tocar de novo num produto que já tem observação põe outro sem ela, em linha separada, no celular e na Frente de Caixa. Para mais um igual, com a observação, toque no mais da linha." },
+      { tipo: "melhoria", texto: "No pedido que o cliente manda pela mesa, o xis na observação dele agora pergunta antes de tirar, porque pode ser alergia. Deixar mantém e Tirar tira." },
+      { tipo: "corrigido", texto: "Se você tirar o item do cliente e puser outro igual sem a observação dele, a tela avisa também quando já havia mais um com a mesma observação no carrinho." },
+      { tipo: "corrigido", texto: "Ao tirar uma observação no carrinho, a lista fica parada, e um toque duplo sem querer não mexe em mais nada." },
+    ],
+  },
+  {
     data: "2026-12-30",
     titulo: "Pedido da mesa sem misturar observação, manuais para toda a equipe e permissões que só mostram o que funciona para cada cargo",
     itens: [
@@ -27,6 +37,10 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "corrigido", texto: "Na tela de finalizar, itens com observação ou sabor diferente aparecem em linhas separadas, e remover um tira exatamente o que você tocou. O total não muda." },
       { tipo: "corrigido", texto: "Na conta impressa e no comprovante, cada sabor sai na sua linha: um Refri de Coca e um de Fanta não aparecem mais como dois de Coca. O que é igual continua somado numa linha só, e o total não muda." },
       { tipo: "novo", texto: "No celular, o garçom passa itens de uma comanda para outra com a senha de um gerente ou administrador, em Transferir itens, na folha da comanda. Fica registrado quem transferiu e quem autorizou." },
+      { tipo: "novo", texto: "No celular, o garçom troca a mesa e o apelido da comanda, sem senha, em Mudar mesa, no alto da folha da comanda. A mesa nova aparece na hora no mapa, na cozinha e nos próximos papéis. O papel que já saiu continua com a mesa de antes." },
+      { tipo: "melhoria", texto: "No celular, a lista de comandas mostra a mesa de cada uma. Ao lançar, a tela mostra a mesa que a comanda já tem, e se você digitou outra ela diz que não valeu." },
+      { tipo: "novo", texto: "No celular, o aviso Caixa fechado ganhou o botão Manuais: dá para aprender enquanto o caixa não abre." },
+      { tipo: "corrigido", texto: "Quando a internet volta, uma mudança feita nesse instante não é mais trocada pela antiga que ainda estava esperando para subir." },
       { tipo: "novo", texto: "No celular, o garçom escreve a observação do item, como sem gelo, no botão Obs. de cada linha do carrinho, igual ao computador. Ela vai para a cozinha com o item, e aparece também na lista Pedidos em espera." },
       { tipo: "corrigido", texto: "Na Frente de Caixa, a observação escrita não se perde mais se você tocar em Lançar pedido ou Finalizar comanda sem confirmar. Enquanto a tela diz Salvando, o carrinho não muda, para nada ficar de fora do pedido." },
       { tipo: "corrigido", texto: "Ao transferir na Frente de Caixa, o item com observação diferente, como sem glúten, fica em outra linha, e a observação não se perde mais." },

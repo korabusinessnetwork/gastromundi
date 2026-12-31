@@ -67,6 +67,7 @@ export const adicionarEspera = (lista, nova, { podeSomarEm = () => true } = {}) 
     mesa: existente.mesa || nova.mesa,
     apelido: existente.apelido || nova.apelido,
     items: itens,
+    ...(nova.daComanda ? { daComanda: nova.daComanda } : {}),
     ...(nova.levadaAoCaixa ? { levadaAoCaixa: true } : {}),
   };
   return fila.map((e, n) => (n === idx ? fundida : e));

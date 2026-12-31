@@ -340,9 +340,17 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   esperam, e o produto tocado avisa para esperar: o que mudasse ali não iria para a comanda.
 - **Onde duas listas se juntam sozinhas, a observação ou o preço diferente é outra linha**: a transferência entre comandas, a
   espera da mesma comanda e o carrinho que volta do aparelho. A lista "Pedidos em espera" diz a observação inteira ao lado de
-  cada item. No carrinho, tocar no produto de novo soma na linha da pessoa, com a observação dela.
+  cada item.
+- **O toque no cardápio nunca leva a observação que já está escrita** (decisão do dono de 2026-12-30, rodada 349): soma na
+  linha da pessoa sem observação, ou cria uma, logo abaixo da última do mesmo item, também com o texto ainda no campo. Para
+  mais um igual, com a observação, é o mais da linha. Vale no celular do garçom e na Frente de Caixa, com o sabor e o combo.
+- **Na linha do pedido da mesa, tirar uma observação pergunta antes**, na própria etiqueta, nas duas telas (decisão do dono
+  de 2026-12-30, rodada 349): só o "Tirar" tira. O "Deixar", o toque em outro lugar, fechar o carrinho e o caixa que fecha
+  mantêm. Na linha da pessoa a observação sai com um toque. O menos e a lixeira continuam tirando o item inteiro, com o aviso
+  deles.
 - **No pedido da mesa**, quando o item do cliente sai e fica um parecido da pessoa sem a observação dele, a frase diz o que
-  escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita.
+  escrever em Obs., no celular e na Frente de Caixa, e sai quando a observação é escrita em tantas unidades quantas o cliente
+  pediu. A que a pessoa já tinha posto com a mesma observação, para outra pessoa da mesa, não conta. Na dúvida, a tela avisa.
 - **Do carrinho sai só o que veio do pedido.** O que a pessoa pôs a mais fica, e o aviso diz isso.
 - **A tela avisa quando o carrinho engana.** Tirado o item do cliente com um parecido da pessoa ficando, em qualquer ordem: se o
   pedido saiu inteiro, que ele continua na lista; se ainda vai outro item dele, que o da pessoa está sem a observação, e como
@@ -359,6 +367,21 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   destino, só viram uma linha os itens com o mesmo produto, as mesmas escolhas, o mesmo preço, o mesmo dono (o pedido da mesa
   e o da equipe) e as mesmas observações: a regra é a mesma na Frente de Caixa e no banco. O item transferido leva a situação
   da cozinha. A comanda do delivery não entra, e a que está em uso por outro aparelho espera.
+- **O garçom muda a mesa e o apelido da comanda pelo celular, sem senha** (decisão do dono de 2026-12-30, rodada 347), em "Mudar
+  mesa", no topo da folha da comanda, com as regras da Frente de Caixa: mesa obrigatória, apelido opcional, 40 letras cada. A
+  comanda em uso por outro aparelho não muda. Sem internet a mudança espera na fila; se duas pessoas mudam a mesma mesa, vale a
+  última que chega ao banco.
+- **A mesa mora só na comanda.** O mapa, a cozinha, os próximos papéis e a conta pedida pelo QR Code leem dela, e mudam juntos. O
+  papel que já saiu na cozinha continua com a mesa de antes. O pedido que o cliente mandou pelo QR Code e ainda não foi lançado
+  continua com a mesa de quando foi mandado: lance antes de mudar.
+- **O lançamento não troca a mesa** de uma comanda que já tem uma: a folha de lançar mostra a mesa dela e aponta para o Mudar mesa.
+  Só preenche a que está vazia. Se só o banco sabia que ela estava em outra mesa, a folha da comanda diz qual ficou e que a digitada
+  não valeu, e quem ia sair lê isso antes. O pedido em espera não leva de volta a mesa nem o apelido que eram da comanda: eles só
+  valem para a comanda que a espera vier a abrir.
+- **A mudança feita pelo celular, com internet, fica no histórico de ações** (`comanda:mudar_mesa`), com a mesa de antes e a nova,
+  sem o apelido, que é nome de cliente. A feita sem internet não deixa registro, como o lançamento.
+- **Os Manuais abrem também no aviso Caixa fechado do celular**, com o mesmo filtro por cargo. Com o caixa fechado, o fim do artigo
+  não oferece a tela do celular, que o aviso cobre; a do computador continua abrindo.
 - **O garçom não tira item já lançado sem a senha** (a parte dele na TD040): o banco recusa baixar quantidade ou preço, tirar
   a linha, fechar e apagar a comanda com item ativo, por qualquer caminho. Lançar, somar, mudar mesa e apelido e marcar o
   preparo continuam livres. Se ele lançou sem internet e outro aparelho mexeu na mesma linha, vale a maior quantidade, e o

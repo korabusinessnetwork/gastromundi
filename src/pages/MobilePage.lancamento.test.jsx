@@ -120,6 +120,24 @@ describe("MobilePage, lançamento pelo Palm", () => {
     expect(addLancada).not.toHaveBeenCalled();
   });
 
+  // Rodada 348: a recusa vem do provedor com a frase dela. "Tente de novo" faria a pessoa repetir à toa (ajuste 1 da rodada 347).
+  it("a recusa pela mensalidade em atraso sai com a frase dela, ao lançar e ao enviar a espera", async () => {
+    const message = "O sistema está bloqueado pela mensalidade, e o pedido não foi lançado. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
+    updatePending.mockResolvedValue({ error: { code: "mensalidade_atrasada", message } });
+    await montar([comandaSete([])]);
+
+    adicionarAoCarrinho(1);
+    abrirLancamento();
+    digitarComanda("7");
+    await clicar("Adicionar à Comanda");
+    expect(screen.getByRole("alert").textContent).toBe(message);
+
+    await clicar(/Deixar em espera/);
+    await clicar(/1 pedido em espera/);
+    await clicar(/Enviar todos/);
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
+
   it("espera que falha continua na fila com o erro, em vez de sair como enviada", async () => {
     updatePending.mockResolvedValue({ error: { message: "rede caiu" } });
     await montar([comandaSete([])]);

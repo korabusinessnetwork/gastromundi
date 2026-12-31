@@ -26,6 +26,15 @@ export function comObservacao(item, texto) {
 /** O item sem uma das observações, pela posição dela. */
 export const semObservacao = (item, qual) => ({ ...item, obs: observacoesDoItem(item).filter((_, n) => n !== qual) });
 
+/**
+ * O lugar de uma observação no item de agora, ou -1 (rodada 349). `eraA` é o lugar dela quando a pessoa a tocou: a lista
+ * pode ter mudado até ela responder, e tirar pelo lugar antigo levaria a vizinha. Com duas iguais, vale a tocada.
+ */
+export function lugarDaObservacao(item, obs, eraA) {
+  const todas = observacoesDoItem(item);
+  return todas[eraA] === obs ? eraA : todas.indexOf(obs);
+}
+
 /** O item com o campo fechado e o que estava escrito nele valendo. */
 export const comOQueEstaEscrito = ({ escrevendo, ...item }) => comObservacao(item, escrevendo);
 
