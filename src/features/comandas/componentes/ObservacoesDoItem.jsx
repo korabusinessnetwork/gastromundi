@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { LuCheck, LuX } from "react-icons/lu";
 import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { MAIOR_OBSERVACAO, lugarDaObservacao, observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import "./ObservacoesDoItem.css";
+
+// Até uns 600 ms depois, o segundo toque ainda pode ser do mesmo gesto: o tempo do carrinho que fecha sozinho (rodada 340).
+const SEGURA_O_TOQUE_MS = 700;
 
 /**
  * As observações do item no carrinho, na Frente de Caixa e no celular do garçom (rodada 343): cada uma é uma
@@ -11,6 +15,10 @@ import "./ObservacoesDoItem.css";
  * Na linha da pessoa a etiqueta sai com um toque. Na do pedido da mesa ela pergunta antes, no mesmo lugar (rodada 349):
  * é o que o cliente pediu, e pode ser alergia. Só o Tirar tira. Pergunta em toda etiqueta daquela linha, porque o item
  * não diz qual o cliente mandou e qual a pessoa escreveu.
+ *
+ * A que sai segura o lugar dela por um instante, sem botão, nas duas linhas (ajuste 1 da revisão da rodada 349). No celular
+ * o carrinho é preso embaixo: sem a etiqueta ele encolhia, a lixeira do mesmo item descia para baixo do dedo, e o toque
+ * duplo no Tirar levava também o item do cliente.
  *
  * `onSair` (Frente de Caixa): o foco foi para outro lugar da tela. Trocar de janela no computador também tira o
  * foco, mas o campo continua sendo o elemento ativo, e isso não conta.
@@ -33,35 +41,70 @@ export default function ObservacoesDoItem({ item, escrevendo, onEscrever, onConf
   const [perguntando, setPerguntando] = useState(null);
   const pergunta = useRef(null);
   const idDaPergunta = useId();
-  const deixar = () => setPerguntando(null);
+  const xis = useRef([]);
   const qual = perguntando && !travado ? lugarDaObservacao(item, perguntando.obs, perguntando.n) : -1;
   const temPergunta = qual >= 0;
+  // Pelo Deixar ou pela tecla Esc, o foco volta ao xis de onde saiu. No toque em outro lugar ele já foi para lá.
+  const deixar = () => {
+    flushSync(() => setPerguntando(null));
+    xis.current[qual]?.focus({ preventScroll: true });
+  };
   useEffect(() => {
     // O que a tirou da tela vale como Deixar: ela não volta sozinha.
     if (!temPergunta) { setPerguntando(null); return undefined; }
     pergunta.current.scrollIntoView?.({ block: "nearest" });
     // O toque em outro lugar também vale, e é por ele que a pessoa fecha o carrinho e abre de novo. No fim do toque, que já
-    // escolheu o botão: no começo, a etiqueta mais baixa subiria a lista embaixo do dedo. E na captura, para não ouvir o
+    // escolheu o botão: no começo, a etiqueta mais baixa mexeria a lista embaixo do dedo. E na captura, para não ouvir o
     // próprio toque no xis.
     const emOutroLugar = (e) => { if (!pergunta.current?.contains(e.target)) setPerguntando(null); };
     document.addEventListener("click", emOutroLugar, true);
     return () => document.removeEventListener("click", emOutroLugar, true);
   }, [temPergunta]);
 
+  // As que acabaram de sair, `{ lugar, altura }`, na ordem da tela.
+  const [tiradas, setTiradas] = useState([]);
+  useEffect(() => {
+    if (tiradas.length === 0) return undefined;
+    let prazo;
+    // Cada toque recomeça a espera, para a lista não andar no meio do gesto seguinte.
+    const esperar = () => { clearTimeout(prazo); prazo = setTimeout(() => setTiradas([]), SEGURA_O_TOQUE_MS); };
+    esperar();
+    document.addEventListener("pointerdown", esperar, true);
+    return () => { clearTimeout(prazo); document.removeEventListener("pointerdown", esperar, true); };
+  }, [tiradas]);
+  const tirar = (n, lugar, etiqueta) => {
+    const altura = etiqueta.offsetHeight;
+    setTiradas((antes) => [...antes, { lugar, altura }].sort((a, b) => a.lugar - b.lugar));
+    onTirar(n);
+  };
+  const naTela = observacoesDoItem(item).map((obs, n) => ({ obs, n }));
+  for (const tirada of tiradas) naTela.splice(tirada.lugar, 0, tirada);
+
   return (
     <>
-      {observacoesDoItem(item).map((obs, n) => (n === qual ? (
+      {naTela.map(({ obs, n, altura }, lugar) => (altura !== undefined ? (
+        <div key={`tirada-${lugar}`} className="observacao-do-item observacao-do-item--tirada" style={{ "--altura-que-tinha": `${altura}px` }}>
+          <span className="observacao-do-item__texto">Observação tirada</span>
+        </div>
+      ) : n === qual ? (
         // Com a chave da etiqueta, o botão do xis viraria o Tirar: o leitor de tela, que estava nele, tiraria no toque seguinte.
         <div key="pergunta" ref={pergunta} role="group" aria-labelledby={idDaPergunta} onKeyDown={(e) => { if (e.key === "Escape") deixar(); }} className="observacao-do-item observacao-do-item--pergunta">
           <span id={idDaPergunta} className="observacao-do-item__texto">Tirar <strong>“{obs}”</strong> do pedido do cliente?</span>
-          <button type="button" onClick={() => { deixar(); onTirar(n); }} className="observacao-do-item__resposta">Tirar</button>
+          <button type="button" onClick={(e) => { setPerguntando(null); tirar(n, lugar, e.currentTarget.parentElement); }} className="observacao-do-item__resposta">Tirar</button>
           {/* No canto do xis: o segundo toque sem querer cai aqui. */}
           <button type="button" autoFocus onClick={deixar} className="observacao-do-item__resposta observacao-do-item__resposta--deixar">Deixar</button>
         </div>
       ) : (
         <div key={n} className="observacao-do-item">
           <span className="observacao-do-item__texto">{obs}</span>
-          <button type="button" onClick={() => (doPedidoDaMesa(item) ? setPerguntando({ obs, n }) : onTirar(n))} disabled={travado} aria-label={`Tirar observação ${obs}`} className="observacao-do-item__tirar">
+          <button
+            type="button"
+            ref={(botao) => { xis.current[n] = botao; }}
+            onClick={(e) => (doPedidoDaMesa(item) ? setPerguntando({ obs, n }) : tirar(n, lugar, e.currentTarget.parentElement))}
+            disabled={travado}
+            aria-label={`Tirar observação ${obs}`}
+            className="observacao-do-item__tirar"
+          >
             <LuX size={12} aria-hidden="true" />
           </button>
         </div>

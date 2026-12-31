@@ -77,8 +77,21 @@
   cursor: pointer;
 }
 
-/* A etiqueta do pedido da mesa perguntando antes de tirar (rodada 349). Duas linhas de texto cabem na altura dela, e
-   com a observação curta a lista não anda nem ao perguntar nem ao responder. */
+/* A que acabou de sair: o lugar fica, da altura que tinha e sem nada que se toque, enquanto o segundo toque do mesmo gesto
+   ainda pode cair nele (ajuste 1 da revisão da rodada 349). Só depois a lista anda. */
+.observacao-do-item--tirada {
+  height: var(--altura-que-tinha);
+  border-color: transparent;
+  background: none;
+}
+
+.observacao-do-item--tirada .observacao-do-item__texto {
+  color: var(--gm-muted);
+  font-weight: 500;
+}
+
+/* A etiqueta do pedido da mesa perguntando antes de tirar (rodada 349). Duas linhas de texto cabem na altura dela: com a
+   observação curta a lista não anda ao perguntar nem ao Deixar. No Tirar, só depois que o lugar dela fecha. */
 .observacao-do-item--pergunta {
   gap: 2px;
   border-color: var(--gm-warn);

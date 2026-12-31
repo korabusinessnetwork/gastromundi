@@ -535,6 +535,20 @@ describe("o garçom e o pedido que veio da mesa", () => {
         expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
       });
 
+      // Ajuste 1 da revisão: sem a etiqueta, a folha encolhia e a lixeira do Chope descia para baixo do dedo.
+      it("tirada, o lugar dela fica por um instante, sem nada que se toque, e o Lançar pedido já vai sem ela", async () => {
+        await perguntar();
+        await clicar("Tirar", carrinho());
+        const lugar = linhas()[0].getByText("Observação tirada").parentElement;
+        expect(lugar).toHaveClass("observacao-do-item");
+        // O segundo toque do mesmo gesto.
+        await act(async () => { fireEvent.pointerDown(lugar); fireEvent.click(lugar); });
+        expect(linhas()[0].getByText("Observação tirada")).toBeInTheDocument();
+        await lancar();
+        await waitFor(() => expect(atualizou).toHaveBeenCalledTimes(1));
+        expect(postos()).toEqual([["Chope", 2, [], "ped1"]]);
+      });
+
       it("sem resposta, no Lançar pedido, a observação vai com o item", async () => {
         await perguntar();
         await lancar();

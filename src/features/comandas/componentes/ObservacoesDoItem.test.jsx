@@ -2,8 +2,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { useState } from "react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { semObservacao } from "@/features/comandas/regras/observacaoDoItem";
 import BotaoDeObservacao from "./BotaoDeObservacao";
 import ObservacoesDoItem from "./ObservacoesDoItem";
 
@@ -133,6 +135,29 @@ describe("tirar a observação na linha do pedido da mesa pergunta antes", () =>
     expect(onTirar).not.toHaveBeenCalled();
   });
 
+  // Ajuste 1 da revisão: o foco caía no corpo da página, e quem usa o teclado recomeçava do alto da tela.
+  it.each([
+    ["Deixar", () => tocar("Deixar")],
+    ["a tecla Esc", () => userEvent.keyboard("{Escape}")],
+  ])("%s devolve o foco ao xis daquela etiqueta", async (_como, deixar) => {
+    montar({ ...DA_MESA, obs: ["sem gelo", "copo alto", "com limão"] });
+    await perguntar("copo alto");
+    const focar = vi.spyOn(HTMLElement.prototype, "focus");
+    await deixar();
+    expect(xis("copo alto")).toHaveFocus();
+    // Sem rolar a lista, que acabou de receber o toque.
+    expect(focar).toHaveBeenLastCalledWith({ preventScroll: true });
+    focar.mockRestore();
+  });
+
+  it("o toque em outro lugar deixa o foco onde a pessoa tocou", async () => {
+    montar();
+    await perguntar();
+    await tocar("Outro lugar");
+    expect(pergunta()).toBeNull();
+    expect(screen.getByRole("button", { name: "Outro lugar" })).toHaveFocus();
+  });
+
   // O toque em outro lugar já escolheu o botão quando a pergunta fecha: antes disso a lista andaria embaixo do dedo.
   it("o dedo que encosta em outro lugar ainda não a fecha, só o toque completo", async () => {
     montar();
@@ -220,5 +245,75 @@ describe("tirar a observação na linha do pedido da mesa pergunta antes", () =>
       expect(desceu.mock.contexts).toEqual([pergunta()]);
       expect(desceu).toHaveBeenLastCalledWith({ block: "nearest" });
     } finally { delete Element.prototype.scrollIntoView; }
+  });
+});
+
+// Ajuste 1 da revisão da rodada 349. No celular o carrinho é preso embaixo e tem a altura do conteúdo: a etiqueta que sumia
+// no Tirar trazia a lixeira e o menos do mesmo item para onde ele estava, e o toque duplo levava também o item do cliente. O
+// jsdom não desenha: aqui se cobra que o lugar fica, da mesma altura e sem botão. Onde o dedo cai foi medido no Chrome (spec).
+describe("a observação tirada segura o lugar dela, e o segundo toque do mesmo gesto não acha nada", () => {
+  const DA_MESA = { ...CHOPE, obs: ["sem gelo", "copo alto", "com limão"], pedidoDaMesa: "ped1" };
+  const DA_PESSOA = { ...DA_MESA, pedidoDaMesa: undefined };
+  const nada = () => {};
+  function Linha({ inicial }) {
+    const [item, setItem] = useState(inicial);
+    return <ObservacoesDoItem item={item} onEscrever={nada} onConfirmar={nada} onDesistir={nada} onTirar={(n) => setItem((i) => semObservacao(i, n))} />;
+  }
+  /** O que está na tela, de cima para baixo. */
+  const naTela = () => [...document.querySelectorAll(".observacao-do-item")].map((e) => e.querySelector(".observacao-do-item__texto").textContent);
+  const clicar = (nome) => fireEvent.click(screen.getByRole("button", { name: nome }));
+  const tirar = (obs) => { clicar(`Tirar observação ${obs}`); if (screen.queryByRole("group")) clicar("Tirar"); };
+  const passar = (ms) => act(() => { vi.advanceTimersByTime(ms); });
+  const comRelogio = (item, conferir) => {
+    vi.useFakeTimers();
+    // Cada observação com a sua altura, como na tela: a pergunta é a mais alta.
+    const altura = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function () { return this.matches("[role=group]") ? 84 : 46; });
+    try { render(<Linha inicial={item} />); conferir(); } finally { altura.mockRestore(); vi.useRealTimers(); }
+  };
+
+  it.each([["do cliente, pelo Tirar", DA_MESA, "84px"], ["da pessoa, pelo xis", DA_PESSOA, "46px"]])("na linha %s: no mesmo lugar, da altura que tinha, sem botão", (_de, item, altura) => {
+    comRelogio(item, () => {
+      tirar("copo alto");
+      expect(naTela()).toEqual(["sem gelo", "Observação tirada", "com limão"]);
+      const lugar = screen.getByText("Observação tirada").parentElement;
+      expect(lugar.querySelector("button")).toBeNull();
+      expect(lugar.style.getPropertyValue("--altura-que-tinha")).toBe(altura);
+      expect(regra(".observacao-do-item--tirada")).toMatch(/height: var\(--altura-que-tinha\);/);
+      // Uns 600 ms depois ainda pode ser o mesmo gesto (rodada 340).
+      passar(650);
+      expect(naTela()).toHaveLength(3);
+      passar(100);
+      expect(naTela()).toEqual(["sem gelo", "com limão"]);
+    });
+  });
+
+  it("cada toque, em qualquer lugar, recomeça a espera: a lista não anda no meio do gesto seguinte", () => {
+    comRelogio(DA_MESA, () => {
+      tirar("copo alto");
+      for (let n = 0; n < 3; n++) {
+        passar(600);
+        fireEvent.pointerDown(document.body);
+        expect(naTela()).toContain("Observação tirada");
+      }
+      passar(650);
+      expect(naTela()).toContain("Observação tirada");
+      passar(100);
+      expect(naTela()).toEqual(["sem gelo", "com limão"]);
+    });
+  });
+
+  it.each([
+    ["de baixo para cima", ["copo alto", "sem gelo", "com limão"], ["Observação tirada", "Observação tirada", "com limão"]],
+    ["de cima para baixo", ["sem gelo", "com limão", "copo alto"], ["Observação tirada", "copo alto", "Observação tirada"]],
+  ])("tiradas em seguida, %s: cada uma segura o seu lugar, e a que fica não sai do dela", (_ordem, [primeira, segunda, ultima], ficou) => {
+    comRelogio(DA_MESA, () => {
+      tirar(primeira);
+      tirar(segunda);
+      expect(naTela()).toEqual(ficou);
+      tirar(ultima);
+      expect(naTela()).toEqual(["Observação tirada", "Observação tirada", "Observação tirada"]);
+      passar(750);
+      expect(naTela()).toEqual([]);
+    });
   });
 });
