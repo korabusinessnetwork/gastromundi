@@ -1,3 +1,21 @@
+## Rodada 343: o garçom escreve a observação do item no celular, 2026-12-30
+- Decisão do dono (071, item 1). O "Obs." do computador, em cada linha do carrinho do celular, com um componente só para as duas telas.
+  Como pode ser alergia, o texto escrito e não confirmado nunca se perde calado: a Frente de Caixa o perdia em seis saídas.
+- Um ajuste da revisão (o carrinho que sai da tela sozinho e a lista de esperas que cortava a observação). Revisão aprovada, com um menor.
+  A segurança achou dois pontos: a observação escrita durante o "Salvando...", que sumia calada (três revisores, o mesmo ponto, e o defeito
+  era antigo), e o texto dela no relatório de erros, pelo rótulo do botão tocado.
+- Os dois fechados na integração: enquanto grava, o carrinho da Frente de Caixa não muda e o produto tocado avisa; e o relatório de erros
+  não leva mais rótulo de elemento nenhum. Verificação na integração: ver o PR.
+
+## Merge da rodada 342 e migration 20270521 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e 3.277 testes das pastas tocadas, verdes na máquina local; 4.630 conferências nos cenários de banco,
+  com a 20270521 e a 20270522 juntas; a suíte completa, verde no CI do PR #371. Mesclado com o ok do dono em 0fcb5c7f; deploy 8967236053.
+- Só lendo, antes: vigia em 0, `gravar_itens_comanda` e `cozinha_itens_da_comanda` iguais às do repositório, nenhuma transação longa, 15
+  comandas abertas, nenhuma com linha ilegível.
+- Aplicada às 19:09 UTC, de primeira, numa transação. Depois: os 12 corpos iguais aos do arquivo, nenhum executável por visitante, o gatilho
+  ligado, as 15 comandas idênticas, vigia em 0 com os 14 aceites. Só lendo, com o login do Caixa e com o de garçom simulado: a trava vale só
+  para o garçom e não barraria nenhuma comanda de hoje. Nenhum garçom ativo cadastrado: falta o teste do dono com um.
+
 ## Rodada 342, TD116 e TD118: o garçom transfere itens pelo celular, com a senha da gerência, 2026-12-30
 - Decisão do dono (070, item 2). A transferência inteira é uma função do banco, com a senha conferida no mesmo passo e o limite de tentativas
   do cancelamento. Pela API o banco aceitava do garçom tirar item sem senha: a trava nova recusa, e guarda na fila o que é do caixa. A

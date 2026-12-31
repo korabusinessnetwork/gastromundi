@@ -22,6 +22,14 @@
  * A linha que veio do pedido da mesa diz isso embaixo (rodada 340), e quanto a pessoa pôs a mais do
  * mesmo item, que vai em outra linha.
  *
+ * `observacao` (rodada 343): o Obs. do computador na linha do item, `{ abrir, escrever, confirmar, desistir,
+ * tirar }`, todas pela chave do item. O texto que está no campo vem no próprio item (`escrevendo`) e vale mesmo
+ * sem confirmar: fechar o carrinho, por qualquer caminho, o transforma em etiqueta. No item que não pode ir só dá
+ * para ler a observação: ele vai sair, e quem o montar de novo precisa dela.
+ *
+ * `porLer` (rodada 343): a frase do pedido da mesa que espera o Entendi no alto da página. O carrinho a cobre, e
+ * ela diz o que escrever nele: enquanto vale, vem também no começo da lista.
+ *
  * `fechouSozinho`: quem fechou foi a tela, e o fundo segura o toque por mais tempo (lancamento.css).
  */
 import { useRef, useState } from "react";
@@ -34,8 +42,9 @@ import {
   LuTriangleAlert,
   LuX,
 } from "react-icons/lu";
-import { doPedidoDaMesa } from "@/features/comandas/regras/esperasGuardadas";
 import { fraseNaLinha, resumoDasMudancas } from "@/features/comandas/regras/pedidoConferido";
+import BotaoDeObservacao from "@/features/comandas/componentes/BotaoDeObservacao";
+import ObservacoesDoItem from "@/features/comandas/componentes/ObservacoesDoItem";
 import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 import { fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import "./lancamento.css";
@@ -57,6 +66,8 @@ export default function CarrinhoSheet({
   aviso,
   mudancas = [],
   onTirar,
+  observacao,
+  porLer,
 }) {
   const listaItens = itens || [];
   const vazio = listaItens.length === 0;
@@ -143,6 +154,12 @@ export default function CarrinhoSheet({
         </header>
 
         <div className="carrinho-sheet__corpo">
+          {aberto && porLer && !vazio ? (
+            <p className="lancamento-aviso">
+              <LuTriangleAlert aria-hidden="true" />
+              <span>{porLer}</span>
+            </p>
+          ) : null}
           {vazio ? (
             <div className="carrinho-sheet__vazio">
               <LuShoppingCart
@@ -161,17 +178,13 @@ export default function CarrinhoSheet({
                 const escolhas = fmtEscolhas(item);
                 const mudanca = mudancas.find((m) => m.indice === index);
                 return (
-                  <li className={`carrinho-sheet__item${mudanca?.trava ? " carrinho-sheet__item--trava" : ""}${doPedidoDaMesa(item) ? " carrinho-sheet__item--da-mesa" : ""}`} key={item._key}>
+                  <li className={`carrinho-sheet__item${mudanca?.trava ? " carrinho-sheet__item--trava" : ""}`} key={item._key}>
                     <div className="carrinho-sheet__item-info">
                       <span className="carrinho-sheet__item-nome">
                         {item.name}
                       </span>
                       {escolhas ? (
                         <span className="carrinho-sheet__item-escolhas">{escolhas}</span>
-                      ) : null}
-                      {/* O que o cliente escreveu no pedido da mesa (rodada 320). */}
-                      {Array.isArray(item.obs) && item.obs.length > 0 ? (
-                        <span className="carrinho-sheet__item-escolhas">“{item.obs.join(", ")}”</span>
                       ) : null}
                       <span className="carrinho-sheet__item-preco">
                         {fmtDinheiro(item.price)} cada
@@ -181,6 +194,9 @@ export default function CarrinhoSheet({
                           {fraseNaLinha(mudanca)}
                         </span>
                       ) : null}
+                      {mudanca?.trava ? null : (
+                        <BotaoDeObservacao item={item} escrevendo={item.escrevendo} onAbrir={() => observacao.abrir(item._key)} />
+                      )}
                     </div>
 
                     <div className="carrinho-sheet__item-controles">
@@ -236,6 +252,14 @@ export default function CarrinhoSheet({
                         {mudanca?.trava ? `${item.qty}× ` : ""}{fmtDinheiro(item.price * item.qty)}
                       </span>
                     </div>
+                    <ObservacoesDoItem
+                      item={item}
+                      escrevendo={item.escrevendo}
+                      onEscrever={(texto) => observacao.escrever(item._key, texto)}
+                      onConfirmar={() => observacao.confirmar(item._key)}
+                      onDesistir={() => observacao.desistir(item._key)}
+                      onTirar={(n) => observacao.tirar(item._key, n)}
+                    />
                     <MarcaDoPedidoDaMesa item={item} itens={listaItens} />
                   </li>
                 );

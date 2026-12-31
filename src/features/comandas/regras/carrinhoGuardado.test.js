@@ -110,6 +110,15 @@ describe("juntarCarrinhos, o que a tela montou antes de saber de quem era, junto
     expect(juntarCarrinhos({ itens: [daMesa], guardadoEm: AGORA }, { itens: [SUCO], guardadoEm: AGORA }).itens).toEqual([SUCO, daMesa]);
   });
 
+  // Rodada 343: a observação que a pessoa escreveu não pode passar para o que voltou, nem sumir nele.
+  it("a observação diferente é outra linha, e a que ainda está no campo vale", () => {
+    const guardado = { itens: [{ ...SUCO, obs: ["sem gelo"] }, PAO], guardadoEm: AGORA };
+    const juntar = (...itens) => juntarCarrinhos({ itens, guardadoEm: AGORA }, guardado).itens.map((i) => [i.name, i.qty, i.obs]);
+    expect(juntar(SUCO)).toEqual([["Suco", 1, ["sem gelo"]], ["Pão", 3, undefined], ["Suco", 1, undefined]]);
+    expect(juntar({ ...SUCO, obs: ["sem gelo"] })).toEqual([["Suco", 2, ["sem gelo"]], ["Pão", 3, undefined]]);
+    expect(juntar({ ...PAO, qty: 1, escrevendo: "sem glúten" })).toEqual([["Suco", 1, ["sem gelo"]], ["Pão", 3, undefined], ["Pão", 1, ["sem glúten"]]]);
+  });
+
   // Ajuste da revisão da rodada 315: só acrescentar item não tira as marcas.
   it("as marcas de que ele pode já ter ido para uma comanda ficam", () => {
     const marcado = { ...voltou, lancandoNa: "12", levadoAoCaixa: true };

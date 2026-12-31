@@ -24,9 +24,14 @@
   height: 20px;
 }
 
+/* A frase pode dizer a observação do cliente, de até 120 letras (rodada 343). A altura para antes de empurrar a barra do
+   carrinho para fora da tela (em 360x640 cabem seis linhas, e a sétima, cortada ao meio, mostra que há mais), e a frase
+   maior rola. */
 .aviso-por-ler__texto {
   flex: 1 1 240px;
   min-width: 0;
+  max-height: max(6.5 * 1.4em, 22vh);
+  overflow-y: auto;
   overflow-wrap: anywhere;
 }
 

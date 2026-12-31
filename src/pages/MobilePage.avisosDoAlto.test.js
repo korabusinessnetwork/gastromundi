@@ -36,6 +36,14 @@ describe("o alto do celular", () => {
     expect(regra(pagina, "body:has(.mobile-page__alto .aviso-por-ler) .aviso-internet-voltou")).toMatch(/display:\s*none/);
   });
 
+  // Rodada 343: a frase passou a dizer a observação do cliente, e com 120 letras empurrava a barra do carrinho para fora
+  // da tela em 360x640.
+  it("a frase comprida rola dentro dela, em vez de empurrar a barra do carrinho para fora da tela", () => {
+    const texto = regra(frase, ".aviso-por-ler__texto");
+    expect(texto).toMatch(/max-height:\s*max\(6\.5 \* 1\.4em, 22vh\)/);
+    expect(texto).toMatch(/overflow-y:\s*auto/);
+  });
+
   it("a frase ocupa espaço na página, fora da área que rola: a lista não passa por baixo dela", () => {
     expect(regra(frase, ".aviso-por-ler")).toMatch(/position:\s*relative/);
   });

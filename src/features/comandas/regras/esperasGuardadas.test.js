@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
   textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada, textoDeEnviadosAoSair,
-  textoDeGuardadosSemInternet, avisoDaEsperaLevada,
+  textoDeGuardadosSemInternet, avisoDaEsperaLevada, itensDoGuardado, itensParaGuardar,
 } from "./esperasGuardadas";
 import { adicionarEspera } from "./pedidosEmEspera";
 
@@ -65,6 +65,16 @@ describe("esperasParaGuardar, o que vai para o aparelho", () => {
   it("a observação do item vai junto quando existe", () => {
     const [guardada] = esperasParaGuardar([espera({ items: [{ id: 1, name: "X", price: 5, qty: 1, obs: "sem cebola" }] })], AGORA);
     expect(guardada.items[0].obs).toBe("sem cebola");
+  });
+
+  // Rodada 343: o celular pode recarregar, ou ficar sem bateria, com o campo aberto.
+  it("o que ainda está sendo escrito vai junto, e volta como observação", () => {
+    const [guardado, vazio] = itensParaGuardar([
+      { id: 1, name: "X", price: 5, qty: 1, obs: ["bem passado"], escrevendo: "sem cebola", _key: "a" }, { id: 2, name: "Y", price: 5, qty: 1, escrevendo: "" },
+    ]);
+    expect(guardado).toEqual({ id: 1, name: "X", price: 5, qty: 1, obs: ["bem passado", "sem cebola"] });
+    expect(vazio).toEqual({ id: 2, name: "Y", price: 5, qty: 1 });
+    expect(itensDoGuardado(JSON.parse(JSON.stringify([guardado, vazio])))).toEqual([guardado, vazio]);
   });
 
   it("entrada estranha não lança", () => {

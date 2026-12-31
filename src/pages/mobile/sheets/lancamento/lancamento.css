@@ -184,6 +184,10 @@
   padding: 0 20px;
 }
 
+.carrinho-sheet__corpo > .lancamento-aviso {
+  margin-bottom: 10px;
+}
+
 .carrinho-sheet__lista {
   list-style: none;
   margin: 0;
@@ -194,8 +198,11 @@
   padding-bottom: 4px;
 }
 
+/* As etiquetas da observação, o campo dela e a marca do pedido da mesa vêm embaixo, na largura toda: quando
+   entram ou crescem, o botão de mais não sai de baixo do dedo (rodadas 340 e 343). */
 .carrinho-sheet__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -205,25 +212,33 @@
   background: var(--gm-surface);
 }
 
+.carrinho-sheet__item > .observacao-do-item,
+.carrinho-sheet__item > .observacao-do-item__campo,
+.carrinho-sheet__item > .marca-do-pedido {
+  flex: 1 0 100%;
+}
+
 .carrinho-sheet__item-info {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-/* A marca do pedido da mesa vem embaixo, na largura toda: quando a frase cresce no toque do mais, o
-   botão não sai de baixo do dedo. */
-.carrinho-sheet__item--da-mesa {
-  flex-wrap: wrap;
+/* O "Obs." começa onde começa o nome do item. O alvo de 44 px entra no espaço do preço e no da borda, onde não há
+   outro botão: a linha fica da altura que tinha, e a lista mostra os mesmos itens. */
+.carrinho-sheet .botao-de-observacao {
+  align-self: flex-start;
+  justify-content: flex-start;
+  margin: -8px 0 -10px -8px;
+  font-size: var(--fs-sm);
 }
 
-.carrinho-sheet__item--da-mesa .carrinho-sheet__item-info {
-  flex: 1 1 0;
-}
-
-.carrinho-sheet__item--da-mesa .marca-do-pedido {
-  flex: 1 0 100%;
+.carrinho-sheet .observacao-do-item__tirar svg,
+.carrinho-sheet .observacao-do-item__confirmar svg {
+  width: 18px;
+  height: 18px;
 }
 
 .carrinho-sheet__item-nome {
@@ -413,6 +428,14 @@
   padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--gm-border);
   background: var(--gm-card);
+}
+
+/* Com o teclado do celular aberto sobra pouco mais de meia tela (o viewport encolhe com ele, index.html). Enquanto a
+   observação está sendo escrita, do rodapé fica só o Lançar pedido, para o item e o campo caberem acima. */
+@media (max-height: 600px) {
+  .carrinho-sheet__painel:has(.observacao-do-item__campo) .carrinho-sheet__rodape > :not(.carrinho-sheet__cta) {
+    display: none;
+  }
 }
 
 .carrinho-sheet__limpar {

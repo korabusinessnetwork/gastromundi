@@ -15,6 +15,7 @@
 // `levadaAoCaixa`, como o carrinho, até ser enviada ou tirada da lista. O que volta é
 // conferido com o cardápio de agora na tela (`pedidoConferido.js`), e não aqui.
 
+import { comOQueEstaEscrito } from "@/features/comandas/regras/observacaoDoItem";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 /**
@@ -57,7 +58,10 @@ export const carimbarEspera = (lista, comanda, agora) =>
  */
 export const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
 
-function itemParaGuardar(item) {
+// Com o campo da observação aberto (rodada 343), o que está escrito vai como observação: a página pode
+// recarregar no meio da escrita.
+function itemParaGuardar(daTela) {
+  const item = comOQueEstaEscrito(daTela);
   const guardado = {};
   for (const campo of CAMPOS_DO_ITEM) if (item[campo] !== undefined) guardado[campo] = item[campo];
   return guardado;

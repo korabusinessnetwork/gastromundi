@@ -3,11 +3,24 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## AY. O garçom escreve a observação do item no celular (rodada 343, decisão 071, 2026-12-30)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Testar num celular Android e num iPhone**: abrir o carrinho com uns seis itens e escrever no último. Com o teclado aberto, o campo e
+   o botão de confirmar têm de aparecer. No iPhone o Lançar pedido deve ficar atrás do teclado até ele fechar.
+3. **Decidir, sem pressa:** hoje, nas duas telas, tocar de novo num produto que já tem observação soma nela. Não dá para pôr um Chope sem
+   gelo e um normal no mesmo pedido, a não ser lançando em duas vezes. Recomendo que o toque no cardápio crie uma linha sem observação, e
+   que o mais da linha continue somando nela.
+4. **Decidir, sem pressa:** tirar a observação que o cliente escreveu no pedido da mesa é um toque, sem pergunta. Recomendo perguntar
+   antes, só na linha do cliente, porque pode ser alergia.
+5. **Decidir, sem pressa:** o item que precisa ser montado de novo, porque a escolha acabou, perde a observação e a pessoa escreve outra
+   vez. Recomendo levar a observação junto.
+
 ## AX. O garçom transfere itens pelo celular, com a senha da gerência (rodada 342, decisão 070, 2026-12-30)
 
-1. **Aprovar a publicação e a migration 20270521.** Primeiro o app; depois, com os aparelhos atualizados e fora do horário de pico, a
+1. **[aprovado e feito em 2026-12-30, às 19:09 UTC]** **Aprovar a publicação e a migration 20270521.** Primeiro o app; depois, com os aparelhos atualizados e fora do horário de pico, a
    migration. Até ela entrar, o botão do celular não aparece e a trava do garçom não vale.
-2. Depois: tocar em Atualizar nos celulares e nos caixas, e testar com o login do garçom (abrir uma comanda, Transferir itens, uma senha
+2. Depois: tocar em Atualizar nos celulares e nos caixas, e testar com o login de um garçom, que precisa ser criado porque não há nenhum ativo (abrir uma comanda, Transferir itens, uma senha
    errada, a certa).
 3. **Saber:** a comanda paga no caixa sem internet, se um garçom entrar naquele mesmo aparelho antes de ela subir, fica aberta no salão até
    um caixa, gerente ou administrador entrar ali. O aparelho avisa.
