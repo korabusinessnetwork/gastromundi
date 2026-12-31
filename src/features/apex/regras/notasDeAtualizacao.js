@@ -27,6 +27,8 @@ export const NOTAS_DE_ATUALIZACAO = [
       { tipo: "melhoria", texto: "No pedido que o cliente manda pela mesa, o xis na observação dele agora pergunta antes de tirar, porque pode ser alergia. Deixar mantém e Tirar tira." },
       { tipo: "corrigido", texto: "Se você tirar o item do cliente e puser outro igual sem a observação dele, a tela avisa também quando já havia mais um com a mesma observação no carrinho." },
       { tipo: "corrigido", texto: "Ao tirar uma observação no carrinho, a lista fica parada, e um toque duplo sem querer não mexe em mais nada." },
+      { tipo: "melhoria", texto: "No celular do garçom, quando o sabor de um item acaba com o pedido aberto, o botão Montar de novo troca só a escolha: a quantidade e a observação que você escreveu continuam. Vale também nos pedidos em espera." },
+      { tipo: "corrigido", texto: "No celular do garçom, tocar duas vezes seguidas em Tirar do pedido não tira mais o item de baixo junto." },
     ],
   },
   {

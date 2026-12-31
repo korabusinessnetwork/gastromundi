@@ -116,7 +116,7 @@ Um: "diz que vale o preço de agora, com quanto era..." (`celular.esperas.test.j
 - **Quem toca muito rápido**: nos 700 ms depois de a folha abrir ou sair, ou do "Tirar do pedido", um toque de propósito também não conta. É preciso tocar de novo.
 - **A linha trava com o dedo a caminho do mais**: no lugar dele fica o valor, e não mais o "Tirar do pedido", que agora está mais abaixo.
 - **Letra do aparelho aumentada**: os dois botões vão um para baixo do outro.
-- **Espera de comanda que fechou em outro aparelho** (rodada 348): também monta de novo. Ela continua parada, com a frase e os dois caminhos dela, e enquanto o banco responde de quem é a comanda o botão espera.
+- **Espera de comanda que fechou em outro aparelho** (quando a rodada 348 entrar; testado na junção das duas): também monta de novo. Ela continua parada, com a frase e os dois caminhos dela, e enquanto o banco responde de quem é a comanda o botão espera.
 - **O toque no Chope do cardápio depois da troca**: segue a regra da rodada 349, soma na linha sem observação.
 
 ## 7. Medidas no Chrome
@@ -170,7 +170,7 @@ Na construção, o diff foi lido com os critérios da `security-audit` em modo g
 ## 9. Ordem de publicação, por que é intuitivo e resíduos
 
 ### Ordem segura
-Só tela: sem migration e sem mudança no banco. Esta rodada nasce da junção das rodadas 347, 348 e 349, e vai para a `main` depois da 348. O que o aparelho guarda tem o mesmo formato, e voltar para a versão anterior não quebra nada. O manual vai no mesmo push.
+Só tela: sem migration e sem mudança no banco. Esta rodada nasceu da junção das rodadas 347, 348 e 349, e foi para a `main` antes da 348 (seção 12). O que o aparelho guarda tem o mesmo formato, e voltar para a versão anterior não quebra nada. O manual vai no mesmo push.
 
 ### Por que é intuitivo
 - **O conserto está onde o problema apareceu**, na linha do item, com o verbo que a frase usa: "Monte de novo com outra escolha." e, embaixo, "Montar de novo".
@@ -218,9 +218,11 @@ Em `useMobilePage.js`, a linha `const [salvando, setSalvando]` e a `telaPrincipa
 ## 12. Integração
 2026-12-31. A revisão aprovou a rodada com quatro pontos menores, e a revisão de segurança achou dois baixos, que são dois dos quatro. Os quatro foram corrigidos:
 
-1. **O carrinho durante o envio das esperas.** A lista de esperas fecha com o envio andando, e no carrinho "Montar de novo" e "Tirar do pedido" ficavam acesos e não faziam nada. Agora os dois param, e o rodapé diz: "Os pedidos em espera estão sendo enviados. Espere terminar para resolver o item que não pode ir.". Terminado o envio, voltam sozinhos. O silêncio do "Tirar do pedido" era anterior.
+1. **O carrinho durante o envio das esperas.** A lista de esperas fecha com o envio andando, e no carrinho "Montar de novo" e "Tirar do pedido" ficavam acesos e não faziam nada. Agora os dois param, e o rodapé diz: "Enviando os pedidos em espera. Espere terminar para resolver o que não pode ir.". Terminado o envio, voltam sozinhos. A frase tem o tamanho da outra, para a folha não andar embaixo do dedo nessa hora: medido no Chrome em 360x640, 360x800, 390x844 e 412x915, com 1, 2 e 4 itens, com e sem o Montar de novo, nada andou em 23 de 24 casos. No outro, em 412x915 com um item só, a folha desce 19 px, e não há outro botão ligado perto. O silêncio do "Tirar do pedido" era anterior.
 2. **O celular que conhece só parte das escolhas do item** montava sem perguntar o que faltava, e o item ia para a cozinha sem o tamanho e mais barato. O botão agora para também nesse caso (seção 3).
 3. **As duas frases que diziam "só para ler"**, no comentário do carrinho e na nota de `specs/observacao-no-celular.md`: o xis da observação continua valendo no item travado.
 4. **O registro da revisão de segurança** na seção 8, que citava uma skill antes de ela ter rodado.
+
+**A 350 foi para a `main` antes da 348**, que ainda estava em ajuste. A mudança foi aplicada sobre a `main` com quatro conflitos, todos por linhas que a 348 acrescentou ao lado (a frase do manual e as propriedades da espera parada), que ficam com ela. O resto do código é igual, linha por linha, ao que a revisão aprovou.
 
 6 testes novos (5 da regra e 1 da tela); os 3 que cobram os defeitos foram vistos falhando antes, e os outros 3 guardam o que não podia mudar.

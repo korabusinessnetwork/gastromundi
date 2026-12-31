@@ -176,7 +176,8 @@ export function resumoDasMudancas(mudancas, { enviando = false } = {}) {
   const precos = mudancas.length - travam;
   const partes = [];
   const quais = plural(travam, "o item que não pode ir", `os ${travam} itens que não podem ir`);
-  if (travam > 0 && enviando) partes.push(`Os pedidos em espera estão sendo enviados. Espere terminar para resolver ${quais}.`);
+  // Do tamanho da outra, para a folha não andar embaixo do dedo quando o envio termina.
+  if (travam > 0 && enviando) partes.push("Enviando os pedidos em espera. Espere terminar para resolver o que não pode ir.");
   else if (travam > 0) partes.push(`Para lançar, ${daParaMontar(mudancas) ? "monte de novo ou tire" : "tire"} do pedido ${quais}.`);
   if (precos > 0) partes.push(`${precos} ${plural(precos, "item mudou", "itens mudaram")} de preço, e o total já é o de agora.`);
   return partes.length > 0 ? partes.join(" ") : null;

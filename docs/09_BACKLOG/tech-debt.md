@@ -193,6 +193,7 @@ Débito técnico é inevitável em produtos que evoluem rápido. O risco está e
 | TD124 | Pela API, o banco aceita mesa e apelido no espelho do delivery de quem tem login do próprio estabelecimento. Nenhuma tela faz isso, e o efeito é um texto errado no cartão da cozinha. A correção é incluir os dois campos na comparação de `comanda_do_delivery_so_pelo_servidor`, numa migration (resíduo 4 de specs/mudar-mesa-pelo-celular.md) | 🔒 Segurança | Baixo | Baixo | 🟢 Low | Aberto: é do delivery |
 | TD125 | O mapa das mesas compara a mesa letra por letra: "08" ou "Mesa 8" não acendem a mesa 8, pelo celular e pela Frente de Caixa. O QR Code já compara com `mesmaMesa`, e o mapa podia usar a mesma regra (resíduo 6 de specs/mudar-mesa-pelo-celular.md) | 🎨 UX | Baixo | Baixo | 🟢 Low | Aberto |
 | TD126 | No celular alto, a frase de erro da folha de lançar ("Em uso por Caio...") sobe o teclado de lugar, e o primeiro dígito seguinte o desce de volta: um toque rápido pode acertar outra tecla. Em 360x640 e 390x844 não acontece. A saída é reservar o lugar do erro (resíduo 10 de specs/mudar-mesa-pelo-celular.md) | 🎨 UX | Baixo | Baixo | 🟢 Low | Aberto |
+| TD127 | No celular do garçom, o toque duplo num produto que pede escolha (Refri, Pizza) abre a folha de escolhas e, no segundo toque, a fecha ou marca uma opção. A camada da rodada 350 (`SeguraOToque`) serve igual; não entrou porque muda o caminho mais usado da tela (resíduo 3 de specs/montar-de-novo-com-observacao.md) | 🎨 UX | Baixo | Baixo | 🟢 Low | Aberto |
 
 ### [TD018] Âmbar `#f59e0b` literal fora do Console
 

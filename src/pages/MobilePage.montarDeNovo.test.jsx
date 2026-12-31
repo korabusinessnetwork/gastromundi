@@ -426,7 +426,7 @@ describe("quando não dá para montar de novo, a tela previne", () => {
 
     const saidas = () => ["Montar de novo: Refri", "Tirar do pedido: Refri", "Tirar do pedido: Chope"].map((name) => carrinho().getByRole("button", { name }));
     for (const b of saidas()) expect(b).toBeDisabled();
-    expect(carrinho().getByText("Os pedidos em espera estão sendo enviados. Espere terminar para resolver os 2 itens que não podem ir.")).toBeInTheDocument();
+    expect(carrinho().getByText("Enviando os pedidos em espera. Espere terminar para resolver o que não pode ir.")).toBeInTheDocument();
     expect(carrinho().queryByText(/^Para lançar, /)).not.toBeInTheDocument();
 
     await act(async () => { liberar(); });
