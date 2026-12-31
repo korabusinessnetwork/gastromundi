@@ -16,9 +16,10 @@ import "./EsperasSheet.css";
  *
  * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
  * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
- * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`).
+ * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`) e, no que travou porque a escolha acabou, o
+ * de montar de novo (`onMontar(id, mudanca)`, rodada 350).
  */
-function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
+function LinhaEspera({ espera, onRemover, onTirar, onMontar, enviando }) {
   const { id, nome, itensTexto, total, erro, aviso, mudancas = [] } = espera;
 
   return (
@@ -59,6 +60,7 @@ function LinhaEspera({ espera, onRemover, onTirar, enviando }) {
           <AvisoDoCardapio
             mudancas={mudancas}
             onTirar={() => onTirar(id)}
+            onMontar={(mudanca) => onMontar(id, mudanca)}
             deQual={`da ${rotuloNaFrase(nome)}`}
             desligado={enviando}
           />
@@ -83,6 +85,7 @@ export default function EsperasSheet({
   onRemover,
   onEnviarTodos,
   onTirar,
+  onMontar,
   enviando,
   conferindo = false,
   guardado = null,
@@ -144,6 +147,7 @@ export default function EsperasSheet({
                 espera={espera}
                 onRemover={onRemover}
                 onTirar={onTirar}
+                onMontar={onMontar}
                 enviando={enviando}
               />
             ))}

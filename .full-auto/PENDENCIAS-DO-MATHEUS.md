@@ -3,11 +3,48 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## BB. O item montado de novo no celular (rodada 350, decisão 073, 2026-12-31)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares.
+2. **Produto com várias escolhas** (sabor, borda, adicionais): o Montar de novo abre sem nada marcado, e o garçom refaz também as escolhas
+   que continuam valendo. As de antes ficam escritas em cima. Marcar sozinho as que ainda valem? Recomendo sim, numa rodada curta.
+3. **Na Frente de Caixa**, trocar o sabor de um item também perde a observação, porque é preciso tirar e pôr de novo. Levar o mesmo botão para
+   lá? Recomendo sim, depois da rodada 348, que mexe na mesma tela.
+
+## BA. O toque no cardápio e a observação do cliente (rodada 349, decisão 073, 2026-12-31)
+
+1. **[no ar em 2026-12-31]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Testar num iPhone**, junto com o teste da seção AY: no pedido da mesa, tocar no xis da observação do cliente. A pergunta tem de aparecer
+   com Tirar e Deixar. No iPhone, tocar numa parte da tela que não é botão pode não fechar a pergunta, e nada sai sem o Tirar.
+
+## AZ. O garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado (rodada 347, decisão 072, 2026-12-30)
+
+1. **[no ar em 2026-12-30]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Decidir, sem pressa:** o cliente que já mandou um pedido pelo QR Code e muda de lugar antes de ele ser lançado pode acabar com duas
+   comandas, porque o pedido continua com a mesa antiga. O manual manda lançar antes de mudar. Recomendo que a janela Mudar mesa avise
+   quando houver pedido por lançar, sem impedir.
+3. **Decidir, sem pressa:** a janela não diz quando a mesa nova já tem outra comanda aberta, no celular nem no computador. Recomendo dizer,
+   sem impedir.
+4. **Testar num iPhone**, junto com o teste da seção AY: tocar em Mudar mesa e ver se o botão Salvar aparece com o teclado aberto.
+
+## AY. O garçom escreve a observação do item no celular (rodada 343, decisão 071, 2026-12-30)
+
+1. **[no ar em 2026-12-30]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Testar num celular Android e num iPhone**: abrir o carrinho com uns seis itens e escrever no último. Com o teclado aberto, o campo e
+   o botão de confirmar têm de aparecer. No iPhone o Lançar pedido deve ficar atrás do teclado até ele fechar.
+3. **[decidido em 2026-12-30: sim; feito na rodada 349]** **Decidir, sem pressa:** hoje, nas duas telas, tocar de novo num produto que já tem observação soma nela. Não dá para pôr um Chope sem
+   gelo e um normal no mesmo pedido, a não ser lançando em duas vezes. Recomendo que o toque no cardápio crie uma linha sem observação, e
+   que o mais da linha continue somando nela.
+4. **[decidido em 2026-12-30: sim; feito na rodada 349]** **Decidir, sem pressa:** tirar a observação que o cliente escreveu no pedido da mesa é um toque, sem pergunta. Recomendo perguntar
+   antes, só na linha do cliente, porque pode ser alergia.
+5. **[decidido em 2026-12-30: sim; rodada 350]** **Decidir, sem pressa:** o item que precisa ser montado de novo, porque a escolha acabou, perde a observação e a pessoa escreve outra
+   vez. Recomendo levar a observação junto.
+
 ## AX. O garçom transfere itens pelo celular, com a senha da gerência (rodada 342, decisão 070, 2026-12-30)
 
-1. **Aprovar a publicação e a migration 20270521.** Primeiro o app; depois, com os aparelhos atualizados e fora do horário de pico, a
+1. **[aprovado e feito em 2026-12-30, às 19:09 UTC]** **Aprovar a publicação e a migration 20270521.** Primeiro o app; depois, com os aparelhos atualizados e fora do horário de pico, a
    migration. Até ela entrar, o botão do celular não aparece e a trava do garçom não vale.
-2. Depois: tocar em Atualizar nos celulares e nos caixas, e testar com o login do garçom (abrir uma comanda, Transferir itens, uma senha
+2. Depois: tocar em Atualizar nos celulares e nos caixas, e testar com o login de um garçom, que precisa ser criado porque não há nenhum ativo (abrir uma comanda, Transferir itens, uma senha
    errada, a certa).
 3. **Saber:** a comanda paga no caixa sem internet, se um garçom entrar naquele mesmo aparelho antes de ela subir, fica aberta no salão até
    um caixa, gerente ou administrador entrar ali. O aparelho avisa.

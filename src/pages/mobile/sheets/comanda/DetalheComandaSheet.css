@@ -138,6 +138,56 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A mesa e o apelido são o próprio botão de mudar (rodada 347). */
+.detalhe-comanda-sheet__mesa {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  align-self: flex-start;
+  max-width: 100%;
+  min-height: var(--tap-min);
+  margin: 0.15rem 0;
+  padding: 0 0.75rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  cursor: pointer;
+}
+
+.detalhe-comanda-sheet__mesa-atual {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detalhe-comanda-sheet__mesa-mudar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  color: var(--gm-accent);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.detalhe-comanda-sheet__mesa:disabled {
+  cursor: progress;
+}
+
+.detalhe-comanda-sheet__mesa:disabled .detalhe-comanda-sheet__mesa-mudar {
+  color: var(--gm-muted);
+}
+
+.detalhe-comanda-sheet__meta-item--mesa {
+  overflow-wrap: anywhere;
+}
+
 .detalhe-comanda-sheet__fechar {
   display: flex;
   align-items: center;
@@ -176,6 +226,15 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--gm-warn) 14%, transparent);
   color: var(--gm-warn);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.detalhe-comanda-sheet__recado {
+  margin: 0 1.25rem 0.75rem;
+  color: var(--gm-green);
   font-size: var(--fs-sm);
   line-height: var(--lh-sm);
   font-weight: 600;

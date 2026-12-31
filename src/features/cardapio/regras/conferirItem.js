@@ -22,7 +22,7 @@ const centavos = (reais) => Math.round((Number(reais) || 0) * 100);
 const quantas = (escolhas) => escolhas.reduce((t, e) => t + (Number(e.qtd ?? 1) || 1), 0);
 
 /** O grupo tem esta opção no cadastro, à venda ou não. */
-function temAOpcao(grupo, produtoId, products) {
+export function temAOpcao(grupo, produtoId, products) {
   if (grupo.origem === "categoria") return products.some((p) => mesmoId(p.id, produtoId) && p.category === grupo.categoria);
   return (grupo.itens ?? []).some((it) => mesmoId(it.produtoId, produtoId));
 }

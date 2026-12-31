@@ -132,6 +132,15 @@ function mascararTextos(alvo, vistos = new WeakSet()) {
 }
 
 /**
+ * A migalha de um toque ou de uma tecla traz o elemento tocado com o rótulo dele, e o rótulo pode trazer o que alguém
+ * escreveu: "Tirar observação alergia a camarão" (rodada 343). Ficam a marca, a classe e o tipo, que dizem onde foi.
+ * Do primeiro rótulo até o fim do último, porque o Sentry não protege as aspas que o texto tiver dentro.
+ */
+function ocultarRotulos(mensagem) {
+  return mensagem.replace(/\[(?:aria-label|name|title|alt)="[\s\S]*"\]/, "[rótulo oculto]");
+}
+
+/**
  * beforeSend do Sentry: raspa o evento antes de sair. Remove cookies,
  * identidade do usuário e toda chave sensível (recursivo). NUNCA lança —
  * na dúvida, se algo der errado no scrub, descarta o evento (return null)
@@ -178,7 +187,7 @@ export function scrubLGPD(evento) {
     if (Array.isArray(evento.breadcrumbs)) {
       for (const b of evento.breadcrumbs) {
         if (!b) continue;
-        if (typeof b.message === "string") b.message = mascararPII(b.message);
+        if (typeof b.message === "string") b.message = mascararPII(String(b.category).startsWith("ui.") ? ocultarRotulos(b.message) : b.message);
         // data do breadcrumb: a url de fetch pode trazer PII no query, e a migalha do
         // console, o erro inteiro.
         mascararTextos(b.data);

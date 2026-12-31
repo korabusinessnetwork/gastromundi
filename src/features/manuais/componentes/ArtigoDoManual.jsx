@@ -31,6 +31,8 @@ import "./ArtigoDoManual.css";
  * No celular (ajuste da revisão da rodada 341), a tela do fim pode ser a do computador, porque a
  * do celular não faz o que o manual ensina ou não existe: `noComputador`. O convite vira a frase
  * de onde o passo a passo é feito, e o botão leva o mesmo aviso dos cartões do Mais.
+ * Com o caixa fechado, a tela do celular fica embaixo do aviso dele: `esperaOCaixa` troca o botão pela frase de quando ela
+ * abre (rodada 347).
  * @param {{ artigo: object, onVoltar: () => void, telaDoFim?: (artigo: object) => object|null, onIrPara?: (tela: object) => void }} props
  *   Os dois do celular: `telaDoFim` diz a tela em que o artigo termina, no lugar da do artigo, e
  *   `onIrPara` a abre; sem ele, navega.
@@ -85,7 +87,13 @@ export default function ArtigoDoManual({ artigo, onVoltar, telaDoFim, onIrPara }
 
       {tela && (
         <footer className="manual-artigo__rodape">
-          {comAcesso && (
+          {comAcesso && tela.esperaOCaixa && (
+            <p className="manual-artigo__sem-acesso">
+              <LuLock size={20} aria-hidden="true" />
+              <span>{`A tela ${tela.rotulo} do celular abre quando o caixa abrir.`}</span>
+            </p>
+          )}
+          {comAcesso && !tela.esperaOCaixa && (
             <>
               <p className="manual-artigo__convite">
                 {tela.noComputador ? "Este passo a passo é feito na tela do computador." : "Agora é só abrir a tela e seguir os passos."}

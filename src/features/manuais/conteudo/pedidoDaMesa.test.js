@@ -22,9 +22,10 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
   });
 
   it("cada um diz como levar a observação, se o que ela acrescentou também precisa", () => {
-    // Na Frente de Caixa há onde escrever; no celular do garçom, não.
+    // Desde a rodada 343 as duas telas têm onde escrever, e a saída é a mesma.
     expect(texto(VENDAS, "vendas-receber")).toContain("escreva em “Obs.” na linha dele");
-    expect(texto(CELULAR, "celular-comandas")).toContain("peça ao cliente para mandar outro pedido pelo celular dele, ou ao caixa para lançar com a observação");
+    expect(texto(CELULAR, "celular-comandas")).toContain("escreva em “Obs.” na linha dele");
+    expect(texto(CELULAR, "celular-comandas")).not.toMatch(/peça ao cliente para mandar outro pedido|ao caixa para lançar com a observação/);
   });
 
   // Ajuste 2 da revisão: onde se tira ou se leva um item já lançado, as duas linhas do mesmo produto existem.
@@ -53,5 +54,6 @@ describe("os manuais dizem para onde vai o que a pessoa acrescenta ao pedido da 
   it.each([["celular", () => texto(CELULAR, "celular-comandas")], ["Frente de Caixa", () => texto(VENDAS, "vendas-receber")]])(
     "%s: diz que a tela avisa quando o item do cliente sai e o da pessoa fica", (_onde, manual) => {
       expect(manual()).toContain("Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.");
+      expect(manual()).toContain("O xis na observação do cliente pergunta antes, porque pode ser alergia: “Deixar” mantém e “Tirar” tira.");
     });
 });

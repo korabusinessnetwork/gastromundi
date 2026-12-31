@@ -56,6 +56,23 @@ describe("conferirPedido", () => {
     expect(conferirPedido(null, null)).toEqual({ itens: [], mudancas: [] });
   });
 
+  // Rodada 343: trocar o preço, avisar que acabou ou pedir outra escolha não mexe no que a pessoa escreveu.
+  it("a observação escrita pela pessoa continua no item, mude ele de preço ou não possa mais ir", () => {
+    const comObs = [suco, pao, pizza].map((i, n) => ({ ...i, obs: [`alergia ${n}`], escrevendo: "copo alto" }));
+    const r = conferirPedido(comObs, CATALOGO);
+    expect(r.mudancas).toHaveLength(3);
+    expect(r.itens.map((i) => [i.obs, i.escrevendo])).toEqual([0, 1, 2].map((n) => [[`alergia ${n}`], "copo alto"]));
+    // Com as escolhas refeitas também: o item é montado de novo, e o que é da pessoa vem junto.
+    const disponivel = { ...CATALOGO, products: CATALOGO.products.map((p) => ({ ...p, active: true, price: p.price + 1 })) };
+    expect(conferirPedido([comObs[2]], disponivel)).toMatchObject({ itens: [{ price: 41, obs: ["alergia 2"] }], mudancas: [{ situacao: "mudou" }] });
+  });
+
+  // O que está no campo vale (rodada 343): para a comanda vai a observação, e nunca a marca do campo.
+  it("o que ainda está sendo escrito vai para a comanda como observação", () => {
+    expect(semMarcasDaTela({ ...suco, _key: 1.5, escrevendo: " sem gelo " })).toEqual({ id: 1, name: "Suco", price: 10, qty: 2, obs: ["sem gelo"] });
+    expect(Object.keys(semMarcasDaTela({ ...suco, escrevendo: "" }))).toEqual(["id", "name", "price", "qty"]);
+  });
+
   it("as marcas da tela não vão para a comanda", () => {
     expect(semMarcasDaTela({ ...suco, _key: 1.5, levadoAoCaixa: true })).toEqual({ id: 1, name: "Suco", price: 10, qty: 2 });
   });

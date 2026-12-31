@@ -97,3 +97,35 @@ describe("o fundo do carrinho segura o toque enquanto a folha sai da tela", () =
     expect(bloco(`transition: none;\n  }\n\n  \n  ${FUNDO}`, semMovimento)).toMatch(/transition: visibility 0s var\(--segura-o-toque\);/);
   });
 });
+
+// Ajuste 1 da revisão da rodada 347: a folha é presa embaixo, e em tela alta a altura de qualquer coisa abaixo do teclado o
+// move também. A frase embaixo do nome troca com o número digitado, então ela tem sempre a altura da maior.
+describe("a frase embaixo do nome não muda a altura da folha", () => {
+  const LUGAR = ".lancar-sheet__ajuda--reservada";
+
+  it("a frase da vez e a maior delas, invisível, ocupam a mesma célula: a altura é a da maior", () => {
+    expect(regra(LUGAR).display).toBe("grid");
+    const daVez = regra(`${LUGAR} > span`);
+    const maior = regra(`${LUGAR}::after`);
+    expect(daVez["grid-area"]).toBe("1 / 1");
+    expect(maior["grid-area"]).toBe("1 / 1");
+    expect(maior.content).toBe("attr(data-reserva)");
+    expect(maior.visibility).toBe("hidden");
+  });
+
+  it("a tecla parada parece parada", () => {
+    expect(Number(regra(".lancar-sheet__tecla:disabled").opacity)).toBeLessThan(0.7);
+  });
+});
+
+// Rodada 350: o Montar de novo entra ao lado do Tirar do pedido. Em 360 px os dois cabem numa linha (medido no spec), e com a
+// letra do celular aumentada um vai para baixo do outro, em vez de um passar por cima.
+describe("as duas saídas do item que precisa ser montado de novo", () => {
+  it("têm 44 px de toque, na largura toda do item, e quebram quando não cabem", () => {
+    const linha = regra(".carrinho-sheet__saidas");
+    expect(linha.flex).toBe("1 0 100%");
+    expect(linha["flex-wrap"]).toBe("wrap");
+    expect(regra(".carrinho-sheet__montar")["min-height"]).toMatch(ALVO);
+    expect(regra(".carrinho-sheet__tirar")["min-height"]).toMatch(ALVO);
+  });
+});

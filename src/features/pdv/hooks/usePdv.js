@@ -43,6 +43,7 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 // cozinha.
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
+const ESPERE_PARA_POR = "O pedido está sendo lançado. Espere terminar para pôr mais itens.";
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
@@ -463,7 +464,13 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // ── Adicionar produto ao carrinho ──────────────────────────────
   // Em qual linha ele entra é regra só, com o celular (rodada 340): combo e produto
   // avulso do mesmo principal são linhas diferentes, e a do pedido da mesa não cresce.
-  const handleAddProduct = (product) => setCartItems(prev => acrescentar(prev, product));
+  // No meio de um lançamento o produto não entra: o carrinho é esvaziado quando a gravação
+  // volta, e ele sumiria sem ir para a comanda (revisão da rodada 343).
+  const handleAddProduct = useCallback((product) => {
+    if (lancamentoEmAndamento.current) { notify?.(ESPERE_PARA_POR, "err"); return false; }
+    setCartItems(prev => acrescentar(prev, product));
+    return true;
+  }, [notify]);
 
   // ── Barcode scan handler ──────────────────────────────────────
   const handleBarcodeScan = useCallback((code) => {
@@ -472,14 +479,13 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     // item de produção ou de um produto desligado não entra no pedido.
     const found = products.find(p => p.codigo_barras && p.codigo_barras === code && produtoVendavel(p));
     if (found) {
-      handleAddProduct(found);
-      setBarcodeFeedback("ok");
+      setBarcodeFeedback(handleAddProduct(found) ? "ok" : null);
       setBarcodeValue("");
     } else {
       setBarcodeFeedback("notfound");
     }
     setTimeout(() => setBarcodeFeedback(null), 2500);
-  }, [products, mode]);
+  }, [products, mode, handleAddProduct]);
 
   useBarcodeScanner(handleBarcodeScan, FEATURE_BARCODE_SCANNER && mode === "pedido");
 

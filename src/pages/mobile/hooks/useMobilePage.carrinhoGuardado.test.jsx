@@ -159,6 +159,22 @@ describe("o pedido que está sendo montado fica guardado no celular", () => {
     expect(nomesNoCarrinho(result)).toEqual(["3x Suco", "1x Pão"]);
   });
 
+  // Rodada 343: a observação é escrita pela chave da linha. Sorteada com a hora, a de duas linhas que voltavam juntas
+  // podia ser a mesma, e o "sem glúten" de uma entrava nas duas.
+  it("cada item que volta tem a sua chave: a observação escrita em um não entra no outro", async () => {
+    entrar(LOJA_A, ANA);
+    carrinhoGuardado(LOJA_A, ANA, [{ id: SUCO.id, name: "Suco", price: 9, qty: 1, obs: ["sem gelo"] }, { id: SUCO.id, name: "Suco", price: 9, qty: 1 }]);
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    const { result } = await abrirCelular();
+    const { _key } = result.current.cartItems[1];
+    act(() => result.current.observacao.abrir(_key));
+    act(() => result.current.observacao.escrever(_key, "sem açúcar"));
+    act(() => result.current.observacao.confirmar(_key));
+    expect(result.current.cartItems.map((i) => i.obs)).toEqual([["sem gelo"], ["sem açúcar"]]);
+    expect(carrinhoDe(LOJA_A, ANA).itens.map((i) => i.obs)).toEqual([["sem gelo"], ["sem açúcar"]]);
+  });
+
   it("volta junto com as esperas, num aviso só", async () => {
     entrar(LOJA_A, ANA);
     const primeira = await abrirCelular();

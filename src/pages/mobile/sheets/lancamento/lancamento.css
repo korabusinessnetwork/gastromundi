@@ -184,6 +184,10 @@
   padding: 0 20px;
 }
 
+.carrinho-sheet__corpo > .lancamento-aviso {
+  margin-bottom: 10px;
+}
+
 .carrinho-sheet__lista {
   list-style: none;
   margin: 0;
@@ -194,8 +198,11 @@
   padding-bottom: 4px;
 }
 
+/* As etiquetas da observação, o campo dela e a marca do pedido da mesa vêm embaixo, na largura toda: quando
+   entram ou crescem, o botão de mais não sai de baixo do dedo (rodadas 340 e 343). */
 .carrinho-sheet__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -205,25 +212,33 @@
   background: var(--gm-surface);
 }
 
+.carrinho-sheet__item > .observacao-do-item,
+.carrinho-sheet__item > .observacao-do-item__campo,
+.carrinho-sheet__item > .marca-do-pedido {
+  flex: 1 0 100%;
+}
+
 .carrinho-sheet__item-info {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-/* A marca do pedido da mesa vem embaixo, na largura toda: quando a frase cresce no toque do mais, o
-   botão não sai de baixo do dedo. */
-.carrinho-sheet__item--da-mesa {
-  flex-wrap: wrap;
+/* O "Obs." começa onde começa o nome do item. O alvo de 44 px entra no espaço do preço e no da borda, onde não há
+   outro botão: a linha fica da altura que tinha, e a lista mostra os mesmos itens. */
+.carrinho-sheet .botao-de-observacao {
+  align-self: flex-start;
+  justify-content: flex-start;
+  margin: -8px 0 -10px -8px;
+  font-size: var(--fs-sm);
 }
 
-.carrinho-sheet__item--da-mesa .carrinho-sheet__item-info {
-  flex: 1 1 0;
-}
-
-.carrinho-sheet__item--da-mesa .marca-do-pedido {
-  flex: 1 0 100%;
+.carrinho-sheet .observacao-do-item__tirar svg,
+.carrinho-sheet .observacao-do-item__confirmar svg {
+  width: 18px;
+  height: 18px;
 }
 
 .carrinho-sheet__item-nome {
@@ -302,6 +317,60 @@
   flex: none;
   width: 16px;
   height: 16px;
+}
+
+/* Rodada 350: o motivo e as duas saídas do item que precisa ser montado de novo, embaixo dele, na largura toda. Em 360 px os
+   botões cabem lado a lado; com a letra do aparelho aumentada, um vai para baixo do outro. */
+.carrinho-sheet__saidas {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.carrinho-sheet__saidas > .carrinho-sheet__item-mudou {
+  flex: 1 0 100%;
+}
+
+.carrinho-sheet__saidas > button {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.carrinho-sheet__montar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  border-radius: 12px;
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.carrinho-sheet__montar svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.carrinho-sheet__tirar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.carrinho-sheet__montar:disabled {
+  border-color: var(--gm-faint);
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .carrinho-sheet__item-controles {
@@ -413,6 +482,14 @@
   padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--gm-border);
   background: var(--gm-card);
+}
+
+/* Com o teclado do celular aberto sobra pouco mais de meia tela (o viewport encolhe com ele, index.html). Enquanto a
+   observação está sendo escrita, do rodapé fica só o Lançar pedido, para o item e o campo caberem acima. */
+@media (max-height: 600px) {
+  .carrinho-sheet__painel:has(.observacao-do-item__campo) .carrinho-sheet__rodape > :not(.carrinho-sheet__cta) {
+    display: none;
+  }
 }
 
 .carrinho-sheet__limpar {
@@ -672,6 +749,20 @@
   background: color-mix(in srgb, var(--gm-accent) 12%, var(--gm-card));
 }
 
+/* A mesa que a comanda já tem (rodada 347): o mesmo lugar, sem a borda de quem se toca. */
+.lancar-sheet__display--fixo {
+  border-color: transparent;
+  color: var(--gm-muted);
+  cursor: default;
+}
+
+.lancar-sheet__display-fixo-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .lancar-sheet__display-placeholder {
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -726,6 +817,12 @@
 .lancar-sheet__tecla:active {
   transform: scale(0.96);
   background: var(--gm-card);
+}
+
+/* O teclado da mesa que outra pessoa acabou de pôr (rodada 347): parado até o toque no número. */
+.lancar-sheet__tecla:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .lancar-sheet__tecla--texto {
@@ -789,6 +886,24 @@
   font-size: var(--fs-xs);
   color: var(--gm-muted);
   line-height: 1.35;
+}
+
+/* A frase embaixo do nome troca com o número digitado, e a folha é presa embaixo: se a altura dela mudasse, o teclado
+   andaria debaixo do dedo (ajuste 1 da rodada 347). A maior das frases vai junto, invisível, na mesma célula, e dá a altura
+   em qualquer largura e tamanho de letra. */
+.lancar-sheet__ajuda--reservada {
+  display: grid;
+  margin: 0;
+}
+
+.lancar-sheet__ajuda--reservada > span {
+  grid-area: 1 / 1;
+}
+
+.lancar-sheet__ajuda--reservada::after {
+  content: attr(data-reserva);
+  grid-area: 1 / 1;
+  visibility: hidden;
 }
 
 .lancar-sheet__erro {

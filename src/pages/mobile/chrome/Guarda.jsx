@@ -1,4 +1,4 @@
-import { LuLock, LuLockOpen, LuLogOut, LuRefreshCw, LuWifiOff } from 'react-icons/lu';
+import { LuBookOpen, LuLock, LuLockOpen, LuLogOut, LuRefreshCw, LuWifiOff } from 'react-icons/lu';
 import './Guarda.css';
 
 /** O que o aviso Caixa fechado diz: só o que é verdade naquele caso, e o que fazer. */
@@ -24,9 +24,11 @@ function textoDoCaixaFechado({ nuncaAberto, semInternet, podeAbrir }) {
  * - nuncaAberto: ninguém abriu o caixa deste estabelecimento ainda
  * - semInternet: o que a tela sabe veio da cópia do aparelho, e abrir não funciona
  * - onAbrirCaixa: () => void, só para quem pode abrir agora
+ * - onManuais: () => void, só para quem lê os Manuais (rodada 347). O caixa fechado é a hora de quem está aprendendo:
+ *   as abas somem com ele, e o cartão da aba Mais com elas. Discreto como o Sair, e antes dele.
  * - onSair: () => void
  */
-export default function Guarda({ tipo, onAcao, nuncaAberto = false, semInternet = false, onAbrirCaixa, onSair }) {
+export default function Guarda({ tipo, onAcao, nuncaAberto = false, semInternet = false, onAbrirCaixa, onManuais, onSair }) {
   return (
     <div className={`guarda${semInternet ? ' guarda--sem-internet' : ''}`}>
       <div className="guarda__conteudo">
@@ -62,10 +64,18 @@ export default function Guarda({ tipo, onAcao, nuncaAberto = false, semInternet 
                 <LuRefreshCw size={20} aria-hidden="true" />
                 <span>Verificar de novo</span>
               </button>
-              <button type="button" className="guarda__sair" onClick={onSair}>
-                <LuLogOut size={18} aria-hidden="true" />
-                <span>Sair</span>
-              </button>
+              <div className="guarda__discretos">
+                {onManuais && (
+                  <button type="button" className="guarda__sair" onClick={onManuais}>
+                    <LuBookOpen size={18} aria-hidden="true" />
+                    <span>Manuais</span>
+                  </button>
+                )}
+                <button type="button" className="guarda__sair" onClick={onSair}>
+                  <LuLogOut size={18} aria-hidden="true" />
+                  <span>Sair</span>
+                </button>
+              </div>
             </div>
           </>
         )}

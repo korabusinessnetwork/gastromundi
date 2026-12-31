@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   comoChamado, comandaDoPedido, pedidosNasComandas, pedidosNoCarrinho, semOPedido, montarItensDoPedido, itemEscolhido,
-  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido, avisoDoQueFicou,
+  comandasParaOPedido, porQueNaoPego, recusaDoPedido, numeroSugerido, avisoDoQueFicou, quantosJaLevavam,
 } from "./pedidoDaMesa";
 import { chamadosAbertos, chaveDoChamado, oQueAMesaPede, tempoDoChamado, textoDoAvisoDeChamado, quantasMesasChamando, aplicarChamado } from "./chamados";
 
@@ -260,6 +260,30 @@ describe("o que a tela diz quando o item do pedido sai e o da pessoa fica, seja 
     const picanha = doCliente(PICANHA);
     expect(diz({ vieram: [doCliente(CHOPE, ALERGIA), picanha], itens: [chope, picanha], semInternet: true }))
       .toBe(`${semEla("Chope")}espere a internet voltar e só então ${LIMPE}`);
+  });
+
+  // Integração da rodada 349, revisão de segurança (B-1).
+  it("a pessoa já tinha outra unidade com a mesma alergia, também de outro sabor: ela não cala o aviso do item refeito sem ela", () => {
+    const EM_PARTE = `Você tirou Refri do pedido da Mesa 5. Parte do que você pôs a mais entrou sem a observação do cliente. Para levá-la, escreva “${ALERGIA}” em Obs. de Refri.`;
+    const picanha = doCliente(PICANHA);
+    const dele = doCliente(refri("Coca"), ALERGIA);
+    const vieram = [dele, picanha];
+    const guarana = refri("Guaraná", { obs: [ALERGIA] });
+    const mao = { vieram, prontos: vieram, porEscolher: [] };
+    // Enquanto o do cliente ainda vai, a conta acompanha o carrinho. Depois que ele sai, fica a última.
+    let jaLevavam = quantosJaLevavam({ ...mao, itens: [dele, picanha] });
+    jaLevavam = quantosJaLevavam({ ...mao, itens: [dele, picanha, guarana] }, jaLevavam);
+    jaLevavam = quantosJaLevavam({ ...mao, itens: [picanha, guarana] }, jaLevavam);
+    const agora = (...itens) => diz({ vieram, itens: [picanha, guarana, ...itens], escreveObs: true, jaLevavam });
+    expect(agora()).toBe("");
+    expect(agora(refri("Fanta"))).toBe(EM_PARTE);
+    expect(agora(refri("Fanta", { obs: [ALERGIA] }))).toBe("");
+    expect(agora(refri("Fanta", { obs: [ALERGIA] }), refri("Fanta"))).toBe("");
+    // A que não pode mais ir não contava, e o que espera a escolha ainda vai.
+    expect(Object.values(quantosJaLevavam({ ...mao, itens: [dele, guarana], naoVai: (i) => i === guarana }))).toEqual([[0], []]);
+    const espera = { chave: "p1:1", titulo: "Refri", produto: REFRI, qtd: 1, obs: ALERGIA };
+    const oRefri = { ...itemEscolhido("p1", espera, [], 1), _key: "p1:1" };
+    expect(quantosJaLevavam({ vieram: [oRefri], prontos: [], porEscolher: [espera], itens: [guarana] })).toEqual({ "p1:1": [1] });
   });
 
   it("o da pessoa que não pode mais ir não conta: ele não vai para a cozinha com nem sem observação", () => {

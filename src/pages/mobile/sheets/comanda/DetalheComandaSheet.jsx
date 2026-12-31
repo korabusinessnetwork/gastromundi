@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import {
   LuUser, LuClock, LuLock, LuPlus, LuX,
-  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight, LuRefreshCw,
+  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight, LuRefreshCw, LuPencil,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { mesaEApelido } from "@/features/comandas/regras/mesaDaComanda";
 import ContaDaComanda from "./ContaDaComanda";
 import DetalhesNaComanda from "./DetalhesNaComanda";
 import SenhaDaGerencia from "./SenhaDaGerencia";
@@ -35,6 +36,10 @@ import "./DetalheComandaSheet.css";
  * pedido que este aparelho lançou e ainda não mandou, e ele espera também. Com `aConferir`, a transferência anterior
  * ainda não teve resposta, e o botão só confere. Até lá não se lança nesta comanda: `naoLancar` é a frase que diz por
  * quê e o que fazer (ajuste 3).
+ *
+ * Mudar mesa (rodada 347): `mudarMesa` é `{ salvando, onAbrir }`, ou null quando não se muda por aqui (comanda em uso por
+ * outro aparelho, ou devendo a resposta de uma transferência), e aí a mesa é só texto. O botão é a própria mesa escrita no
+ * alto da folha: quem vai trocar olha para ela. A janela é da MudarMesaSheet, e a resposta volta em `recado`, embaixo do cabeçalho.
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -133,6 +138,8 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
 export default function DetalheComandaSheet({
   order,
   conta = null, // pedir a conta (rodada 252); null quando não há conta a pedir
+  mudarMesa = null,
+  recado = null, // { texto, erro }
   transferir = null,
   naoLancar = "",
   visivel,
@@ -183,6 +190,7 @@ export default function DetalheComandaSheet({
   if (!order) return null;
 
   const { comanda, mesa, garcom, created_at, total, items = [] } = order;
+  const ondeEsta = mesaEApelido(order);
   const podeExcluir = !travada && typeof onExcluirItem === "function";
 
   const abrirExcluir = (indice, item) => {
@@ -256,11 +264,18 @@ export default function DetalheComandaSheet({
             <h2 className="detalhe-comanda-sheet__numero">
               {fmtComanda(comanda)}
             </h2>
-            <div className="detalhe-comanda-sheet__meta">
-              {mesa ? (
-                <span className="detalhe-comanda-sheet__meta-item">
-                  Mesa {mesa}
+            {mudarMesa ? (
+              <button type="button" className="detalhe-comanda-sheet__mesa" onClick={mudarMesa.onAbrir} disabled={mudarMesa.salvando}>
+                <span className="detalhe-comanda-sheet__mesa-atual">{mesa ? ondeEsta : ["Sem mesa", ondeEsta].filter(Boolean).join(" · ")}</span>
+                <span className="detalhe-comanda-sheet__mesa-mudar">
+                  {mudarMesa.salvando ? null : <LuPencil aria-hidden="true" />}
+                  {mudarMesa.salvando ? "Salvando…" : mesa ? "Mudar mesa" : "Informar mesa"}
                 </span>
+              </button>
+            ) : null}
+            <div className="detalhe-comanda-sheet__meta">
+              {ondeEsta && !mudarMesa ? (
+                <span className="detalhe-comanda-sheet__meta-item detalhe-comanda-sheet__meta-item--mesa">{ondeEsta}</span>
               ) : null}
               {garcom ? (
                 <span className="detalhe-comanda-sheet__meta-item">
@@ -292,6 +307,11 @@ export default function DetalheComandaSheet({
             <LuLock aria-hidden="true" />
             Em uso por {nomeTrava}
           </div>
+        ) : null}
+        {recado ? (
+          <p className={recado.erro ? "detalhe-comanda-sheet__interrompido" : "detalhe-comanda-sheet__recado"} role={recado.erro ? "alert" : "status"}>
+            {recado.texto}
+          </p>
         ) : null}
         {interrompidoPor ? (
           <p className="detalhe-comanda-sheet__interrompido" role="alert">

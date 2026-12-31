@@ -207,7 +207,7 @@ describe("a seção que ensina o trabalho de outro cargo", () => {
     "celular-usar-no-celular": ["Entrar", "Sair"],
     "celular-lancar-um-pedido": ["Escolher os produtos", "Conferir e lançar", "Se a página recarregar no meio do pedido", "Se o cardápio mudar com o pedido no celular"],
     "celular-pedidos-em-espera": ["Guardar", "Enviar", "Sair com pedido em espera"],
-    "celular-comandas": ["Ver as comandas", "Acrescentar itens", "Pedir a conta", "Quando a mesa chama pelo QR Code", "Quando a mesa manda um pedido pelo celular", "Excluir um item"],
+    "celular-comandas": ["Ver as comandas", "Acrescentar itens", "Mudar a mesa ou o apelido", "Pedir a conta", "Quando a mesa chama pelo QR Code", "Quando a mesa manda um pedido pelo celular", "Excluir um item"],
     "celular-transferir-itens": ["Transferir", "Quem autoriza", "Se a internet cair ou aparecer um aviso"],
     "celular-painel-do-garcom": ["Os seus números", "Radar de oportunidades"],
     "celular-aba-mais": ["Os módulos"],

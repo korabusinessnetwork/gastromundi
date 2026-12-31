@@ -4,6 +4,7 @@ import { comoDoAparelho } from "@/features/comandas/regras/pedidoConferido";
 import {
   chaveDoCarrinho, deixarCarrinhoSeIgual, guardarCarrinho, lerCarrinhoGuardado,
 } from "@/features/comandas/dados/carrinhoGuardado";
+import { novoUuid } from "@/lib/uuid";
 import { useGuardadoNoAparelho } from "./useGuardadoNoAparelho";
 
 const VAZIO = { itens: [], guardadoEm: null };
@@ -12,8 +13,10 @@ const VAZIO = { itens: [], guardadoEm: null };
  * O item que volta do aparelho ganha a chave de lista da tela, como o que entra pelo
  * toque, e a marca de que voltou (rodada 315): é ela que segura o aviso de que ele pode já
  * estar numa comanda (`marcasQueFicam`). A conferência com o cardápio é de todo item (rodada 316).
+ * A chave é um uuid, como a do que entra pelo toque: todos voltam no mesmo milissegundo, sorteada com a hora ela se
+ * repetia uma vez em quatro mil, e a observação é escrita pela chave (rodada 343).
  */
-const comoNaTela = (item) => ({ ...comoDoAparelho(item), _key: Date.now() + Math.random() });
+const comoNaTela = (item) => ({ ...comoDoAparelho(item), _key: novoUuid() });
 
 /** A versão sempre cresce, mesmo com dois toques no mesmo milissegundo. */
 const proximaVersao = (atual) => Math.max(Date.now(), (atual.guardadoEm ?? 0) + 1);

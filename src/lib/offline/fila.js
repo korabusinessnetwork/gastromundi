@@ -170,7 +170,9 @@ export async function drenarFila({
     }
     let error;
     try {
-      ({ error } = await executar(op));
+      // Como está na fila agora, e não na lista do começo da passada: quem muda a mesa enquanto ela corre atualiza a
+      // operação que ainda vai subir (rodada 347).
+      ({ error } = await executar(fila.listar().find((atual) => atual.uid === op.uid) ?? op));
     } catch (erro) {
       error = recusaDaExcecao(op, erro);
     }

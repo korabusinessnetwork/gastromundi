@@ -38,6 +38,12 @@
  * Rodada 342 (TD116): transferir itens pelo celular, com a senha do administrador ou do
  * gerente (TransferirItensSheet, features/comandas/regras/transferirItens).
  *
+ * Rodada 343 (decisão do dono de 2026-12-30): a observação do item no carrinho do celular, igual ao "Obs." da
+ * Frente de Caixa (CarrinhoSheet, features/comandas/componentes/ObservacoesDoItem).
+ *
+ * Rodada 347 (decisões do dono de 2026-12-30): mudar a mesa e o apelido pela folha da comanda, sem senha (MudarMesaSheet), e
+ * os Manuais no aviso Caixa fechado (Guarda).
+ *
  * Tela nula de propósito: no computador, o botão de ir para a tela abriria a tela do
  * celular. No celular, a tela do fim está em regras/fimNoCelular.js (rodada 341).
  */
@@ -91,8 +97,9 @@ export const MANUAIS = [
         titulo: "Conferir e lançar",
         passos: [
           "Toque no carrinho, embaixo da tela, para abrir “Seu pedido” e conferir as quantidades.",
+          "O cliente pediu diferente, como sem cebola? Toque em “Obs.” na linha do item, escreva e toque no botão de confirmar, ao lado. A observação vira uma etiqueta embaixo do item, vai para a cozinha com ele e sai com um toque no xis. O que você escreveu vale mesmo sem confirmar, e vale para todas as unidades da linha. Para mais um igual, com a observação, toque no mais da linha. Para mais um sem ela, toque de novo no produto, no cardápio: ele entra em outra linha.",
           "Toque em “Lançar pedido”.",
-          "Digite o “Nº da Comanda” no teclado da tela. A “Mesa” é opcional, com teclado de números ou de letras.",
+          "Digite o “Nº da Comanda” no teclado da tela. A “Mesa” é opcional, com teclado de números ou de letras. A comanda que já tem mesa mostra a dela, e quem troca é o “Mudar mesa”, na aba “Comandas”.",
           "Toque em “Criar e Lançar” para uma comanda nova, ou em “Adicionar à Comanda” se ela já existe.",
         ],
         dica: "Com o movimento grande, use “Deixar em espera e ir pra próxima” para guardar o pedido e enviar vários de uma vez.",
@@ -113,7 +120,7 @@ export const MANUAIS = [
           "O pedido que ainda não foi lançado é conferido com o cardápio de agora: o que você está montando e o que voltou guardado. Se algo mudou, uma linha fixa na aba “Pedido” diz onde conferir, até você resolver.",
           "Item que a cozinha avisou que acabou, ou que saiu da venda, continua no carrinho, em destaque, com o motivo e quem avisou. O “Lançar pedido” espera: toque em “Tirar do pedido” nesse item, e o resto pode ser lançado. O que já está na comanda não muda.",
           "Item que mudou de preço vai com o preço de agora. No carrinho, a linha dele diz quanto era, e o total já conta o valor novo: avise a mesa, se precisar.",
-          "Se foi uma escolha que acabou, como o sabor, ou se as escolhas do produto mudaram no cadastro, a tela pede para montar o item de novo: toque em “Tirar do pedido” e monte de novo pelo cardápio.",
+          "Se foi uma escolha que acabou, como o sabor, ou se as escolhas do produto mudaram no cadastro, a tela pede para montar o item de novo: toque em “Montar de novo” nesse item, escolha outra opção e toque em “Trocar no pedido”. O item novo fica no mesmo lugar, com a mesma quantidade e a observação que você tinha escrito, pelo preço de agora. Se a mesa não quer mais, toque em “Tirar do pedido”. Com o botão parado, a linha do item diz por quê, como quando nenhuma opção está à venda.",
         ],
         dica: "No caixa do computador, o item que acabou com o pedido aberto ainda pode ser lançado: ali o cliente pode já estar com o último na mão. Sem internet, o celular não tem o cardápio de agora para conferir, e o pedido segue como você montou. Quando a internet voltar e o cardápio for carregado de novo, ele é conferido: se aparecer o aviso de que ela voltou, toque em “Recarregar”.",
       },
@@ -139,9 +146,9 @@ export const MANUAIS = [
         titulo: "Enviar",
         passos: [
           "Com pedidos guardados, aparece a barra “Revisar e enviar”. Toque nela.",
-          "Em “Pedidos em espera”, confira a lista. Dá para tirar um pedido antes de enviar.",
+          "Em “Pedidos em espera”, confira a lista. O item com observação diferente fica separado, com ela ao lado do nome. Dá para tirar um pedido antes de enviar.",
           "Toque em “Enviar todos”.",
-          "Se o cardápio mudar com o pedido em espera, uma linha fixa diz qual comanda conferir, e a lista diz, em cada pedido, o item que mudou de preço, com quanto era, e o que não pode mais ir. Toque em “Tirar do pedido” nesse pedido antes de enviar. Se você enviar sem tirar, os outros pedidos vão, e ele fica na lista com o aviso.",
+          "Se o cardápio mudar com o pedido em espera, uma linha fixa diz qual comanda conferir, e a lista diz, em cada pedido, o item que mudou de preço, com quanto era, e o que não pode mais ir. Antes de enviar, se foi a escolha que acabou, toque em “Montar de novo” nesse item: a quantidade e a observação vão junto. Para o que não vai mais, toque em “Tirar do pedido”. Se você enviar sem resolver, os outros pedidos vão, e ele fica na lista com o aviso.",
         ],
         dica: "Enquanto não forem enviados, os pedidos em espera não chegam à cozinha.",
       },
@@ -160,14 +167,14 @@ export const MANUAIS = [
     id: "celular-comandas",
     area: "celular",
     titulo: "Ver as comandas e acrescentar itens pelo celular",
-    resumo: "A aba Comandas mostra as comandas numa grade, com o total de cada uma, e abre o detalhe para acrescentar ou excluir itens.",
+    resumo: "A aba Comandas mostra as comandas numa grade, com a mesa e o total de cada uma, e abre o detalhe para acrescentar itens, mudar a mesa ou excluir um item.",
     modulo: null,
     tela: null,
     secoes: [
       {
         titulo: "Ver as comandas",
         passos: [
-          "Toque na aba “Comandas”. Cada quadrado é um número de comanda, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
+          "Toque na aba “Comandas”. Cada quadrado é um número de comanda, com a mesa dela, marcado como “Aberta”, “Em andamento” ou “Vazio”.",
           "Procure no campo “Buscar comanda…”.",
           "A comanda que outra pessoa está mexendo aparece como “Em uso”.",
           "O pedido do delivery não aparece aqui nem conta no número da aba: ele fica no “Mais”, em “Delivery”, para quem pode ver os pedidos.",
@@ -180,6 +187,16 @@ export const MANUAIS = [
           "Toque em “Adicionar itens”. O sistema volta para a aba “Pedido” com a comanda já escolhida.",
           "Toque num número vazio para abrir uma comanda nova com ele.",
         ],
+      },
+      {
+        titulo: "Mudar a mesa ou o apelido",
+        passos: [
+          "O cliente mudou de lugar? Na aba “Comandas”, toque na comanda dele e em “Mudar mesa”, no alto, ao lado da mesa. Na comanda que ainda não tem mesa, o botão diz “Informar mesa”.",
+          "Escreva a mesa nova em “Número ou nome da mesa” e toque em “Salvar”. Não pede senha. O “Apelido do cliente” é opcional, e dá para mudar no mesmo lugar.",
+          "A mesa nova aparece na “Frente de Caixa”, no mapa das mesas e no painel da cozinha, também no prato que já estava em preparo.",
+          "Se a comanda estiver em uso por outra pessoa, espere ela sair. Sem internet, a mudança fica guardada no celular e chega aos outros aparelhos quando ela voltar.",
+        ],
+        dica: "O papel que já saiu na cozinha continua com a mesa de antes: avise quem leva os pratos. Se o cliente pediu pelo QR Code e o pedido ainda não foi lançado, lance o pedido dele antes de mudar a mesa. A mudança feita com internet fica no histórico, com quem mudou, a mesa de antes e a nova.",
       },
       {
         titulo: "Pedir a conta",
@@ -203,7 +220,7 @@ export const MANUAIS = [
           "Na aba “Comandas”, toque em “Ver pedido” na mesa que mandou. Nada foi para a cozinha ainda.",
           "Toque em “Pôr na comanda”. O carrinho e os pedidos em espera precisam estar vazios: lance ou limpe o que está lá primeiro. Se a mesa não tem comanda, ou tem mais de uma, a tela pergunta em qual.",
           "Na aba “Pedido”, escolha o que falta, como o sabor, confira o carrinho e toque em “Lançar pedido”.",
-          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente, e o que ele mandou fica com a marca “Pedido da mesa”. Se o seu também precisa da observação, peça ao cliente para mandar outro pedido pelo celular dele, ou ao caixa para lançar com a observação. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer.",
+          "Quer somar mais algum? Toque no produto, ou no botão de mais do item. O que você acrescenta vai em outra linha, sem a observação do cliente, e o que ele mandou fica com a marca “Pedido da mesa”. Se o seu também precisa dela, escreva em “Obs.” na linha dele, no carrinho. Se você tirar o item do cliente e o seu ficar, a tela avisa e diz o que fazer. O xis na observação do cliente pergunta antes, porque pode ser alergia: “Deixar” mantém e “Tirar” tira.",
           "Confira a comanda, que já vem preenchida, e toque em “Adicionar à Comanda” ou em “Criar e Lançar”. Só agora o pedido vai para a cozinha.",
           "Se um item acabar com o pedido no carrinho, toque em “Tirar do pedido” nele e avise a mesa: o resto vai para a comanda. Se era o único, o pedido continua na aba “Comandas”. Toque em “Ver pedido” para pôr de novo ou para dizer que não vai lançar. Se você pôs outro item no carrinho, lance ou limpe o carrinho primeiro.",
           "Para trocar a escolha que acabou, como o sabor, refaça pelo próprio pedido, antes de lançar: toque em “Limpar carrinho” e, na aba “Comandas”, em “Ver pedido” de novo. Montado pelo cardápio, o item iria sem a observação do cliente e poderia ir duas vezes para a cozinha. Se você tinha acrescentado algum item, ponha de novo. Isso precisa de internet: sem ela, espere voltar antes de limpar o carrinho.",
@@ -299,7 +316,7 @@ export const MANUAIS = [
       {
         titulo: "Os módulos",
         passos: [
-          "Toque na aba “Mais”. Em “Módulos”, aparecem os cartões das telas que o seu cargo e o plano liberam: “PDV”, “Cardápio”, “Estoque”, “Cozinha”, “Delivery”, “Financeiro”, “Relatórios” e “Clientes”. O cartão “Manuais”, com o passo a passo das telas que você usa, aparece para todos.",
+          "Toque na aba “Mais”. Em “Módulos”, aparecem os cartões das telas que o seu cargo e o plano liberam: “PDV”, “Cardápio”, “Estoque”, “Cozinha”, “Delivery”, “Financeiro”, “Relatórios” e “Clientes”. O cartão “Manuais”, com o passo a passo das telas que você usa, aparece para todos. Com o caixa fechado, as abas somem, e eles abrem pelo botão “Manuais” do aviso.",
           "No alto, a faixa diz se o caixa está aberto ou fechado.",
           "Quem tem a permissão de Configurações vê também o botão “Configurações”.",
         ],
@@ -343,7 +360,7 @@ export const MANUAIS = [
     id: "celular-sem-internet-ou-caixa-fechado",
     area: "celular",
     titulo: "Quando o celular fica sem internet ou o caixa está fechado",
-    resumo: "Se a internet cair, o celular pode lançar o pedido pelo Wi-Fi do caixa. Com o caixa fechado, ele para e mostra o que fazer: verificar de novo ou sair.",
+    resumo: "Se a internet cair, o celular pode lançar o pedido pelo Wi-Fi do caixa. Com o caixa fechado, ele para e mostra o que fazer: verificar de novo, ler os manuais ou sair.",
     modulo: null,
     tela: null,
     secoes: [
@@ -361,6 +378,7 @@ export const MANUAIS = [
           "Com o caixa fechado, o celular troca a tela pelo aviso “Caixa fechado”. Ele diz se o caixa ainda não foi aberto nenhuma vez.",
           "O botão “Abrir caixa” só aparece para quem abre o caixa: o Caixa, o Gerente ou o Administrador.",
           "Quem não pode abrir pede ao responsável e, depois, toca em “Verificar de novo”.",
+          "Enquanto espera, toque em “Manuais” para ler o passo a passo das telas que você usa. O botão “Fechar os manuais”, embaixo, volta ao aviso. Se o caixa abrir enquanto você lê, o botão diz, e leva à tela normal.",
           "Para trocar de usuário, toque em “Sair”, embaixo dos botões. Com pedido em espera, o celular pergunta antes.",
         ],
         dica: "Sem internet, espere ela voltar para tocar em “Verificar de novo”. “Verificar de novo” recarrega a página, e o pedido em espera continua guardado no celular: ele aparece de novo quando o caixa estiver aberto.",

@@ -16,6 +16,10 @@
  * `onConfirmar` pode devolver a frase de por que o produto não entra mais (a
  * cozinha avisou que ele acabou com a folha aberta, rodada 231): ela aparece
  * junto do botão, e a folha continua ali.
+ *
+ * Rodada 350: a mesma folha monta de novo o item que travou porque a escolha acabou. `nota` diz o que sai e a observação que
+ * vai junto; `qtd`, quantos são, para o total ser o deles; `impedimento`, por que agora não dá (o item saiu do pedido, o
+ * produto acabou, um envio começou), e enquanto ele vale o botão espera.
  */
 import { useState } from "react";
 import { LuCheck, LuCircleOff, LuMinus, LuX } from "react-icons/lu";
@@ -26,16 +30,19 @@ import {
 import { fmtDinheiro } from "@/pages/mobile/fmt";
 import "./EscolhasSheet.css";
 
-export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], products = [], onConfirmar, onFechar }) {
+export default function EscolhasSheet({
+  titulo, precoBase = 0, grupos = [], products = [], onConfirmar, onFechar,
+  nota = "", qtd = 1, impedimento = "", textoConfirmar = "Adicionar ao pedido",
+}) {
   // A frase vale só para o catálogo em que foi dita: a cozinha tocou em Voltou,
   // o catálogo mudou, e o mesmo botão já aceita o prato.
   const [recusado, setRecusado] = useState(null);
-  const recusa = recusado?.products === products ? recusado.texto : "";
+  const recusa = impedimento || (recusado?.products === products ? recusado.texto : "");
   const { gruposResolvidos, selecao, avisos, avisoGeral, alterar, escolhas, total, podeConfirmar } =
     useSelecaoDeEscolhas({ grupos, products, precoBase });
 
   const confirmar = () => {
-    if (!podeConfirmar) return;
+    if (!podeConfirmar || impedimento) return;
     setRecusado({ texto: onConfirmar(escolhas) || "", products });
   };
 
@@ -63,6 +70,8 @@ export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], prod
         </header>
 
         <div className="escolhas-sheet__corpo">
+          {nota ? <p className="escolhas-sheet__nota">{nota}</p> : null}
+          {gruposResolvidos.length === 0 ? <p className="escolhas-sheet__vazio">Este item não tem mais escolhas. É só confirmar.</p> : null}
           {gruposResolvidos.map((g, gi) => {
             const sel = selecao[gi] ?? {};
             const max = tetoDoGrupo(g);
@@ -154,19 +163,19 @@ export default function EscolhasSheet({ titulo, precoBase = 0, grupos = [], prod
             </p>
           ) : null}
           <div className="escolhas-sheet__total-linha">
-            <span className="escolhas-sheet__total-rotulo">Total</span>
+            <span className="escolhas-sheet__total-rotulo">{qtd > 1 ? `Total de ${qtd}` : "Total"}</span>
             <span className="escolhas-sheet__total-valor">
-              {fmtDinheiro(total)}
+              {fmtDinheiro(total * qtd)}
             </span>
           </div>
           <button
             type="button"
             className="escolhas-sheet__cta"
             onClick={confirmar}
-            disabled={!podeConfirmar}
+            disabled={!podeConfirmar || Boolean(impedimento)}
           >
             {podeConfirmar ? <LuCheck aria-hidden="true" /> : null}
-            <span>{podeConfirmar ? "Adicionar ao pedido" : "Faça as escolhas obrigatórias"}</span>
+            <span>{podeConfirmar ? textoConfirmar : "Faça as escolhas obrigatórias"}</span>
           </button>
         </div>
       </div>
