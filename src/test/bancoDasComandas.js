@@ -36,7 +36,9 @@ export function reiniciarBanco(estado = {}) {
     funcoes: [], gravacoes: [],
     // `antes[função ou "insert"]`: roda uma vez, antes de o banco fazer; `perder[...]`: o banco faz, e a internet cai
     // antes de a resposta chegar.
-    antes: {}, perder: {}, respostas: {}, ouvintes: {},
+    // `falhas[...]`: uma vez, o banco responde com este erro. `respostas[função]`: o que ela responde; uma função que
+    // devolve undefined deixa o banco responder como sempre.
+    antes: {}, perder: {}, falhas: {}, respostas: {}, ouvintes: {},
     // Quantos milésimos cada resposta demora: com zero, elas chegam juntas, e a tela não se desenha no meio.
     atraso: 0,
     // A trava do garçom (GMC09, migration 20270521), para o teste em que ele entra depois do caixa.
@@ -112,6 +114,8 @@ const responder = async (nome, fazer) => {
   if (!banco.online) return { data: null, error: SEM_REDE };
   const antes = banco.antes[nome];
   if (antes) { delete banco.antes[nome]; await antes(); }
+  const error = banco.falhas[nome];
+  if (error) { delete banco.falhas[nome]; return { data: null, error }; }
   const resposta = fazer();
   if (banco.perder[nome]) { delete banco.perder[nome]; banco.online = false; return { data: null, error: SEM_REDE }; }
   return resposta;
@@ -180,7 +184,8 @@ export const supabase = {
     then: (ok, falha) => responder(nome, () => {
       banco.funcoes.push(nome);
       const pronta = banco.respostas[nome];
-      if (pronta) return typeof pronta === "function" ? pronta(args) : pronta;
+      const resposta = typeof pronta === "function" ? pronta(args) : pronta;
+      if (resposta !== undefined) return resposta;
       if (RECUSAS[nome]?.(args)) return { data: null, error: GMC09 };
       return { data: FUNCOES[nome]?.(args) ?? null, error: null };
     }).then(ok, falha),

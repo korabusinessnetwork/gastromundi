@@ -73,6 +73,12 @@ describe("os manuais de transferir itens", () => {
     expect(texto(CELULAR, "celular-transferir-itens")).toMatch(new RegExp(`“${tituloDasTransferencias(1)}”.*[Aa]vise o caixa ou o gerente`));
   });
 
+  it("o do caixa explica os itens que o sistema não pôs na outra comanda, e o cancelamento que esperou por eles", () => {
+    const doCaixa = texto(CAIXA, "caixa-sem-internet");
+    expect(doCaixa).toMatch(/não conseguiu pôr os itens na outra comanda, eles também continuam na primeira.*transfira de novo/);
+    expect(doCaixa).toMatch(/cancelar.*transferência de antes não aconteceu, nada foi cancelado.*cancele de novo/);
+  });
+
   it("o do celular ensina a espera de uma comanda que fechou: os dois caminhos, e que ela não vai junto com as outras", () => {
     const dasEsperas = texto(CELULAR, "celular-pedidos-em-espera");
     expect(dasEsperas).toMatch(/fechou a comanda de um pedido em espera.*não vai no “Enviar todos”.*“Trocar a comanda”/);

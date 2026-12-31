@@ -31,12 +31,13 @@
   gap: 0.5rem;
 }
 
+/* Um por linha, com qualquer texto: "Conferindo…" é curto, e o botão de trocar subiria para o lado, embaixo do dedo. */
 .espera-parada__btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  flex: 1 1 auto;
+  flex: 1 1 100%;
   min-height: var(--tap-min);
   max-width: 100%;
   padding: 0.5rem 0.875rem;
@@ -61,6 +62,12 @@
 .espera-parada__btn:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/* O que está conferindo ou enviando precisa ser lido: é a única notícia de que o toque valeu. */
+.espera-parada__btn[aria-busy="true"] {
+  opacity: 0.85;
+  cursor: progress;
 }
 
 .espera-parada__troca {

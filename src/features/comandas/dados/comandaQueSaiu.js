@@ -13,6 +13,7 @@ import { desfazerNaOrigem, ondeFicaram } from "@/features/comandas/regras/transf
 import { COLUNAS_COMANDA, buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
+import { reportarFalha } from "@/lib/observabilidade";
 import { tokenLocalDoEstabelecimento } from "@/utils/session";
 
 const UM_DIA_MS = 24 * 60 * 60 * 1000;
@@ -164,9 +165,8 @@ export async function semAComanda(op) {
   if (linhas.length === 0) return { error: null };
   let daTransferencia = {};
   if (transferencia) {
-    const origem = await lerRastroDaComanda(transferencia.de.id, COLUNAS_COMANDA);
-    if (origem.error) return isErroDeRede(origem.error) ? { error: origem.error } : esperar("não deu para conferir a comanda de origem");
-    if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
+    const { origem, error } = await lerAOrigem(op);
+    if (error) return { error };
     const { onde, faltam } = naoSaemDaOrigem(op, linhas, origem);
     daTransferencia = { ondeEstao: onde, ...(faltam ? { linhas: faltam } : {}) };
   }
@@ -175,6 +175,13 @@ export async function semAComanda(op) {
     linhas, naoSabe, comanda: op.comanda ?? copia?.comanda ?? null, mesa: op.mesa ?? copia?.mesa ?? null,
     apelido: op.apelido ?? copia?.apelido ?? null, fechadaEm: copia?.arquivada_em ?? null, ...daTransferencia,
   });
+}
+
+/** A comanda de onde uma transferência tira os itens, como está no banco; ou por que a operação espera a próxima passada. */
+async function lerAOrigem({ transferencia, __tenant }) {
+  const origem = await lerRastroDaComanda(transferencia.de.id, COLUNAS_COMANDA);
+  if (origem.error) return isErroDeRede(origem.error) ? { error: origem.error } : esperar("não deu para conferir a comanda de origem");
+  return tokenLocalDoEstabelecimento(__tenant) ? { origem } : esperar(OUTRO_LOGIN);
 }
 
 /** A operação fica na fila com o que não entrou, até uma pessoa resolver no aviso. */
@@ -197,29 +204,32 @@ function naoSaemDaOrigem(op, linhas, origem) {
   filaOffline.atualizarVarios(desfeita.mudar);
   filaOffline.removerPorUid(desfeita.tirar);
   if (origem.aberta) for (const fn of querSaberDoQueVoltou) fn({ id, comanda: origem.aberta, voltam: desfeita.voltam, tenant: op.__tenant });
-  else if (!origem.error) for (const fn of querSaberDaSaida) fn({ id, tenant: op.__tenant });
+  else for (const fn of querSaberDaSaida) fn({ id, tenant: op.__tenant });
   return ondeFicaram(desfeita.voltam, origem);
 }
 
 /**
- * O banco recusou de vez os itens no destino, por outro motivo: o reenvio descarta a operação e avisa o suporte, como faz
- * com toda recusa. O que os tiraria da origem sai da fila junto com ela, senão eles não estariam em conta nenhuma. Se eles
- * já tinham saído dela, a operação fica guardada, com o cartão.
+ * O banco recusou de vez os itens no destino, por outro motivo. O que os tiraria da origem sai da fila, senão eles não
+ * estariam em conta nenhuma, e esta fica guardada com o cartão: a pessoa viu a transferência acontecer, e os itens voltaram
+ * para a comanda. O suporte é avisado aqui, uma vez, e não pelo reenvio: quem mandou a fila pode ter sido um lançamento na
+ * origem (segundo ajuste da revisão).
  *
  * @param {object} op a gravação do destino
  * @param {{ error: object }} recusa a resposta do banco
  * @returns {Promise<{ error: object }>} a resposta que `drenarFila` conhece
  */
-export async function destinoRecusou(op, recusa) {
-  const origem = await lerRastroDaComanda(op.transferencia.de.id, COLUNAS_COMANDA);
-  if (!tokenLocalDoEstabelecimento(op.__tenant)) return esperar(OUTRO_LOGIN);
-  const { onde } = naoSaemDaOrigem(op, op.transferencia.itens.map(({ naDestino, qty }) => ({ uid: naDestino, qty })), origem);
-  if (onde === "fora") {
-    const linhas = oQueAOperacaoPunha(op).postas.map(({ linha, qtd }) => ({ ...linha, qty: qtd }));
-    return guardar(op, { linhas, naoSabe: false, comanda: op.comanda ?? null, mesa: op.mesa ?? null, apelido: op.apelido ?? null, fechadaEm: null, ondeEstao: onde });
-  }
-  filaOffline.removerPorUid(new Set([op.uid]));
-  return recusa;
+export async function destinoRecusou(op, { error: recusa }) {
+  const { origem, error } = await lerAOrigem(op);
+  if (error) return { error };
+  const { itens, para } = op.transferencia;
+  const { onde, faltam } = naoSaemDaOrigem(op, itens.map(({ naDestino, qty }) => ({ uid: naDestino, qty })), origem);
+  reportarFalha(recusa, { acao: "destinoRecusou", op: op.tipo, tabela: "pending" });
+  return guardar(op, {
+    linhas: faltam ?? oQueAOperacaoPunha(op).postas.map(({ linha, qtd }) => ({ ...linha, qty: qtd })), naoSabe: false,
+    comanda: op.comanda ?? null, mesa: op.mesa ?? null, apelido: op.apelido ?? null, fechadaEm: null, ondeEstao: onde,
+    // A que os itens iam receber, e não a comanda em que uma pessoa os pôs depois, pelo cartão.
+    recusada: op.id === para.id,
+  });
 }
 
 /**

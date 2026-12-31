@@ -33,6 +33,8 @@ export function textoDePorNaComanda({ comanda, aberta }) {
 
 export const semSaberDeQuemE = (comanda) =>
   `Sem internet, não dá para saber de quem é a ${rotuloNaFrase(comanda)} agora. Quando ela voltar, toque de novo, ou troque a comanda.`;
+/** Outro pedido estava a caminho do banco quando chegou a vez dela. */
+export const NAO_FOI_AGORA = "Este pedido ainda não foi lançado. Toque de novo.";
 export const JA_HA_UMA_PARADA = (comanda) =>
   `Já há um pedido da ${rotuloNaFrase(comanda)} parado na lista de espera. Resolva ele antes, para os dois não se misturarem.`;
 

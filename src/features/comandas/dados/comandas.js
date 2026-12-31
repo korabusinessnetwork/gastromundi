@@ -139,9 +139,10 @@ export async function excluirComanda(op) {
   const naFila = () => filaOffline.listar();
   // Sem a trava entre abas do navegador, outra aba pode ter mandado esta operação e tirado da fila no meio desta
   // passada. Não há mais o que apagar: a comanda que está lá agora é a do cliente seguinte (ajuste 3 da revisão).
-  // Nem a que esvaziaria a origem de uma transferência que não aconteceu (rodada 348).
+  // Nem a que esvaziaria a origem de uma transferência que não aconteceu (rodada 348). E a conta cobrada depois de uma
+  // transferência sai depois dela, e do que foi lançado nesse meio tempo: na frente, o que já foi pago voltaria para a comanda.
   if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
-  if (op.transferencia && esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
+  if (esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
   if (!Array.isArray(op.linhas)) return apagarComanda(op.id);
   const resposta = await excluirComandaConferida(op.id, { linhas: op.linhas, chave: op.uid });
   if (resposta.sobrou) {
@@ -178,7 +179,8 @@ const ESPERA_O_PASSO = "o passo de antes desta transferência ainda não teve re
 /**
  * O reenvio dos itens. A operação é lida da fila na hora, e não da lista do começo da passada: uma transferência que não
  * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma transferência sobem na
- * ordem, e a que já teve resposta não vai de novo: ela só sai da fila no fim da passada.
+ * ordem, e as feitas depois na comanda de origem vão atrás delas (`esperaOPassoAnterior`). A que já teve resposta não vai de
+ * novo: ela só sai da fila no fim da passada.
  *
  * @param {object} daPassada a operação `update_itens` da fila
  */
@@ -186,9 +188,9 @@ export async function reenviarItensComanda(daPassada) {
   const ops = filaOffline.listar();
   const naFila = ops.find(({ uid }) => uid === daPassada.uid);
   const { transferencia } = daPassada;
+  if (transferencia && (!naFila || naFila.transferencia?.resolvida)) return { error: null };
+  if (naFila && esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
   if (!transferencia) return enviarItensDaFila(naFila ?? daPassada);
-  if (!naFila || naFila.transferencia?.resolvida) return { error: null };
-  if (esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
   const resposta = await enviarItensDaFila(naFila);
   if (transferencia.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(naFila, resposta);
   if (!resposta.error) filaOffline.atualizarPorUid(naFila.uid, { transferencia: { ...transferencia, resolvida: true } });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  comOQueVoltou, comOsDestinos, desfazerNaOrigem, esperaOPassoAnterior, marcasDaTransferencia, ondeFicaram,
+  comOQueVoltou, comOsDestinos, desfazerNaOrigem, esperaOPassoAnterior, marcasDaTransferencia, ondeFicaram, saidaSemResposta,
 } from "./transferenciaNaFila";
 
 // As contas da transferência feita sem internet (rodada 348, ajuste 3 da revisão). De ponta a ponta, nas telas, em
@@ -94,6 +94,27 @@ describe("a ordem dos passos", () => {
     // Guardado esperando uma pessoa, ele já teve a resposta dele.
     expect(esperaOPassoAnterior(tira, com({ retida: { motivo: "comanda_fechada" } }))).toBe(false);
     expect(esperaOPassoAnterior(tira, [])).toBe(false);
+  });
+
+  // Segundo ajuste da revisão: a lista de um lançamento feito depois já leva a quantidade baixada.
+  it("a gravação de depois na mesma origem, com marca ou sem, espera o que tira dela ter resposta", () => {
+    const suco = lancou("o1", [TRES], [linha("s1", 1)]);
+    const deOutra = { ...suco, uid: "o2", id: "c9" };
+    const [poeDepois, tiraDepois] = outra;
+    const ops = [poe, tira, suco, deOutra, poeDepois, tiraDepois];
+    expect([suco, deOutra, poeDepois, tiraDepois].map((op) => esperaOPassoAnterior(op, ops))).toEqual([true, false, false, true]);
+    const com = (mais) => [poe, { ...tira, ...mais }, suco];
+    expect(esperaOPassoAnterior(suco, com({ transferencia: { ...tira.transferencia, resolvida: true } }))).toBe(false);
+    expect(esperaOPassoAnterior(suco, com({ retida: { motivo: "espera_o_caixa" } }))).toBe(false);
+    // O que veio antes da transferência não espera por ela.
+    expect(esperaOPassoAnterior(suco, [suco, poe, tira])).toBe(false);
+  });
+
+  it("a saída sem resposta é a da comanda que perde os itens, do mesmo estabelecimento", () => {
+    const ops = [poe, tira, vazia].map((op) => ({ ...op, __tenant: "t1" }));
+    expect([saidaSemResposta(ops, "c5", "t1"), saidaSemResposta(ops, "c6", "t1"), saidaSemResposta(ops, "c5", "t2")]).toEqual([true, false, false]);
+    expect(saidaSemResposta([{ ...ops[1], retida: { motivo: "espera_o_caixa" } }], "c5", "t1")).toBe(false);
+    expect(saidaSemResposta([{ ...ops[1], transferencia: { ...tira.transferencia, resolvida: true } }], "c5", "t1")).toBe(false);
   });
 
   it("mandar a origem na frente leva o destino junto, e o destino do destino", () => {

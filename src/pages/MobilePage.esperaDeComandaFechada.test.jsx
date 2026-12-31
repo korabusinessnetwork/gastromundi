@@ -224,6 +224,166 @@ describe("pôr na comanda", () => {
   });
 });
 
+// Segundo ajuste da revisão. O toque lê o banco antes de gravar, e a tela não mudava enquanto isso: quem não via nada
+// acontecer trocava a comanda ou tocava na lixeira, e o pedido ia assim mesmo para a conta em que tinha tocado antes.
+describe("enquanto o banco responde de quem é a comanda", () => {
+  const PRAZO = { timeout: 8000 };
+  const daLinha = (nome, botao) => within(linha(nome)).getByRole("button", { name: botao });
+  const campo = () => within(linha("Comanda 5")).getByLabelText("Número da comanda certa");
+  // A lista se fecha quando o último pedido sai dela.
+  const daComanda5 = () => [...document.querySelectorAll(".esperas-sheet__linha")].filter((li) => li.textContent.startsWith("Comanda 5"));
+  const terminar = () => waitFor(() => expect(daComanda5()).toEqual([]), PRAZO);
+  /** A da 5 parada, já da Ana, com uma espera da 8 pronta para o lote. */
+  const comAsDuas = async () => {
+    await comAParada(reabrirParaAna);
+    await clicar("Fechar pedidos em espera");
+    await porEmEspera("8");
+    await clicar(/em espera/);
+    ler();
+    banco.atraso = 120;
+  };
+
+  it("a linha diz que está conferindo, e o que mudaria o pedido fica parado até a resposta", async () => {
+    await comAsDuas();
+    fireEvent.click(daLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana"));
+    expect(daLinha("Comanda 5", "Conferindo…")).toBeDisabled();
+    expect(daLinha("Comanda 5", "Conferindo…")).toHaveAttribute("aria-busy", "true");
+    expect(daLinha("Comanda 5", "Trocar a comanda")).toBeDisabled();
+    expect(daLinha("Comanda 5", "Remover Comanda 5 da fila de espera")).toBeDisabled();
+    expect(enviarTodos()).toBeDisabled();
+    // A espera de outra comanda não tem nada com isso.
+    expect(daLinha("Comanda 8", "Remover Comanda 8 da fila de espera")).toBeEnabled();
+    await waitFor(() => expect(daLinha("Comanda 5", "Enviando…")).toBeDisabled(), PRAZO);
+    await terminar();
+    expect([com("5"), com("8")]).toEqual([["Suco×2 | Cerveja×1"], [""]]);
+    await waitFor(() => expect(enviarTodos()).toBeEnabled(), PRAZO);
+  });
+
+  it("trocar a comanda no meio não vale: o pedido fica numa conta só", async () => {
+    await comAParada(reabrirParaAna);
+    ler();
+    await naLinha("Comanda 5", "Trocar a comanda");
+    fireEvent.change(campo(), { target: { value: "8" } });
+    banco.atraso = 120;
+    fireEvent.click(daLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana"));
+    expect(daLinha("Comanda 5", "Passar para a Comanda 8")).toBeDisabled();
+    // E pelo teclado do celular, que manda o formulário sem passar pelo botão.
+    fireEvent.submit(campo().closest("form"));
+    expect(linha("Comanda 5")).toBeDefined();
+    await terminar();
+    expect([com("5"), com("8")]).toEqual([["Suco×2 | Cerveja×1"], [""]]);
+    await waitFor(() => expect(screen.queryByRole("button", { name: /em espera/ })).toBeNull(), PRAZO);
+  });
+
+  it("a lixeira no meio também não: com a 5 que ninguém reabriu, ela não some da lista e é aberta de novo assim mesmo", async () => {
+    await comAParada();
+    ler();
+    banco.atraso = 120;
+    fireEvent.click(daLinha("Comanda 5", "Abrir a Comanda 5 de novo"));
+    fireEvent.click(daLinha("Comanda 5", "Remover Comanda 5 da fila de espera"));
+    expect(linha("Comanda 5")).toBeDefined();
+    await terminar();
+    expect(com("5")).toEqual(["Cerveja×1"]);
+  });
+
+  it("nem o Enviar todos: cada pedido vai uma vez, para a comanda dele", async () => {
+    await comAsDuas();
+    fireEvent.click(daLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana"));
+    fireEvent.click(enviarTodos());
+    await terminar();
+    await waitFor(() => expect(enviarTodos()).toBeEnabled(), PRAZO);
+    expect([com("5"), com("8")]).toEqual([["Suco×2 | Cerveja×1"], [""]]);
+    fireEvent.click(enviarTodos());
+    await waitFor(() => expect(com("8")).toEqual(["Cerveja×1"]), PRAZO);
+    expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+  });
+
+  it("com a lista fechada e outro pedido sendo lançado, os dois não vão juntos: a linha diz que este não foi", async () => {
+    await comAParada(reabrirParaAna);
+    ler();
+    let responder, gravar;
+    banco.antes.assinatura_atual_ativa = () => new Promise((r) => { responder = r; });
+    await naLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana");
+    await clicar("Fechar pedidos em espera");
+    await montar("8");
+    banco.antes.gravar_itens_comanda = () => new Promise((r) => { gravar = r; });
+    await clicar("Adicionar à Comanda");
+    await act(async () => { responder(); });
+    await respirar();
+    await act(async () => { gravar(); });
+    await respirar();
+    expect([com("5"), com("8")]).toEqual([["Suco×2"], ["Cerveja×1"]]);
+    await clicar(/em espera/);
+    expect(linha("Comanda 5").textContent).toContain("Este pedido ainda não foi lançado. Toque de novo.");
+    ler();
+    await naLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana");
+    expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+  });
+});
+
+describe("o pedido entra na comanda que o botão disse", () => {
+  // Podem ficar duas abertas com o mesmo número (resíduo 15 do spec), e o celular só mostra uma delas na grade.
+  it("com duas comandas 5 abertas, vai para a que foi conferida, e não para a outra", async () => {
+    await comAParada();
+    const cinco = (id, mesa, apelido, items) => ({ id, comanda: "5", mesa, apelido, garcom: "Rui", status: "open", created_at: new Date().toISOString(), items, total: 0 });
+    // A da Ana está em uso no caixa, e isso também não é da conta do Beto.
+    const emUso = { editando_por: "rui", editando_nome: "Rui", editando_desde: new Date().toISOString() };
+    banco.comandas.push(cinco("beto", "3", "Beto", []), { ...cinco("ana", "8", "Ana", [{ uid: "s1", name: "Suco", price: 9, qty: 2 }]), ...emUso });
+    await abrir();
+    await clicar(/em espera/);
+    await naLinha("Comanda 5", "Ver a Comanda 5 agora");
+    ler();
+    await naLinha("Comanda 5", "Pôr na Comanda 5, mesa 3, Beto");
+    expect([resumo(aberta("beto")), resumo(aberta("ana"))]).toEqual(["Cerveja×1", "Suco×2"]);
+  });
+
+  it("a que este celular abriu sem internet o banco ainda não conhece: a linha diz de quem ela é, e espera outro toque", async () => {
+    await comAParada();
+    await clicar("Fechar pedidos em espera");
+    banco.online = false;
+    await montar("5");
+    await clicar("Criar e Lançar");
+    let subir;
+    banco.antes.upsert = () => new Promise((r) => { subir = r; });
+    banco.online = true;
+    await clicar(/em espera/);
+    ler();
+    await naLinha("Comanda 5", "Abrir a Comanda 5 de novo");
+    expect(com("5")).toEqual([]);
+    expect(linha("Comanda 5").textContent).toMatch(/já está aberta de novo: 1 item, aberta às \d{2}:\d{2} por Gabi\./);
+    // O reenvio pode ou não ter começado a mandá-la.
+    delete banco.antes.upsert;
+    await act(async () => { subir?.(); });
+    await respirar();
+    ler();
+    await naLinha("Comanda 5", "Pôr na Comanda 5");
+    expect(com("5")).toEqual(["Cerveja×1 | Cerveja×1"]);
+  });
+
+  it("“Abrir de novo” abre, sem procurar outra: a que alguém abriu nesse instante é de quem a abriu", async () => {
+    await comAParada();
+    ler();
+    // Entre a resposta que a linha esperou e a gravação, a Ana chegou.
+    banco.antes["ler:pending"] = () => { banco.antes["ler:pending"] = () => {
+      banco.comandas.push({ id: "ana", comanda: "5", mesa: "8", apelido: "Ana", status: "open", items: [{ uid: "s1", name: "Suco", price: 9, qty: 2 }], total: 18 });
+    }; };
+    await naLinha("Comanda 5", "Abrir a Comanda 5 de novo");
+    expect(com("5")).toEqual(["Cerveja×1"]);
+  });
+
+  it("e a que a lista ainda mostra, já fechada, não recebe nada: o botão disse que ia abrir, e abre", async () => {
+    await comAParada(reabrirParaAna);
+    fecharEmOutroAparelho("c5b");
+    ler();
+    await naLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana");
+    ler();
+    banco.gravacoes.length = 0;
+    await naLinha("Comanda 5", "Abrir a Comanda 5 de novo");
+    expect(com("5")).toEqual(["Cerveja×1"]);
+    expect(banco.gravacoes[0]).toBe("nova:5");
+  });
+});
+
 describe("trocar a comanda", () => {
   const trocarPara = async (numero) => {
     await naLinha("Comanda 5", "Trocar a comanda");

@@ -10,7 +10,7 @@ import { drenarFila } from "@/lib/offline/fila";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
-import { banco, reiniciarBanco, SEM_REDE, supabase } from "@/test/bancoDasComandas";
+import { banco, fecharEmOutroAparelho, reiniciarBanco, SEM_REDE, supabase } from "@/test/bancoDasComandas";
 
 const PICANHA = { uid: "p1", id: 8, name: "Picanha", price: 120, qty: 1 };
 const C5 = { id: "c5", comanda: "5", mesa: "3", apelido: "Ana", status: "open", items: [], total: 0 };
@@ -117,8 +117,27 @@ describe("a transferência feita sem internet, no reenvio", () => {
     expect(banco.comandas.map((c) => [c.id, c.items.map((i) => i.uid)])).toEqual([["c6", ["la"]]]);
   });
 
-  it("sem conseguir ler a origem, nada é desfeito nem tirado: a próxima passada decide", async () => {
-    banco.comandas = banco.comandas.filter((c) => c.id !== "c6");
+  // Segundo ajuste: a Picanha foi paga na origem, e o Suco nunca chegou lá. Oferecer os dois cobraria a Picanha outra vez.
+  it("recusada com a origem já paga: o cartão só oferece o que não está em conta nenhuma", async () => {
+    const SUCO = { uid: "s1", id: 9, name: "Suco", price: 9, qty: 1 };
+    const [poe, tira] = filaOffline.listar();
+    filaOffline.atualizarPorUid(poe.uid, {
+      items: [...poe.items, { ...SUCO, uid: "la2" }], transferencia: { ...poe.transferencia, itens: [...poe.transferencia.itens, { linha: SUCO, qty: 1, naDestino: "la2" }] },
+    });
+    filaOffline.atualizarPorUid(tira.uid, { base: [PICANHA, SUCO], baseUids: ["p1", "s1"] });
+    fecharEmOutroAparelho("c5");
+    banco.respostas.gravar_itens_comanda = ({ p_id }) => (p_id === "c6" ? { data: null, error: { code: "23514", message: "recusado" } } : undefined);
+    await passada();
+    expect(filaOffline.listar()).toMatchObject([{ id: "c6", naoEntrou: { ondeEstao: "nenhuma", recusada: true, linhas: [{ name: "Suco", qty: 1 }] } }]);
+    expect(filaOffline.listar()[0].naoEntrou.linhas).toHaveLength(1);
+  });
+
+  it.each([
+    ["o destino já tinha fechado", () => { banco.comandas = banco.comandas.filter((c) => c.id !== "c6"); }],
+    // Segundo ajuste: a leitura que falhou passava por origem fechada sem os itens.
+    ["o banco recusou o destino", () => { banco.respostas.gravar_itens_comanda = ({ p_id }) => (p_id === "c6" ? { data: null, error: { code: "23514", message: "recusado" } } : undefined); }],
+  ])("sem conseguir ler a origem, nada é desfeito nem tirado: a próxima passada decide (%s)", async (_como, preparar) => {
+    preparar();
     const from = supabase.from;
     const leu = vi.spyOn(supabase, "from").mockImplementation((tabela) => {
       const t = from(tabela);

@@ -218,9 +218,11 @@ export const MANUAIS = [
         titulo: "Transferência que não aconteceu",
         passos: [
           "Se você transferiu itens sem internet, e a comanda que ia receber foi fechada em outro aparelho antes de ela voltar, aparece o quadro “Uma transferência não aconteceu”. Os itens continuam na comanda de onde iam sair, e nada se perde: leia e toque em “Entendi”.",
+          "Se o quadro disser que o sistema não conseguiu pôr os itens na outra comanda, eles também continuam na primeira. Toque em “Entendi” e, se precisar, transfira de novo.",
           "Se as duas comandas já tinham sido fechadas, o quadro diz que os itens ficaram na primeira. Não lance de novo, porque eles já estavam na conta.",
           "Se o quadro disser que a transferência não terminou, os itens já tinham saído da primeira comanda e não estão em conta nenhuma. Escolha entre pôr de volta nela ou lançar na outra de novo. Antes de confirmar, a tela diz como a comanda está e de quem ela é.",
           "Se eles não são mais para cobrar, ponha de volta e cancele os itens, com a senha do gerente ou do administrador. O quadro não tem botão para tirar da conta.",
+          "Se, ao cancelar um item ou a comanda, a tela disser que uma transferência de antes não aconteceu, nada foi cancelado: os itens dela voltaram para a conta. Confira a lista e cancele de novo.",
         ],
         dica: "O garçom que entrar neste aparelho vê o quadro, mas só o caixa, o gerente ou o administrador resolve.",
       },

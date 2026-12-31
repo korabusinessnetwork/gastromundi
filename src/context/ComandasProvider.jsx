@@ -13,14 +13,14 @@ import {
   garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados, linhasConhecidas, oQueATelaConhecia,
 } from "@/features/comandas/regras/comandaItens";
 import {
-  COMANDA_JA_SAIU, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
+  COMANDA_JA_SAIU, ITENS_VOLTARAM_AO_CANCELAR, TRANSFERENCIA_AINDA_NAO_FOI, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
 import { comOQueFaltaSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
-import { comOQueVoltou } from "@/features/comandas/regras/transferenciaNaFila";
+import { comOQueVoltou, saidaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
 import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
@@ -444,11 +444,36 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     return { error: null, itensCancelados: itensNaoCancelados(anteriores).length, autorizadoPor: null };
   };
 
+  /**
+   * O pedido desta comanda que ainda está na fila é cancelado com ela, e fica no arquivo com o motivo (rodada 348). Atrás
+   * dela, chegaria a uma comanda fechada, e viraria aviso de pedido que não entrou.
+   *
+   * A senha vale para o que a janela mostra. Com uma transferência feita aqui ainda por subir, a tela já mostra a comanda
+   * sem os itens, e o banco cancelaria também os que voltaram, ou os que ainda não saíram (segundo ajuste da revisão).
+   *
+   * @returns {Promise<{ code: string, message: string }|null>} por que não cancelar agora
+   */
+  const antesDeCancelar = async (id) => {
+    if (!pedidoPorSubir(id)) return null;
+    let voltaram = false;
+    const parar = aoVoltarParaAOrigem((aviso) => { if (aviso.id === id) voltaram = true; });
+    try {
+      await enviarPedidosDaComanda([id]);
+    } finally {
+      parar();
+    }
+    if (voltaram) return { code: "itens_voltaram", message: ITENS_VOLTARAM_AO_CANCELAR };
+    if (!saidaSemResposta(filaOffline.listar(), id, estabelecimentoDaqui?.())) return null;
+    const porque = await porQueNaoGravou(id);
+    // A comanda que já fechou e a mensalidade em atraso, quem diz é o próprio cancelamento, que o banco recusa.
+    if ([COMANDA_FECHADA, MENSALIDADE_ATRASADA].includes(porque.code)) return null;
+    return isErroDeRede(porque) ? recusaDoCancelamento(porque) : { code: "transferencia_por_subir", message: TRANSFERENCIA_AINDA_NAO_FOI };
+  };
+
   const cancelarComandaComSenha = async (comanda, { motivo, senha }) => {
     const id = comanda?.id;
-    // O pedido desta comanda que ainda está na fila é cancelado com ela, e fica no arquivo com o motivo
-    // (rodada 348). Atrás dela, chegaria a uma comanda fechada, e viraria aviso de pedido que não entrou.
-    if (pedidoPorSubir(id)) await enviarPedidosDaComanda([id]);
+    const espere = await antesDeCancelar(id);
+    if (espere) return { error: espere };
     const { data, error } = await cancelarComandaNoBanco(id, { motivo, senha });
     if (funcaoAindaNaoExiste(error)) return cancelarComandaSemAFuncao(comanda, { motivo, senha });
     if (error) {
@@ -500,6 +525,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   const cancelarItensComSenha = async (comanda, pedidos, { motivo, senha }) => {
     const id = comanda?.id;
+    const espere = await antesDeCancelar(id);
+    if (espere) return { error: espere };
     const { data, error } = await cancelarItensNoBanco(id, { itens: pedidos, motivo, senha });
     if (funcaoAindaNaoExiste(error)) return cancelarItensSemAFuncao(comanda, pedidos, { motivo, senha });
     if (error) {

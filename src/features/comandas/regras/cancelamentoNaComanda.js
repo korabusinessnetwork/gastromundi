@@ -31,6 +31,11 @@ export const RECUSAS_DA_SENHA = ["senha_incorreta", "senha_nao_verificada"];
 
 export const CANCELAR_SEM_INTERNET = "Sem internet. Cancelar precisa de conexão, confira a rede e tente de novo.";
 export const COMANDA_JA_SAIU = "Esta comanda não está mais aberta. Ela foi fechada ou cancelada em outro aparelho.";
+/** Rodada 348: a transferência feita sem internet, que ainda estava na fila, foi desfeita, ou ainda não se sabe. */
+export const ITENS_VOLTARAM_AO_CANCELAR =
+  "Uma transferência de antes não aconteceu, e os itens dela voltaram para a comanda. Nada foi cancelado. Confira e cancele de novo.";
+export const TRANSFERENCIA_AINDA_NAO_FOI =
+  "Uma transferência desta comanda ainda está sendo enviada, e não dá para saber quais itens ficam nela. Nada foi cancelado, tente de novo em instantes.";
 export const ITEM_MUDOU = "Este item já foi cancelado ou mudou em outro aparelho. A comanda foi atualizada, confira e tente de novo.";
 /** A função respondeu sem dizer que cancelou: nada de "banco" na tela, que no balcão é o de dinheiro. */
 export const CANCELAMENTO_SEM_CONFIRMACAO = "O sistema não confirmou o cancelamento. Confira a comanda e tente de novo.";

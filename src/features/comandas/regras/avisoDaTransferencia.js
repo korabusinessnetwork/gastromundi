@@ -1,6 +1,6 @@
 // O aviso da transferência que não aconteceu (rodada 348, ajuste 3 da revisão): os cartões, e o que ele diz. Ela foi feita
-// sem internet, e a comanda de destino fechou em outro aparelho antes de a fila subir. O que muda na fila está em
-// `transferenciaNaFila.js`; onde os itens estão (`ondeEstao`) foi conferido no banco, em `dados/comandaQueSaiu.js`.
+// sem internet, e a comanda de destino fechou em outro aparelho antes de a fila subir, ou o banco não aceitou os itens nela
+// (`recusada`). O que muda na fila está em `transferenciaNaFila.js`; onde os itens estão (`ondeEstao`) foi conferido no banco, em `dados/comandaQueSaiu.js`.
 import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
 import { naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
@@ -16,10 +16,10 @@ import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 export function transferenciasGuardadas(ops, tenant) {
   if (!tenant || !Array.isArray(ops)) return [];
   return ops.filter((op) => naoEntrou(op) && op.transferencia && op.__tenant === tenant).map((op) => {
-    const { linhas = [], naoSabe = false, tentadas = [], ondeEstao = "fora" } = op.naoEntrou ?? {};
+    const { linhas = [], naoSabe = false, tentadas = [], ondeEstao = "fora", recusada = false } = op.naoEntrou ?? {};
     const { de, para } = op.transferencia;
     return {
-      chave: op.uid, comanda: para.comanda, mesa: para.mesa, apelido: para.apelido, de, para, ondeEstao, fora: ["fora", "nenhuma"].includes(ondeEstao), naoSabe, tentadas,
+      chave: op.uid, comanda: para.comanda, mesa: para.mesa, apelido: para.apelido, de, para, ondeEstao, recusada, fora: ["fora", "nenhuma"].includes(ondeEstao), naoSabe, tentadas,
       transferencia: op.transferencia,
       // Já tinham sido lançados na origem: o papel deles não sai outra vez.
       pedidos: [{ uid: op.uid, em: op.enfileiradaEm ?? null, por: op.lancadoPor ?? null, noPapel: true, linhas }],
@@ -31,15 +31,17 @@ export const tituloDasTransferencias = (n) => (n === 1 ? "Uma transferência nã
 export const seloDasTransferencias = (n) => (n === 1 ? "1 transferência não aconteceu" : `${n} transferências não aconteceram`);
 
 /** O que houve, e onde os itens estão. */
-export function textoDaTransferencia({ de, para, ondeEstao }) {
+export function textoDaTransferencia({ de, para, ondeEstao, recusada = false }) {
   const [origem, destino] = [rotuloNaFrase(de.comanda), rotuloNaFrase(para.comanda)];
   const qual = `A transferência da ${origem} para a ${destino}`;
-  const fechou = `a ${destino} já tinha sido fechada em outro aparelho`;
-  if (ondeEstao === "aberta") return `${qual} não aconteceu: ${fechou}. Os itens continuam na ${origem}.`;
-  if (ondeEstao === "fechada") return `${qual} não aconteceu: as duas já tinham sido fechadas em outro aparelho. Os itens ficaram na ${origem}, e não é preciso lançar de novo.`;
-  if (ondeEstao === "conferir") return `${qual} não aconteceu: ${fechou}. Nada saiu da ${origem} por aqui, mas os itens não estão mais nela. Confira antes de lançar de novo.`;
-  if (ondeEstao === "nenhuma") return `${qual} não aconteceu: as duas já tinham sido fechadas em outro aparelho, e estes itens não estão em nenhuma delas. Eles podem já ter ido para a cozinha.`;
-  return `${qual} não terminou: ${fechou}, e os itens já tinham saído da ${origem}. Eles já tinham sido lançados, e podem já ter ido para a cozinha.`;
+  const EM_OUTRO = "em outro aparelho";
+  const porque = recusada ? `o sistema não conseguiu pôr os itens na ${destino}` : `a ${destino} já tinha sido fechada ${EM_OUTRO}`;
+  const asDuas = recusada ? `${porque}, e a ${origem} já tinha sido fechada ${EM_OUTRO}` : `as duas já tinham sido fechadas ${EM_OUTRO}`;
+  if (ondeEstao === "aberta") return `${qual} não aconteceu: ${porque}. Os itens continuam na ${origem}.${recusada ? " Se precisar, transfira de novo." : ""}`;
+  if (ondeEstao === "fechada") return `${qual} não aconteceu: ${asDuas}. Os itens ficaram na ${origem}, e não é preciso lançar de novo.`;
+  if (ondeEstao === "conferir") return `${qual} não aconteceu: ${porque}. Nada saiu da ${origem} por aqui, mas os itens não estão mais nela. Confira antes de lançar de novo.`;
+  if (ondeEstao === "nenhuma") return `${qual} não aconteceu: ${asDuas}${recusada ? ". Estes" : ", e estes"} itens não estão em nenhuma delas. Eles podem já ter ido para a cozinha.`;
+  return `${qual} não terminou: ${porque}, e os itens já tinham saído da ${origem}. Eles já tinham sido lançados, e podem já ter ido para a cozinha.`;
 }
 
 export const naoSabeSeEntraram = ({ para, fora }) =>

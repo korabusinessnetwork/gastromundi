@@ -10,10 +10,14 @@ const soNumeros = (texto) => texto.replace(/\D/g, "").slice(0, 6);
  * Pôr na comanda diz no botão de quem ela é agora. Trocar a comanda abre o número ali mesmo, e o pedido vai inteiro. Com a
  * comanda já de outro cliente (`deOutro`), quem fica na frente é trocar: o erro caro é o pedido na conta de quem não pediu.
  *
- * @param {{ nome: string, frase: string, botao: string, deOutro: boolean, enviando: boolean, onPor: () => void, onTrocar: (para: string) => void,
- *   verTroca: (para: string) => { pode: boolean, texto: string } }} props
+ * Pôr pergunta ao banco antes, e no Wi-Fi ruim isso demora: o botão diz que está conferindo, e nada mais aqui funciona até a
+ * resposta. Sem isso, a pessoa trocava a comanda no meio, e o pedido ia para as duas contas (segundo ajuste da revisão).
+ *
+ * @param {{ nome: string, frase: string, botao: string, deOutro: boolean, andamento: string|null, desligado: boolean, umaPorVez: boolean,
+ *   onPor: () => void, onTrocar: (para: string) => void, verTroca: (para: string) => { pode: boolean, texto: string } }} props
+ *   `andamento`: "Conferindo…" ou "Enviando…", se é esta. `umaPorVez`: a de outra comanda está a caminho
  */
-export default function EsperaParada({ nome, frase, botao, deOutro, enviando, onPor, onTrocar, verTroca }) {
+export default function EsperaParada({ nome, frase, botao, deOutro, andamento, desligado, umaPorVez, onPor, onTrocar, verTroca }) {
   // null: os dois botões. Texto: o número da outra comanda, sendo digitado.
   const [outra, setOutra] = useState(null);
   const troca = outra === null ? null : verTroca(outra);
@@ -27,10 +31,10 @@ export default function EsperaParada({ nome, frase, botao, deOutro, enviando, on
         <span>{frase}</span>
       </p>
       <div className="espera-parada__botoes">
-        <button type="button" className={naFrente(!deOutro)} onClick={onPor} disabled={enviando}>
-          {botao}
+        <button type="button" className={naFrente(!deOutro)} onClick={onPor} disabled={desligado || umaPorVez} aria-busy={Boolean(andamento)}>
+          {andamento ?? botao}
         </button>
-        <button type="button" className={naFrente(deOutro)} aria-expanded={outra !== null} onClick={() => setOutra(outra === null ? "" : null)} disabled={enviando}>
+        <button type="button" className={naFrente(deOutro)} aria-expanded={outra !== null} onClick={() => setOutra(outra === null ? "" : null)} disabled={desligado}>
           Trocar a comanda
         </button>
       </div>
@@ -48,7 +52,7 @@ export default function EsperaParada({ nome, frase, botao, deOutro, enviando, on
             onChange={(e) => setOutra(soNumeros(e.target.value))}
           />
           <p className="espera-parada__situacao">{outra === "" ? "O pedido vai junto, com as observações." : troca.texto}</p>
-          <button type="submit" className="espera-parada__btn espera-parada__btn--por" disabled={enviando || !troca.pode}>
+          <button type="submit" className="espera-parada__btn espera-parada__btn--por" disabled={desligado || !troca.pode}>
             {outra === "" ? "Passar o pedido" : `Passar para a ${rotuloNaFrase(outra)}`} <LuArrowRight aria-hidden="true" />
           </button>
         </form>

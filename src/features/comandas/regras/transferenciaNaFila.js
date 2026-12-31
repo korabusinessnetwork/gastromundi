@@ -19,19 +19,34 @@ export function marcasDaTransferencia({ chave, de, para, itens }) {
   return { destino: { ...comum, papel: "destino", itens }, origem: { ...comum, papel: "origem" }, vazia: { ...comum, papel: "vazia" } };
 }
 
-const daMesma = (op) => (outra) => outra.transferencia?.chave === op.transferencia.chave;
+const daMesma = (op) => (outra) => Boolean(op.transferencia) && outra.transferencia?.chave === op.transferencia.chave;
+/** O passo de uma transferência que ainda não teve resposta. O que está guardado esperando uma pessoa já teve a dele. */
+const semResposta = (o) => Boolean(o.transferencia) && !o.transferencia.resolvida && !o.retida;
+/** O passo que tira itens desta comanda. */
+const tiraDela = (id) => (o) => o.id === id && o.transferencia?.papel === "origem";
 
 /**
- * Os passos sobem na ordem: enquanto um de antes não teve resposta, os seguintes esperam por ele. O que está guardado
- * esperando uma pessoa já teve a dele.
+ * Os passos sobem na ordem: enquanto um de antes não teve resposta, os seguintes esperam por ele. E a gravação feita depois
+ * na mesma origem também, seja de quem for: a lista dela já leva a quantidade baixada, e subir na frente tiraria os itens da
+ * conta antes de se saber se a outra comanda os recebeu (segundo ajuste da revisão).
  *
  * @param {object} op
  * @param {object[]} ops a fila, na ordem
  */
 export const esperaOPassoAnterior = (op, ops) => {
   const aqui = ops.findIndex(({ uid }) => uid === op.uid);
-  return ops.slice(0, Math.max(0, aqui)).some((o) => daMesma(op)(o) && !o.transferencia.resolvida && !o.retida);
+  return ops.slice(0, Math.max(0, aqui)).some((o) => semResposta(o) && (daMesma(op)(o) || tiraDela(op.id)(o)));
 };
+
+/**
+ * Se uma transferência feita aqui vai tirar itens desta comanda e ainda não teve resposta: a tela já a mostra sem eles, e o
+ * banco não.
+ *
+ * @param {object[]} ops a fila
+ * @param {string} id
+ * @param {string|null|undefined} tenant
+ */
+export const saidaSemResposta = (ops, id, tenant) => ops.some((o) => o.__tenant === tenant && semResposta(o) && tiraDela(id)(o));
 
 /**
  * As comandas destas, com as que recebem o que sai delas: mandar só a origem na frente tiraria os itens de uma conta

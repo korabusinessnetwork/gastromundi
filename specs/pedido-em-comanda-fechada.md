@@ -169,7 +169,7 @@ Com três cartões abertos em 360 px, a pilha rola até o fim e o último "Desca
 | Ponte, o Wi-Fi do caixa | Sim: confirmava, a Ponte jogava fora, e o papel saía | Volta com erro, a Ponte segura e o ciclo seguinte abre a comanda. Se o número já é de outro cliente, ele abre a dele, separada, com a mesa do pedido: ninguém lê a resposta ali, e juntar poria o pedido calado na conta do outro (ajuste 2). Se o computador já sabia da comanda reaberta, a Ponte junta pelo número, como sempre (resíduo 15). O código dela não mudou. Com o computador do caixa também sem internet, o pedido vai para a fila dele, e o aviso aparece no computador |
 | Transferir pela Frente de Caixa | Sim: para uma comanda fechada, os itens saíam da origem e não entravam em lugar nenhum; de uma fechada, iam cobrados duas vezes | Corrigido na hora, também com o reenvio da fila passando (ajuste 2). Sem internet, para uma fechada, os itens continuam na origem e a tela conta (ajuste 3); de uma fechada, resíduo 11 |
 | Transferir pelo celular | Não: a função do banco recusa a comanda fechada | Igual |
-| Cancelar item ou comanda com senha | Não: as funções recusam. O caminho de reserva, de antes da 20270209, tinha | Corrigido o de reserva |
+| Cancelar item ou comanda com senha | Não: as funções recusam. O caminho de reserva, de antes da 20270209, tinha | Corrigido o de reserva. Com uma transferência ainda na fila, o cancelamento espera por ela (segundo ajuste da revisão) |
 | Mesa, apelido e cliente | Sim, com zero linhas | Diz a verdade onde a pessoa pediu |
 
 ## 12. Resultado da verificação
@@ -210,6 +210,7 @@ Com três cartões abertos em 360 px, a pilha rola até o fim e o último "Desca
 - `src/features/comandas/dados/comandas.js`, em `enviarOpsDaComanda`: ficar com a leitura da fila da 347 (`reenviarOpDaComanda(filaOffline.listar().find(...) ?? op)`) e com a linha desta logo depois (`if (error?.motivoGuardada === COMANDA_FECHADA) continue;`).
 - `src/features/comandas/regras/esperasGuardadas.js`, nos dois pontos: `...doQueEraDaComanda(e), ...marcasDaEspera(e)`. `marcaDeLevada` deixa de existir, e está dentro de `marcasDaEspera`.
 - `src/pages/mobile/hooks/useMobilePage.js`: ficam os dois imports; das duas descrições de `RECUSAS_DE_LANCAR`, uma só, com os três códigos; o laço é `for (const esp of quais)`, com o `const jaTinham = [];` da 347 antes dele; e `const iaSair = sairDepoisDeEnviar.current && erros.length === 0 && !sobram;`. Se a 347 fecha a lista de esperas num ponto que esta não tem, ele também precisa do `!sobram`.
+- No mesmo arquivo, do segundo ajuste da revisão: a assinatura é `gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "", daComanda = null, conferida) =>`, e a chamada em `enviarEstas` termina em `esp.apelido || "", esp.daComanda, conferida)`. O `const existente = emQual(esp.comanda, conferida);` junta sozinho, e o `if (!existente) jaTinham.push(...)` da 347 continua certo: a comanda conferida a pessoa já leu no botão.
 - Os dois lados escrevem no console do celular: valem as linhas desta (`registrarFalha`), em qualquer ponto novo.
 - A espera da 347 guarda à parte a mesa e o apelido que eram da comanda (`daComanda`). Trocar a comanda (`trocarAComanda`) os leva junto, porque o cliente é o mesmo e só o número estava errado.
 
@@ -237,7 +238,7 @@ Com três cartões abertos em 360 px, a pilha rola até o fim e o último "Desca
 9. **O pedido guardado que alguém redigitou pela tela** continua no aviso: o app não tem como saber que é o mesmo. Por isso nada é lançado sozinho.
 10. **O computador que imprime não é o que lançou:** com dois computadores no caixa, o papel do pedido feito sem internet num deles pode sair de novo no outro quando ele é lançado de novo. É a mesma limitação do lançamento comum que sobe depois.
 11. **Transferir pela Frente de Caixa, sem internet, de uma comanda que outro aparelho já fechou:** os itens que estavam na conta paga vão também para a comanda de destino, e seriam cobrados duas vezes. Vale também quando a internet falta na primeira pergunta e volta antes de o destino ser gravado. Com internet e o reenvio da fila passando na hora, não: a tela pede para esperar (ajuste 2). É anterior: sem internet a tela não tem como saber, e a transferência são duas gravações soltas na fila. O teste "e a transferência de uma comanda que fechou..." mostra isso. Fecha quando a transferência dela usar a função do banco (resíduo 3 da rodada 342). Desde o ajuste 3 há um caminho mais curto: a marca da transferência diz qual é a origem, e o reenvio pode conferir se ela ainda está aberta antes de pôr os itens no destino. Não foi feito, porque não estava no pedido do ajuste. A tabela da seção 11 dizia que estava corrigido também na fila, e não estava.
-12. **No celular, a comanda reaberta entre a frase e o segundo toque** (provado com sonda na tela de verdade). A frase disse "abra a comanda de novo", outra pessoa abriu a 5 nesse meio tempo, e o tempo real não avisou: "Criar e Lançar" põe o pedido nela sem dizer, pela regra de juntar pelo número (D-09). Na Frente de Caixa isto já pergunta. No celular é `gravarLancamento`, em `src/pages/mobile/hooks/useMobilePage.js`, fora do território. Recomendação: usar lá a mesma marca que a Frente de Caixa usa (`_avisada`, em `useComandaQueFechou.js`). Na lista de esperas não acontece: ali o banco responde antes de pôr (ajuste 3).
+12. **No celular, a comanda reaberta entre a frase e o segundo toque** (provado com sonda na tela de verdade). A frase disse "abra a comanda de novo", outra pessoa abriu a 5 nesse meio tempo, e o tempo real não avisou: "Criar e Lançar" põe o pedido nela sem dizer, pela regra de juntar pelo número (D-09). Na Frente de Caixa isto já pergunta. No celular é `gravarLancamento`, em `src/pages/mobile/hooks/useMobilePage.js`, fora do território. Recomendação: usar lá a mesma marca que a Frente de Caixa usa (`_avisada`, em `useComandaQueFechou.js`). Na lista de esperas não acontece: ali o banco responde antes, e o pedido vai para a comanda que ele respondeu, e não para outra com o mesmo número (segundo ajuste da revisão, seção 18).
 13. **O papel que o quadro diz que foi e não saiu.** Quando a impressora recusa na hora, a Frente de Caixa avisa ("não saiu na produção"), mas o quadro continua dizendo que ele foi mandado, porque com mais de um ponto de impressão uma parte pode ter saído. E o pedido do Wi-Fi do caixa é marcado pela Ponte antes de imprimir: no estabelecimento que não imprime ao lançar, o quadro dele diz que o papel foi.
 14. **A página que fecha entre o banco gravar e a fila saber, e a Frente de Caixa que leva o item dali em seguida:** ela troca o uid, e "Lançar de novo" não o reconhece. Pelo celular a transferência deixa marca, e ele reconhece. O "Descartar" confere do mesmo jeito, com o mesmo limite.
 15. **O pedido do Wi-Fi do caixa e o número que já é de outro cliente.** São dois lados da mesma escolha, e ela é do dono:
@@ -251,6 +252,8 @@ Com três cartões abertos em 360 px, a pilha rola até o fim e o último "Desca
 18. **Com uma espera parada na lista, o pedido da mesa espera.** "Pôr na comanda", na aba Comandas, pede a lista de esperas vazia, e a espera de uma comanda que fechou conta como cheia. A frase manda resolver a lista, e a pessoa resolve. É `src/features/qrNaMesa/`, fora do território. Recomendação: contar só as que vão no lote (`vaiNoLote`, em `esperaParada.js`).
 19. **A espera parada vence em duas horas**, como toda espera (rodada 281). O pedido some do celular, e a tela avisa quantos venceram.
 20. **Transferir sem internet para uma comanda nova que o banco recuse abrir.** A abertura recusada de vez sai da fila, como toda abertura, e os itens já saíram da origem. A marca só cobre a comanda que já existia. Não se conhece um caso: a mensalidade em atraso para a fila antes.
+21. **O quadro da transferência diz como estava quando ela foi desfeita.** Se a Comanda 5 for cobrada ou cancelada depois, ele continua dizendo que os itens "continuam na Comanda 5" até alguém tocar em Entendi. Quem cancelou já leu que eles tinham voltado (seção 18), e os itens foram na conta certa. Recomendação: conferir a comanda de origem ao desenhar o cartão, se incomodar.
+22. **A comanda cobrada sem internet logo depois de uma transferência sai das abertas por último.** Enquanto a transferência não tem resposta, os outros aparelhos ainda a veem aberta. Com internet é a mesma passada; com um erro passageiro do servidor, um minuto a mais. Na frente, o que já foi pago voltava para a comanda (seção 18).
 
 ## 15. Ajuste 1 da revisão
 O revisor provou com sondas quatro caminhos em que o pedido ainda se perdia, dobrava ou ia para a conta de outro, e três menores. Todos confirmados no código, e todos corrigidos. Nenhuma discordância.
@@ -374,7 +377,7 @@ Onze pontos, com a base já junta à `main` com a rodada 343. Todos confirmados 
 **Achados no caminho**
 - **O nome do cliente de outro estabelecimento podia aparecer no aviso da Frente de Caixa:** a procura pelo número não conferia o login depois da resposta. Conferido agora.
 - **As duas comandas fechadas, com um pedido que nunca chegou ao banco** (lançado e transferido sem internet): ele não está em conta nenhuma, e a tela oferece lançar, em vez de só contar.
-- **O destino que recusa os itens por outro motivo** também não os tira mais da origem.
+- **O destino que recusa os itens por outro motivo** também não os tira mais da origem. Aqui ele saía da fila sem a pessoa saber: desde o segundo ajuste da revisão há um cartão (seção 18).
 
 ### Critérios novos
 Sem arquivo dito, `src/features/comandas/transferenciaQueNaoAconteceu.test.jsx` (nas telas de verdade). `fechou` é `src/features/pdv/desktop/PDVView.comandaQueFechou.test.jsx`, e `espera`, `src/pages/MobilePage.esperaDeComandaFechada.test.jsx`.
@@ -414,7 +417,7 @@ App de verdade, com o banco falso do roteiro. Nenhuma sobra na largura em nenhum
 
 ### Revisão de segurança
 As skills `security-review` e `security-audit` (modo guia) foram o método, sobre o que este ajuste muda:
-- **Tirar item da conta:** nenhum caminho do app tira item lançado sem senha. O quadro das transferências não tem descarte, e a fila não sobe a gravação que tira da origem sem a do destino ter sido aceita. A trava de verdade continua no banco (GMC09).
+- **Tirar item da conta:** nenhum caminho do app tira item lançado sem senha. O quadro das transferências não tem descarte, e a fila não sobe a gravação que tira da origem sem a do destino ter sido aceita. Isso só valia para as gravações com a marca da transferência: um lançamento feito depois na mesma origem levava a quantidade baixada na frente. Fechado no segundo ajuste da revisão (seção 18). A trava de verdade continua no banco (GMC09).
 - **Isolamento entre estabelecimentos:** toda leitura nova confere o login antes e depois da resposta, e a operação da fila e o aviso são só do estabelecimento carimbado nela. Foi aqui que apareceu o nome do cliente de outro no aviso, corrigido.
 - **Dado pessoal:** nada novo vai para log, console ou serviço de erros. A marca da transferência guarda no aparelho a mesa e o apelido das duas comandas, como a operação da fila já guardava.
 - Nenhuma vulnerabilidade alta ou média restante no que este ajuste muda. Os dois últimos achados da lista acima saíram desta passada.
@@ -424,4 +427,78 @@ As skills `security-review` e `security-audit` (modo guia) foram o método, sobr
 - **118 testes a mais.** Reescritos porque a regra mudou: os da frase com a comanda já de outro cliente, que agora é da faixa; o da Batata levada para uma comanda que fechou, que agora nem sai da 5; e os que tocavam em Lançar no mesmo instante do aviso, que ganharam o tempo de ler. O banco de mentira ficou mais fiel: recusa a trava em uso, recusa ao garçom tirar item, e a exclusão não leva o que não conhecia.
 - **Cada trava nova tirada de propósito reprova a suíte:** 46 de 46. Três tinham sobrado na primeira passada, e ganharam teste.
 - **Lint** sem erro, **build** limpo, **sem migration** e sem cenário de banco. **Suíte** inteira verde no código final, 16.145 testes em 935 arquivos, no limite de tempo de sempre.
+- **Fluxos no navegador** (`npm run fluxos`): 11 de 13 passam. Os dois que falham, abrir e fechar o caixa, são os mesmos da seção 12.
+
+## 18. Segundo ajuste da revisão
+O revisor independente do ajuste 3 pediu um ponto obrigatório e quatro menores, todos provados com sonda. Todos confirmados no código, com teste que falhava antes, e todos corrigidos. Nenhuma discordância, e nenhum menor ficou como resíduo.
+
+### Os pontos, como vieram
+1. **(obrigatório) Celular, o toque em "Pôr na Comanda 5, mesa 8, Ana" lia o banco sem a tela mudar.** A lixeira, o "Trocar a comanda" e o próprio botão continuavam ligados, e a resposta enviava a espera do toque. Trocando para a 8 no meio, a Cerveja ia para a conta da Ana e para a 8. Tocando na lixeira, ela ia assim mesmo.
+2. **A ordem só valia para as gravações com a marca da transferência.** Um Suco lançado depois na 5 subia na frente, com a quantidade já baixada, quando a leitura do arquivo falhava uma vez.
+3. **Cancelar a 5 com a transferência na fila** cancelava também as três cervejas que tinham voltado, com a janela mostrando só a Batata.
+4. **Com duas comandas 5 abertas**, o botão dizia a do Beto, e o pedido ia para a da Ana.
+5. **O banco recusava o destino, e ninguém ficava sabendo**, quando quem mandava a fila era um lançamento na origem.
+
+### O que mudou
+**1. A espera que está sendo conferida.** A tela guarda qual é, e o botão dela diz "Conferindo…" e depois "Enviando…", com a escrita das outras frases da mesma lista. Até a resposta, a linha dela inteira fica parada (pôr, trocar, lixeira e "Tirar do pedido"), e também o "Enviar todos" e o pôr de outra espera parada. Trocar ou tirar as outras continua valendo.
+- Antes de enviar, o app procura a espera na lista de agora, na mesma versão e ainda parada. Se ela não está lá, nada é enviado. Se a tela saiu, também não: quem voltar encontra a espera.
+- Quem envia é o envio de agora, e não o do toque: se outro pedido começou a ser lançado com a lista fechada, a linha diz "Este pedido ainda não foi lançado. Toque de novo."
+- Os dois botões ficam um embaixo do outro com qualquer texto. "Conferindo…" é curto, e o de trocar subia para o lado, embaixo do dedo.
+
+**4. O pedido vai para a comanda que o banco acabou de dizer**, pelo id, e não para a que a lista mostra com o número. "Abrir a Comanda 5 de novo" abre, sem procurar outra.
+- **Achado no caminho:** a comanda que este celular abriu sem internet e ainda não subiu o banco não conhece, e o pedido entrava nela calado. Agora a linha diz de quem ela é e espera outro toque.
+
+**2. A fila.** A gravação de itens de uma comanda, com marca ou sem, espera quando há antes dela uma que tira itens da mesma comanda e ainda não teve resposta.
+- **Achado no caminho, criado por esta correção:** a comanda cobrada depois do Suco subia na frente dele, e o Suco já pago entrava sozinho na 5. A exclusão também espera a vez dela.
+
+**3. O cancelamento.** Se o envio da fila devolveu itens para a comanda, nada é cancelado: "Uma transferência de antes não aconteceu, e os itens dela voltaram para a comanda. Nada foi cancelado. Confira e cancele de novo." A janela continua aberta, já com a contagem de agora.
+- Se ainda não se sabe (o servidor não respondeu, ou o reenvio está passando), a frase pede para esperar. Sem internet, com a mensalidade em atraso ou com a comanda já fechada, vale a frase de sempre de cada caso.
+- **Achado no caminho, com a mesma raiz: o cancelamento de um item.** De três cervejas, uma foi para a 6 sem internet, e as duas que a tela mostrava eram canceladas com senha. O cancelamento passava na frente da fila, e a quantidade da transferência era gravada por cima. Agora ele também espera. Vale para a Frente de Caixa, a tela de finalizar e o celular, que chamam a mesma ação.
+
+**5. O destino recusado vira cartão**, no reenvio e no lançamento: "A transferência da Comanda 5 para a Comanda 6 não aconteceu: o sistema não conseguiu pôr os itens na Comanda 6. Os itens continuam na Comanda 5. Se precisar, transfira de novo." O suporte é avisado uma vez, por quem recebeu a recusa. Escolhido o cartão, e não só o aviso ao suporte, porque a pessoa viu a transferência acontecer e os itens voltaram para a comanda.
+- A comanda que recusou continua aberta: dela ainda se transfere, e a frase não diz que ela fechou.
+- **Achados no caminho:** com a origem já fechada e um pedido que nunca chegou a ela, a recusa apagava os itens sem ninguém saber. Agora o cartão oferece lançar, e só o que não foi pago na origem. E a leitura da origem que falhava passava por origem fechada: agora a operação espera a próxima passada.
+
+O manual do caixa ganhou as duas frases novas: a do sistema que não conseguiu pôr os itens, e a do cancelamento que pede para conferir.
+
+### Critérios novos
+`espera` é `src/pages/MobilePage.esperaDeComandaFechada.test.jsx`, `gancho`, `src/pages/mobile/hooks/useEsperaParada.test.jsx`, `lista`, `src/pages/mobile/sheets/comanda/EsperasSheet.parada.test.jsx`, e `transferência`, `src/features/comandas/transferenciaQueNaoAconteceu.test.jsx`.
+
+- 64. Enquanto o banco responde de quem é a comanda, a linha diz que está conferindo, e nada que mudaria o pedido funciona. Com a troca, a lixeira ou o Enviar todos no meio, o pedido fica numa conta só. Prova: `espera`, "enquanto o banco responde de quem é a comanda" (cinco casos, com o banco demorando), e `lista`.
+- 65. A espera que mudou, saiu da lista ou deixou de estar parada durante a leitura não é enviada, nem a de uma tela que saiu. Prova: `gancho`.
+- 66. O pedido entra na comanda que o botão disse, também com duas abertas com o mesmo número, uma delas em uso, e com uma aberta neste celular que ainda não subiu. Prova: `espera`, "o pedido entra na comanda que o botão disse" (quatro casos), e `gancho`.
+- 67. Com um erro passageiro do servidor, o que foi lançado ou cobrado na origem depois da transferência espera a vez dele, e nenhum item sai da conta nem volta para ela. Prova: `transferência`, "com um erro passageiro do servidor..." e "e a comanda cobrada depois do lançamento...", e `transferenciaNaFila.test.js`, "a gravação de depois na mesma origem...".
+- 68. A senha cancela o que a tela mostra, na comanda inteira e no item, com a transferência aceita, desfeita ou sem resposta. Prova: `transferência`, "cancelar a comanda de origem..." (sete casos) e "cancelar um item..." (dois).
+- 69. O destino que recusa os itens mostra o cartão e avisa o suporte uma vez, nos dois caminhos. Nada se perde com a origem fechada. Prova: `transferência`, "o destino que recusa os itens por outro motivo" (quatro casos), `avisoDaTransferencia.test.js` e `comandaQueSaiu.test.js`. Substitui a segunda metade do critério 62.
+- 70. O manual do caixa diz o que fazer nos dois casos. Prova: `transferir.test.js`.
+
+### Por que é intuitivo
+- **O toque responde na hora:** o botão que a pessoa tocou diz o que está acontecendo, no mesmo lugar.
+- **O que não pode ser feito agora está parado**, em vez de aceitar o toque e fazer outra coisa.
+- **O botão diz em qual comanda põe, e é nela que põe.**
+- **Nada volta para a conta sem a tela contar**, e a frase diz o próximo passo.
+
+### Medidas no Chrome
+App de verdade, com o banco falso do roteiro respondendo em 4 segundos.
+
+| O quê | 360x640 | 390x844 |
+|---|---|---|
+| "Pôr na Comanda 15, mesa 8, Ana", "Conferindo…" e "Enviando…" | 288 x 44, sempre no mesmo lugar | 318 x 44, sempre no mesmo lugar |
+| "Trocar a comanda", nos três momentos | 288 x 44, sem se mover | 318 x 44, sem se mover |
+| Lixeira e "Enviar todos" | 44 x 44 e 318 x 44, parados | 44 x 44 e 348 x 44, parados |
+| Sobra na largura da página | 0 | 0 |
+
+### Revisão de segurança
+As skills `security-review` e `security-audit` (modo guia) foram o método, sobre o que este ajuste muda:
+- **Tirar item da conta:** a fila não tem mais caminho que baixe a quantidade antes de o destino responder, com marca ou sem. A senha do gerente vale só para o que a janela mostra, na comanda e no item. O cartão novo também não tem descarte.
+- **A senha** vai direto ao banco, como antes, e não passa pela fila nem pelo registro de erros.
+- **Isolamento entre estabelecimentos:** a leitura da origem confere o login depois da resposta também na recusa, e a busca na fila deste aparelho é só do estabelecimento da sessão. A comanda lida pelo número só é usada depois de o login ser conferido, e a tela guarda dela o resumo.
+- **Dado pessoal:** a recusa vai para o serviço de erros com o código e a mensagem, sem o detalhe do banco, que traz a linha inteira.
+- Nenhuma vulnerabilidade alta ou média no que este ajuste muda.
+
+### Verificação do ajuste
+- **Testes novos vistos falhando antes**, contra o código que a revisão leu, rodado numa cópia à parte: 41 dos 51 novos e reescritos falham, pelo motivo certo (a Cerveja na conta da Ana com a espera já tirada da lista, a do Beto na da Ana, a 5 com duas cervejas no lugar de três, o cancelamento que levava o que voltou, a recusa sem quadro nenhum). Os outros protegem o que não podia mudar. O da conta cobrada depois do lançamento, com a Comanda 6 aberta, passa nos dois códigos e falhava com a correção do ponto 2 sozinha.
+- **49 testes a mais.** Reescritos porque a regra mudou: o do destino que recusa, que agora cobra o cartão, o aviso ao suporte uma vez só e a fila vazia depois do Entendi; e o da origem que não dá para ler, que passou a valer também na recusa. O banco de mentira ganhou a falha que acontece uma vez (`falhas`), e uma função de resposta que devolve `undefined` deixa o banco responder como sempre.
+- **Cada trava nova tirada de propósito reprova a suíte:** 44 de 44. Três tinham sobrado na primeira passada, e ganharam teste.
+- **Lint** sem erro, **build** limpo, **sem migration** e sem cenário de banco. **Suíte** inteira verde no código final, 16.194 testes em 938 arquivos, no limite de tempo de sempre.
 - **Fluxos no navegador** (`npm run fluxos`): 11 de 13 passam. Os dois que falham, abrir e fechar o caixa, são os mesmos da seção 12.

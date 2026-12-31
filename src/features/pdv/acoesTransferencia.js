@@ -35,8 +35,11 @@ export function acoesTransferencia({
   /** As transferências feitas sem internet que não aconteceram, e que devolveram os itens a uma destas comandas. */
   const desfeitasEm = (ids) => filaOffline.listar().filter((op) => naoEntrou(op) && op.transferencia && ids.includes(op.transferencia.de.id)).length;
 
-  /** O pedido que este aparelho tinha na fila para a comanda acabou de não achar onde entrar: ela já não está aberta. */
-  const jaFechou = (id) => filaOffline.listar().some((op) => op.id === id && naoEntrou(op));
+  /**
+   * O pedido que este aparelho tinha na fila para a comanda acabou de não achar onde entrar: ela já não está aberta. A que
+   * recusou os itens de uma transferência continua (`destinoRecusou`).
+   */
+  const jaFechou = (id) => filaOffline.listar().some((op) => op.id === id && naoEntrou(op) && !op.naoEntrou?.recusada);
 
   // Rodada 348: outro aparelho fechou a comanda de onde os itens sairiam, com eles na conta. O destino não foi tocado,
   // ou já foi desfeito, e não há mais nada para transferir: a tela volta para a lista, ou fica com o que está no

@@ -22,10 +22,12 @@ import "./EsperasSheet.css";
  *
  * Rodada 348: a que voltou porque a comanda fechou em outro aparelho (`parada`) não vai no envio em lote, e a linha dela
  * traz a frase e os dois caminhos (`EsperaParada`). O toque que já ia sair quando a frase aparece não vale como lido.
+ * Enquanto o banco responde de quem é a comanda (`parada.andamento`), nada que mudaria o pedido funciona na linha dela.
  */
-function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, enviando }) {
+function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, enviando, umaPorVez }) {
   const { id, nome, itensTexto, total, erro, aviso, mudancas = [], parada = null } = espera;
   const acabouDeAparecer = useToqueRepetido(parada ? `${erro}${parada.botao}` : null);
+  const indo = enviando || Boolean(parada?.andamento);
 
   return (
     <li
@@ -52,7 +54,7 @@ function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, en
           onClick={() => onRemover(id)}
           // O envio já está com a lista do toque: apagar agora tiraria o pedido da tela,
           // e ele iria para a cozinha assim mesmo (integração da rodada 315).
-          disabled={enviando}
+          disabled={indo}
           aria-label={`Remover ${fmtComanda(nome)} da fila de espera`}
         >
           <LuTrash2 aria-hidden="true" />
@@ -65,7 +67,9 @@ function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, en
           frase={erro}
           botao={parada.botao}
           deOutro={parada.deOutro}
-          enviando={enviando}
+          andamento={parada.andamento}
+          desligado={indo}
+          umaPorVez={umaPorVez}
           onPor={() => { if (!acabouDeAparecer()) onPor(id); }}
           onTrocar={(para) => onTrocar(id, para)}
           verTroca={(para) => verTroca(id, para)}
@@ -79,7 +83,7 @@ function LinhaEspera({ espera, onRemover, onTirar, onPor, onTrocar, verTroca, en
             mudancas={mudancas}
             onTirar={() => onTirar(id)}
             deQual={`da ${rotuloNaFrase(nome)}`}
-            desligado={enviando}
+            desligado={indo}
           />
         </div>
       ) : null}
@@ -111,6 +115,8 @@ export default function EsperasSheet({
 }) {
   const vazio = !esperas || esperas.length === 0;
   const noLote = vazio ? 0 : esperas.filter((e) => !e.parada).length;
+  // Um pedido por vez: enquanto o de uma parada está a caminho, o das outras e o lote esperam.
+  const umaIndo = !vazio && esperas.some((e) => e.parada?.andamento);
 
   return (
     <div
@@ -171,6 +177,7 @@ export default function EsperasSheet({
                 onTrocar={onTrocar}
                 verTroca={verTroca}
                 enviando={enviando}
+                umaPorVez={umaIndo}
               />
             ))}
           </ul>
@@ -182,7 +189,7 @@ export default function EsperasSheet({
               type="button"
               className="esperas-sheet__enviar"
               onClick={onEnviarTodos}
-              disabled={enviando || conferindo}
+              disabled={enviando || conferindo || umaIndo}
               aria-busy={enviando || conferindo}
             >
               <LuSend aria-hidden="true" />

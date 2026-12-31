@@ -597,7 +597,7 @@ export function useMobilePage() {
 
   // A espera de uma comanda que fechou em outro aparelho espera a pessoa decidir (rodada 348).
   const esperaParada = useEsperaParada({
-    esperas: esperasMontadas, setEsperas, mapa, ocupado: salvando || conferindoEsperas, enviar: (quais) => enviarEstas(quais), aindaComQuemPediu, podeSomarEm,
+    esperas: esperasMontadas, setEsperas, mapa, ocupado: salvando || conferindoEsperas, enviar: (...args) => enviarEstas(...args), aindaComQuemPediu, podeSomarEm,
   });
 
   const abrirModalLancar = () => {
@@ -638,6 +638,12 @@ export function useMobilePage() {
   };
 
   /**
+   * A comanda que vai receber: a do número, ou a que o banco acabou de dizer (`conferida`, rodada 348). Podem estar abertas
+   * duas com o mesmo número, e o pedido vai para a que a pessoa leu. Null é uma nova.
+   */
+  const emQual = (numero, conferida) => (conferida === undefined ? mapa[numero] : abertas.find((o) => o.id === conferida?.id) ?? conferida);
+
+  /**
    * Grava um lançamento: cria a comanda se não existir, atualiza a mesa
    * se veio nova, e acumula os itens do carrinho. Devolve a order final e se
    * alguma gravação foi para a fila do aparelho (sem internet), que só sobe
@@ -649,15 +655,15 @@ export function useMobilePage() {
    * aqui fica em `abertasSemItens` até receber os itens: parar por isso ou a gravação deles
    * falhar dá no mesmo, ela fica vazia no salão.
    */
-  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "") => {
+  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "", conferida) => {
     let naFila = false;
-    let order = mapa[nomeComanda];
+    let order = emQual(nomeComanda, conferida);
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
     // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
     // (sem internet), segue como antes e grava a nova. Rodada 235: se quem pediu
     // já saiu, a busca acharia a comanda de mesmo número de quem entrou.
-    if (!order && aindaComQuemPediu()) {
+    if (!order && conferida === undefined && aindaComQuemPediu()) {
       try {
         const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
         if (existente?.id) order = existente;
@@ -910,8 +916,8 @@ export function useMobilePage() {
     depois(() => setToast(""), 2500);
   };
 
-  // `quais`: as esperas deste envio, como foram montadas. As outras ficam na lista (rodada 348).
-  const enviarEstas = async (quais) => {
+  // `quais`: as esperas deste envio, como foram montadas. As outras ficam na lista (rodada 348). `conferida`: a de `emQual`.
+  const enviarEstas = async (quais, { conferida } = {}) => {
     if (salvando || conferindoEsperas || quais.length === 0) return;
     setSalvando(true);
     // O dono da lista, pego agora: a espera que chega ao banco sai da chave dele
@@ -930,7 +936,7 @@ export function useMobilePage() {
         ficou(esp, TIRE_PARA_ENVIAR);
         continue;
       }
-      const existente = mapa[esp.comanda];
+      const existente = emQual(esp.comanda, conferida);
       if (existente && emUsoPorOutro(existente)) {
         ficou(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
         continue;
@@ -940,7 +946,7 @@ export function useMobilePage() {
         continue;
       }
       try {
-        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "");
+        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "", conferida);
         enviados++;
         if (gravado.naFila) naFila++;
         // Rodada 281: sai do aparelho e da lista assim que chega ao banco (ou à

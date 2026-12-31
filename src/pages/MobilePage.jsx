@@ -278,7 +278,10 @@ export default function MobilePage() {
     itensTexto: itensParaMostrar(esp.items).map(textoItemEspera).join(", "),
     total: totalEspera(esp),
     erro: vaiNoLote(esp) ? esp.erro : fraseDaParada(esp),
-    parada: vaiNoLote(esp) ? null : { botao: textoDePorNaComanda(esp), deOutro: Boolean(esp.aberta) },
+    parada: vaiNoLote(esp) ? null : {
+      botao: textoDePorNaComanda(esp), deOutro: Boolean(esp.aberta),
+      andamento: tela.esperaParada.andamento?.comanda === esp.comanda ? tela.esperaParada.andamento.texto : null,
+    },
     aviso: avisoDaEsperaLevada(esp),
     mudancas: esp.mudancas,
   }));
