@@ -76,6 +76,7 @@ describe("os manuais de transferir itens", () => {
   it("o do caixa explica os itens que o sistema não pôs na outra comanda, e o cancelamento que esperou por eles", () => {
     const doCaixa = texto(CAIXA, "caixa-sem-internet");
     expect(doCaixa).toMatch(/não conseguiu pôr os itens na outra comanda, eles também continuam na primeira.*transfira de novo/);
+    expect(doCaixa).toMatch(/a outra comanda já foi cobrada, ou que os itens já tinham seguido dela para uma terceira, confira onde eles estão antes de cobrar/);
     expect(doCaixa).toMatch(/cancelar.*transferência de antes não aconteceu, nada foi cancelado.*cancele de novo/);
   });
 

@@ -16,10 +16,10 @@ import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 export function transferenciasGuardadas(ops, tenant) {
   if (!tenant || !Array.isArray(ops)) return [];
   return ops.filter((op) => naoEntrou(op) && op.transferencia && op.__tenant === tenant).map((op) => {
-    const { linhas = [], naoSabe = false, tentadas = [], ondeEstao = "fora", recusada = false } = op.naoEntrou ?? {};
+    const { linhas = [], naoSabe = false, tentadas = [], ondeEstao = "fora", recusada = false, cobradaAqui = false, levadosPara = null } = op.naoEntrou ?? {};
     const { de, para } = op.transferencia;
     return {
-      chave: op.uid, comanda: para.comanda, mesa: para.mesa, apelido: para.apelido, de, para, ondeEstao, recusada, fora: ["fora", "nenhuma"].includes(ondeEstao), naoSabe, tentadas,
+      chave: op.uid, comanda: para.comanda, mesa: para.mesa, apelido: para.apelido, de, para, ondeEstao, recusada, cobradaAqui, levadosPara, fora: ["fora", "nenhuma"].includes(ondeEstao), naoSabe, tentadas,
       transferencia: op.transferencia,
       // Já tinham sido lançados na origem: o papel deles não sai outra vez.
       pedidos: [{ uid: op.uid, em: op.enfileiradaEm ?? null, por: op.lancadoPor ?? null, noPapel: true, linhas }],
@@ -30,18 +30,31 @@ export function transferenciasGuardadas(ops, tenant) {
 export const tituloDasTransferencias = (n) => (n === 1 ? "Uma transferência não aconteceu" : `${n} transferências não aconteceram`);
 export const seloDasTransferencias = (n) => (n === 1 ? "1 transferência não aconteceu" : `${n} transferências não aconteceram`);
 
-/** O que houve, e onde os itens estão. */
-export function textoDaTransferencia({ de, para, ondeEstao, recusada = false }) {
+/** Os itens também foram contados em outra comanda, por este aparelho: só a pessoa sabe em qual conta eles valem. */
+function ondeMaisEstao({ para, cobradaAqui = false, levadosPara = null }) {
+  const destino = rotuloNaFrase(para.comanda);
+  if (cobradaAqui) return ` A ${destino} já foi cobrada neste aparelho com eles na conta: confira se já foram pagos antes de cobrar de novo.`;
+  if (levadosPara) return ` Este aparelho já tinha levado itens destes da ${destino} para a ${rotuloNaFrase(levadosPara)}: confira em qual comanda eles ficam antes de cobrar.`;
+  return "";
+}
+
+function oQueHouve({ de, para, ondeEstao, recusada = false }) {
   const [origem, destino] = [rotuloNaFrase(de.comanda), rotuloNaFrase(para.comanda)];
   const qual = `A transferência da ${origem} para a ${destino}`;
   const EM_OUTRO = "em outro aparelho";
   const porque = recusada ? `o sistema não conseguiu pôr os itens na ${destino}` : `a ${destino} já tinha sido fechada ${EM_OUTRO}`;
   const asDuas = recusada ? `${porque}, e a ${origem} já tinha sido fechada ${EM_OUTRO}` : `as duas já tinham sido fechadas ${EM_OUTRO}`;
-  if (ondeEstao === "aberta") return `${qual} não aconteceu: ${porque}. Os itens continuam na ${origem}.${recusada ? " Se precisar, transfira de novo." : ""}`;
+  if (ondeEstao === "aberta") return `${qual} não aconteceu: ${porque}. Os itens continuam na ${origem}.`;
   if (ondeEstao === "fechada") return `${qual} não aconteceu: ${asDuas}. Os itens ficaram na ${origem}, e não é preciso lançar de novo.`;
   if (ondeEstao === "conferir") return `${qual} não aconteceu: ${porque}. Nada saiu da ${origem} por aqui, mas os itens não estão mais nela. Confira antes de lançar de novo.`;
   if (ondeEstao === "nenhuma") return `${qual} não aconteceu: ${asDuas}${recusada ? ". Estes" : ", e estes"} itens não estão em nenhuma delas. Eles podem já ter ido para a cozinha.`;
   return `${qual} não terminou: ${porque}, e os itens já tinham saído da ${origem}. Eles já tinham sido lançados, e podem já ter ido para a cozinha.`;
+}
+
+/** O que houve, onde os itens estão, e o que fazer. */
+export function textoDaTransferencia(cartao) {
+  const transfira = cartao.recusada && cartao.ondeEstao === "aberta" ? " Se precisar, transfira de novo." : "";
+  return `${oQueHouve(cartao)}${ondeMaisEstao(cartao) || transfira}`;
 }
 
 export const naoSabeSeEntraram = ({ para, fora }) =>

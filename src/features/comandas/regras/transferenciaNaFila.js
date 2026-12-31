@@ -24,29 +24,37 @@ const daMesma = (op) => (outra) => Boolean(op.transferencia) && outra.transferen
 const semResposta = (o) => Boolean(o.transferencia) && !o.transferencia.resolvida && !o.retida;
 /** O passo que tira itens desta comanda. */
 const tiraDela = (id) => (o) => o.id === id && o.transferencia?.papel === "origem";
+/** O passo que põe itens nesta comanda. */
+const poeNela = (id) => (o) => o.id === id && o.transferencia?.papel === "destino";
+/** O que leva embora itens que a comanda já tem: a conta cobrada, e a transferência que segue dela para outra. */
+const levaEmbora = ({ tipo, transferencia }) => tipo === "delete" || transferencia?.papel === "origem";
 
 /**
  * Os passos sobem na ordem: enquanto um de antes não teve resposta, os seguintes esperam por ele. E a gravação feita depois
  * na mesma origem também, seja de quem for: a lista dela já leva a quantidade baixada, e subir na frente tiraria os itens da
  * conta antes de se saber se a outra comanda os recebeu (segundo ajuste da revisão).
  *
+ * Do lado do destino, espera o que leva embora os itens que ele ia receber: cobrada na frente, a comanda fecharia sem eles, a
+ * transferência seria desfeita, e o que já foi pago voltaria para a origem (terceiro ajuste).
+ *
  * @param {object} op
  * @param {object[]} ops a fila, na ordem
  */
 export const esperaOPassoAnterior = (op, ops) => {
   const aqui = ops.findIndex(({ uid }) => uid === op.uid);
-  return ops.slice(0, Math.max(0, aqui)).some((o) => semResposta(o) && (daMesma(op)(o) || tiraDela(op.id)(o)));
+  return ops.slice(0, Math.max(0, aqui))
+    .some((o) => semResposta(o) && (daMesma(op)(o) || tiraDela(op.id)(o) || (levaEmbora(op) && poeNela(op.id)(o))));
 };
 
 /**
- * Se uma transferência feita aqui vai tirar itens desta comanda e ainda não teve resposta: a tela já a mostra sem eles, e o
- * banco não.
+ * Se uma transferência feita aqui vai tirar itens desta comanda, ou pôr nela, e ainda não teve resposta: a tela já a mostra
+ * sem eles, ou com eles, e o banco não.
  *
  * @param {object[]} ops a fila
  * @param {string} id
  * @param {string|null|undefined} tenant
  */
-export const saidaSemResposta = (ops, id, tenant) => ops.some((o) => o.__tenant === tenant && semResposta(o) && tiraDela(id)(o));
+export const transferenciaSemResposta = (ops, id, tenant) => ops.some((o) => o.__tenant === tenant && semResposta(o) && (tiraDela(id)(o) || poeNela(id)(o)));
 
 /**
  * As comandas destas, com as que recebem o que sai delas: mandar só a origem na frente tiraria os itens de uma conta
@@ -64,6 +72,47 @@ export function comOsDestinos(ops, ids) {
     for (const { transferencia: t } of ops) if (t?.papel === "origem" && todas.has(t.de.id)) todas.add(t.para.id);
   } while (todas.size > antes);
   return [...todas];
+}
+
+/**
+ * O que este aparelho já tinha feito com os itens na comanda que o banco não deixou recebê-los: a conta dela foi cobrada aqui
+ * com eles, ou eles seguiram para outra. Voltam para a origem do mesmo jeito, e só a pessoa sabe em qual conta valem.
+ *
+ * @param {object} op a gravação que os punha no destino
+ * @param {object[]} ops a fila, na ordem
+ * @returns {{ cobradaAqui?: true, levadosPara?: string }}
+ */
+export function oQueHouveDepois(op, ops) {
+  const uids = op.transferencia.itens.map(({ naDestino }) => naDestino);
+  const tem = (lista) => Array.isArray(lista) && lista.some((i) => uids.includes(i?.uid));
+  const depois = ops.slice(ops.findIndex(({ uid }) => uid === op.uid) + 1).filter(({ id }) => id === op.id);
+  if (depois.some((o) => o.tipo === "delete" && !o.transferencia && (!Array.isArray(o.linhas) || tem(o.linhas)))) return { cobradaAqui: true };
+  const segue = depois.find((o) => o.transferencia?.papel === "origem" && (Array.isArray(o.base) ? o.base : []).some(({ uid, qty }) => (
+    uids.includes(uid) && ativas(o.items).filter((i) => i.uid === uid).reduce((s, i) => s + quantos(i), 0) < quantos({ qty }))));
+  return segue ? { levadosPara: segue.transferencia.para.comanda } : {};
+}
+
+/** A lista sem as unidades que uma transferência ia pôr nela, e o banco não aceitou. */
+const semOQueNaoEntrou = (lista, itens) => itens.reduce((fica, { naDestino, qty }) => fica.flatMap((i) => {
+  if (!naDestino || i?.uid !== naDestino || i.cancelado) return [i];
+  const resta = milesimos(quantos(i) - qty);
+  return resta > 0 ? [{ ...i, qty: resta }] : [];
+}), lista);
+
+/**
+ * O que muda nas gravações feitas depois na comanda que não recebeu os itens: elas partiram dela já com eles, e o lançamento
+ * seguinte os poria lá. Ficariam nas duas contas (terceiro ajuste da revisão).
+ *
+ * @returns {Map<string, object>} uid da operação e os campos dela, para `filaOffline.atualizarVarios`
+ */
+export function semElesNoDestino(op, ops) {
+  const { itens } = op.transferencia;
+  const depois = ops.slice(ops.findIndex(({ uid }) => uid === op.uid) + 1)
+    .filter((o) => o.tipo === "update_itens" && o.id === op.id && Array.isArray(o.items) && Array.isArray(o.base));
+  return new Map(depois.map((o) => {
+    const items = semOQueNaoEntrou(o.items, itens);
+    return [o.uid, { items, base: semOQueNaoEntrou(o.base, itens), ...comOTotal(o, items) }];
+  }));
 }
 
 /** De quais linhas da origem saiu o que faltou no destino, e quantas; null quando não dá para dizer. */
@@ -101,6 +150,21 @@ const temNa = (lista, uid) => lista.some((i) => ehLinha(i) && i.uid === uid && !
 export const comOQueVoltou = (gravacao, voltaram) => voltaram.reduce(({ items, base }, { uid, qty, linha }) => (temNa(base, uid)
   ? { base: somarNa(base, uid, qty), items: temNa(items, uid) ? somarNa(items, uid, qty) : [...items, { ...linha, qty }] }
   : { items, base }), gravacao);
+
+/**
+ * Uma lista de itens que ainda não sabia o que a fila mudou na comanda: `voltaram`, as linhas de uma transferência desfeita, e
+ * `sairam`, as que o banco não aceitou (`itens` da marca). `gravacao` é para o banco (`comOQueVoltou`), e `naTela`, para
+ * mostrar: nela aparece também a linha que tinha saído inteira, que a gravação não conhece e o banco mantém.
+ *
+ * @param {{ items: object[], base: object[] }} gravacao
+ * @param {{ voltaram?: object[], sairam?: object[] }} mudou
+ * @returns {{ items: object[], base: object[], naTela: object[] }}
+ */
+export function comOQueAFilaMudou({ items, base }, { voltaram = [], sairam = [] }) {
+  const juntos = comOQueVoltou({ items: semOQueNaoEntrou(items, sairam), base: semOQueNaoEntrou(base, sairam) }, voltaram);
+  const inteiras = voltaram.filter(({ uid }) => !juntos.items.some((i) => i?.uid === uid)).map(({ linha, qty }) => ({ ...linha, qty }));
+  return { ...juntos, naTela: [...juntos.items, ...inteiras] };
+}
 
 const comOTotal = ({ total }, items) => (total == null ? {} : { total: totalItensAtivos(items) });
 

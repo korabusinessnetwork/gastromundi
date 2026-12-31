@@ -42,6 +42,14 @@ describe("trocar a comanda", () => {
     expect(trocarAComanda([parada()], "5", "12", 10)[0].guardadaEm).toBe(1001);
   });
 
+  // Terceiro ajuste da revisão: o número estava errado, e o que era da comanda errada é de outro cliente.
+  it("a mesa e o nome que eram da comanda ficam com ela, e os da outra não são trocados pelos dela", () => {
+    const doJoao = parada({ mesa: "", apelido: "", daComanda: { mesa: "3", apelido: "João" } });
+    expect(trocarAComanda([doJoao], "5", "12", 9000)[0]).toEqual({ comanda: "12", mesa: "", apelido: "", items: [CERVEJA], guardadaEm: 9000 });
+    const daBia = normal("8", { daComanda: { mesa: "2", apelido: "Bia" } });
+    expect(trocarAComanda([daBia, doJoao], "5", "8", 9000)[0].daComanda).toEqual({ mesa: "2", apelido: "Bia" });
+  });
+
   it("se a outra já tem espera, as duas viram uma, com a marca de levada ao caixa de qualquer uma", () => {
     const juntas = trocarAComanda([normal("12"), parada({ levadaAoCaixa: true })], "5", "12", 9000);
     expect(juntas).toHaveLength(1);
@@ -60,7 +68,8 @@ describe("trocar a comanda", () => {
   it("diz antes o que vai acontecer com o número digitado", () => {
     const esperas = [parada(), parada({ comanda: "7" })];
     const aberta = { mesa: "2", apelido: "Leo", items: [CERVEJA], created_at: null };
-    expect(situacaoDaTroca("5", "12", esperas, undefined)).toEqual({ pode: true, texto: "A Comanda 12 vai ser aberta." });
+    expect(situacaoDaTroca("5", "12", esperas, undefined)).toEqual({ pode: true, texto: "A Comanda 12 vai ser aberta, na mesa 3." });
+    expect(situacaoDaTroca("5", "12", [parada({ mesa: "" })], undefined)).toEqual({ pode: true, texto: "A Comanda 12 vai ser aberta, sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”." });
     expect(situacaoDaTroca("5", "8", esperas, aberta)).toEqual({ pode: true, texto: "A Comanda 8 está aberta: mesa 2, Leo, 1 item, aberta." });
     for (const para of ["", "5"]) expect(situacaoDaTroca("5", para, esperas)).toEqual({ pode: false, texto: "Digite o número de outra comanda." });
     expect(situacaoDaTroca("5", "7", esperas).pode).toBe(false);

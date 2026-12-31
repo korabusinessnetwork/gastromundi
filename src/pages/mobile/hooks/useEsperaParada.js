@@ -22,8 +22,8 @@ import { isErroDeRede } from "@/lib/offline/rede";
 export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, aindaComQuemPediu, podeSomarEm }) {
   const { estabelecimentoDaqui } = useOffline();
   const [andamento, setAndamento] = useState(null);
-  // Lido na hora: o segundo toque chega antes do desenho.
-  const emCurso = useRef(false);
+  // A comanda da que está em curso, ou null. Lido na hora: o segundo toque chega antes do desenho.
+  const emCurso = useRef(null);
   // A tela como está agora: no Wi-Fi ruim a leitura leva até vinte segundos, e a do toque já é velha.
   const agora = useRef(null);
   agora.current = { esperas, mapa, ocupado, enviar };
@@ -40,14 +40,18 @@ export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, ai
     return abertura ? daTela : null;
   };
 
+  /** A tela está ocupada com outra coisa: o toque não vale, e a linha diz. */
+  const naoFoi = (comanda) => setEsperas((prev) => mudarParada(prev, comanda, { erro: NAO_FOI_AGORA }));
+
   /**
    * Põe na comanda, se ela ainda é a que o botão disse. O banco responde antes: se o número mudou de mão enquanto a pessoa
    * lia, ou se a espera voltou do aparelho e ninguém leu nada ainda, a linha diz como está agora e espera outro toque.
    */
   const porNaComanda = async (comanda) => {
     const doToque = esperas.find((e) => e.comanda === comanda && !vaiNoLote(e));
-    if (!doToque || ocupado || emCurso.current) return;
-    emCurso.current = true;
+    if (!doToque || emCurso.current !== null) return;
+    if (ocupado) { naoFoi(comanda); return; }
+    emCurso.current = comanda;
     setAndamento({ comanda, texto: "Conferindo…" });
     // Antes também: ela pode subir enquanto o banco responde que não a conhece.
     const daqui = abertaAqui(comanda);
@@ -70,18 +74,20 @@ export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, ai
         return;
       }
       // Outro pedido começou a ser lançado com a lista fechada.
-      if (agora.current.ocupado) { setEsperas((prev) => mudarParada(prev, comanda, { erro: NAO_FOI_AGORA })); return; }
+      if (agora.current.ocupado) { naoFoi(comanda); return; }
       setAndamento({ comanda, texto: "Enviando…" });
       await agora.current.enviar([espera], { conferida });
     } finally {
-      emCurso.current = false;
+      emCurso.current = null;
       setAndamento(null);
     }
   };
 
   const verTroca = (de, para) => situacaoDaTroca(de, para, esperas, mapa[para]);
+  // Só a que está em curso não troca: o pedido iria para duas contas. As outras não têm nada com a leitura dela.
   const trocar = (de, para) => {
-    if (ocupado || emCurso.current || !verTroca(de, para).pode) return;
+    if (emCurso.current === de || !verTroca(de, para).pode) return;
+    if (ocupado) { naoFoi(de); return; }
     setEsperas((prev) => trocarAComanda(prev, de, para, Date.now(), { podeSomarEm }));
   };
 

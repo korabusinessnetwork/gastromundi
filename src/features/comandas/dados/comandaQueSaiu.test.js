@@ -117,6 +117,14 @@ describe("a transferência feita sem internet, no reenvio", () => {
     expect(banco.comandas.map((c) => [c.id, c.items.map((i) => i.uid)])).toEqual([["c6", ["la"]]]);
   });
 
+  // Terceiro ajuste: "Pôr de volta" e "Lançar de novo" abrem a comanda, e ela tem de nascer na mesa de agora.
+  it("as duas comandas ficam no cartão com a mesa e o nome que a pessoa pôs depois, ainda na fila", async () => {
+    for (const [id, changes] of [["c5", { mesa: "8", apelido: "Leo" }], ["c6", { mesa: "9" }]]) filaOffline.enfileirar({ tipo: "update", id, changes, __tenant: TENANT_DE_TESTE });
+    fecharEmOutroAparelho("c6");
+    await reenviarItensComanda(filaOffline.listar()[0]);
+    expect(filaOffline.listar()[0].transferencia).toMatchObject({ papel: "destino", de: { id: "c5", mesa: "8", apelido: "Leo" }, para: { id: "c6", mesa: "9" } });
+  });
+
   // Segundo ajuste: a Picanha foi paga na origem, e o Suco nunca chegou lá. Oferecer os dois cobraria a Picanha outra vez.
   it("recusada com a origem já paga: o cartão só oferece o que não está em conta nenhuma", async () => {
     const SUCO = { uid: "s1", id: 9, name: "Suco", price: 9, qty: 1 };

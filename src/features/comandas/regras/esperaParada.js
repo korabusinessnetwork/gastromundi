@@ -50,12 +50,17 @@ export const JA_HA_UMA_PARADA = (comanda) =>
 export function situacaoDaTroca(de, para, esperas, aberta) {
   if (!para || para === de) return { pode: false, texto: "Digite o número de outra comanda." };
   if (esperas.some((e) => e.comanda === para && e.comandaFechada)) return { pode: false, texto: JA_HA_UMA_PARADA(para) };
-  return { pode: true, texto: aberta ? `A ${rotuloNaFrase(para)} está aberta: ${deQuemE(aberta)}.` : `A ${rotuloNaFrase(para)} vai ser aberta.` };
+  if (aberta) return { pode: true, texto: `A ${rotuloNaFrase(para)} está aberta: ${deQuemE(aberta)}.` };
+  const mesa = esperas.find((e) => e.comanda === de)?.mesa;
+  return { pode: true, texto: `A ${rotuloNaFrase(para)} vai ser aberta, ${mesa ? `na mesa ${mesa}.` : "sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”."}` };
 }
 
 /**
- * Passa a espera para outra comanda, com a mesa, o nome, os itens, as observações e as escolhas. Ela volta para o envio em
- * lote. Se a outra já tem uma espera, as duas viram uma, como no "Deixar em espera".
+ * Passa a espera para outra comanda, com os itens, as observações, as escolhas, e a mesa e o nome que a pessoa escreveu para
+ * ela. Ela volta para o envio em lote. Se a outra já tem uma espera, as duas viram uma, como no "Deixar em espera".
+ *
+ * O que era da comanda de antes (`daComanda`, rodada 347) fica com ela: quem troca pode ter errado o número, e a mesa e o nome
+ * de outro cliente iriam para a conta deste, sem ninguém ver (terceiro ajuste da revisão).
  *
  * @param {object[]} lista
  * @param {string} de
@@ -66,7 +71,7 @@ export function situacaoDaTroca(de, para, esperas, aberta) {
 export function trocarAComanda(lista, de, para, agora, regra) {
   const espera = lista.find((e) => e.comanda === de);
   if (!espera || de === para) return lista;
-  const { erro: _erro, comandaFechada: _parada, aberta: _aberta, guardadaEm = 0, ...resto } = espera;
+  const { erro: _erro, comandaFechada: _parada, aberta: _aberta, daComanda: _dela, guardadaEm = 0, ...resto } = espera;
   // A hora é a da última mudança, e muda com ela: é a versão da espera.
   return carimbarEspera(adicionarEspera(removerEspera(lista, de), { ...resto, comanda: para }, regra), para, Math.max(agora, guardadaEm + 1));
 }

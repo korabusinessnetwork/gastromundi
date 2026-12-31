@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  LETRAS_DA_MESA, limparMesa, mesaEApelido, mudancaDaMesa, mesaNovaNaFila, mesaDaEspera, mesaDoLancamento, registroDaMesa, textoDaMesaMudada, textoDaMesaQueJaTinha,
+  LETRAS_DA_MESA, limparMesa, mesaEApelido, mudancaDaMesa, mesaDepoisDaOperacao, mesaNovaNaFila, mesaDaEspera, mesaDoLancamento, registroDaMesa, textoDaMesaMudada, textoDaMesaQueJaTinha,
 } from "./mesaDaComanda";
 
 // Rodada 347: o garçom muda a mesa e o apelido da comanda pelo celular, sem senha.
@@ -139,5 +139,18 @@ describe("a fila deste aparelho, depois de a mesa mudar", () => {
       { ...op("d", { tipo: "update", id: "c12", changes: { mesa: "7" } }), __tenant: "t2" },
       op("e", { tipo: "delete", id: "c12" }),
     ])).toEqual([]);
+  });
+
+  // Rodada 348, terceiro ajuste: o pedido que não achou a comanda é lançado de novo na mesa em que o cliente está.
+  it("a mesa e o nome depois de uma operação são os que a pessoa pôs em seguida, só desta comanda e deste estabelecimento", () => {
+    const pedido = op("p", { tipo: "update_itens", id: "c12" });
+    const mudou = (uid, changes, mais) => op(uid, { tipo: "update", id: "c12", changes, ...mais });
+    const doze = { id: "c12", mesa: "5", apelido: "João" };
+    const depois = (...ops) => mesaDepoisDaOperacao(doze, pedido, ops);
+    expect(depois(pedido, mudou("a", { mesa: "7" }), mudou("b", { mesa: "8", apelido: "" }))).toEqual({ mesa: "8", apelido: "" });
+    const iguais = { mesa: "5", apelido: "João" };
+    expect(depois(mudou("a", { mesa: "7" }), pedido)).toEqual(iguais);
+    expect(depois(pedido, mudou("a", { mesa: "7" }, { id: "c9" }), { ...mudou("b", { mesa: "7" }), __tenant: "t2" }, mudou("c", { note: "x" }))).toEqual(iguais);
+    expect(mesaDepoisDaOperacao({ id: "c12" }, pedido, [pedido])).toEqual({ mesa: null, apelido: null });
   });
 });

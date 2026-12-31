@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  comOQueVoltou, comOsDestinos, desfazerNaOrigem, esperaOPassoAnterior, marcasDaTransferencia, ondeFicaram, saidaSemResposta,
+  comOQueAFilaMudou, comOQueVoltou, comOsDestinos, desfazerNaOrigem, esperaOPassoAnterior, marcasDaTransferencia, oQueHouveDepois, ondeFicaram, semElesNoDestino,
+  transferenciaSemResposta,
 } from "./transferenciaNaFila";
 
 // As contas da transferência feita sem internet (rodada 348, ajuste 3 da revisão). De ponta a ponta, nas telas, em
@@ -110,11 +111,32 @@ describe("a ordem dos passos", () => {
     expect(esperaOPassoAnterior(suco, [suco, poe, tira])).toBe(false);
   });
 
-  it("a saída sem resposta é a da comanda que perde os itens, do mesmo estabelecimento", () => {
+  // Terceiro ajuste da revisão: a comanda que ia receber, cobrada aqui, passava na frente do que ela ia receber.
+  it("na que recebe, espera o que leva embora os itens dela: a conta, e a transferência que segue para outra", () => {
+    const conta = { uid: "conta", tipo: "delete", id: "c6", linhas: [{ uid: "x1", qty: 3 }] };
+    const [poeNaSete, tiraDaSeis, vaziaDaSeis] = transferencia({ antes: [linha("x1", 3)], depois: [], itens: [{ linha: linha("x1", 3), qty: 3, naDestino: "z1" }], chave: "t3", de: "c6", para: "c7" });
+    const lancou = { uid: "o9", tipo: "update_itens", id: "c6", items: [linha("x1", 3), linha("s1", 1)], base: [linha("x1", 3)], baseUids: ["x1"] };
+    const ops = [poe, tira, vazia, lancou, poeNaSete, tiraDaSeis, vaziaDaSeis, conta];
+    const espera = (op, fila = ops) => esperaOPassoAnterior(op, fila);
+    expect([conta, tiraDaSeis, vaziaDaSeis].map((op) => espera(op))).toEqual([true, true, true]);
+    // Também quando só falta a resposta dela, e o resto já subiu.
+    const jaNaSete = { ...poeNaSete, transferencia: { ...poeNaSete.transferencia, resolvida: true } };
+    expect([espera(conta, [poe, conta]), espera(tiraDaSeis, [poe, jaNaSete, tiraDaSeis])]).toEqual([true, true]);
+    // O que só acrescenta não espera: ele leva a mesma linha, com o mesmo uid, e o banco não a repete.
+    expect([lancou, poeNaSete].map((op) => espera(op))).toEqual([false, false]);
+    const respondida = { ...poe, transferencia: { ...poe.transferencia, resolvida: true } };
+    expect(espera(conta, [respondida, conta])).toBe(false);
+    expect(espera({ ...conta, id: "c9" }, [poe, { ...conta, id: "c9" }])).toBe(false);
+    expect(espera(conta, [conta, poe])).toBe(false);
+  });
+
+  it("a transferência sem resposta é das duas comandas, só do mesmo estabelecimento", () => {
     const ops = [poe, tira, vazia].map((op) => ({ ...op, __tenant: "t1" }));
-    expect([saidaSemResposta(ops, "c5", "t1"), saidaSemResposta(ops, "c6", "t1"), saidaSemResposta(ops, "c5", "t2")]).toEqual([true, false, false]);
-    expect(saidaSemResposta([{ ...ops[1], retida: { motivo: "espera_o_caixa" } }], "c5", "t1")).toBe(false);
-    expect(saidaSemResposta([{ ...ops[1], transferencia: { ...tira.transferencia, resolvida: true } }], "c5", "t1")).toBe(false);
+    expect([["c5", "t1"], ["c6", "t1"], ["c7", "t1"], ["c5", "t2"]].map(([id, de]) => transferenciaSemResposta(ops, id, de))).toEqual([true, true, false, false]);
+    expect(transferenciaSemResposta([{ ...ops[1], retida: { motivo: "espera_o_caixa" } }], "c5", "t1")).toBe(false);
+    for (const [n, id] of [[0, "c6"], [1, "c5"]]) {
+      expect(transferenciaSemResposta([{ ...ops[n], transferencia: { ...ops[n].transferencia, resolvida: true } }], id, "t1")).toBe(false);
+    }
   });
 
   it("mandar a origem na frente leva o destino junto, e o destino do destino", () => {
@@ -122,6 +144,44 @@ describe("a ordem dos passos", () => {
     expect(comOsDestinos([poe, tira, ...segue], ["c5"])).toEqual(["c5", "c6", "c7"]);
     expect(comOsDestinos([poe, tira], ["c6"])).toEqual(["c6"]);
     expect(comOsDestinos([{ tipo: "update_itens", id: "c5" }], ["c5"])).toEqual(["c5"]);
+  });
+});
+
+// O banco não aceitou os itens no destino, e eles voltaram para a origem. O que este aparelho já tinha feito com eles lá:
+describe("a comanda que não recebeu os itens", () => {
+  const TRES = linha("u1", 3);
+  const [poe, tira] = transferencia({ antes: [TRES], depois: [{ ...TRES, qty: 1 }], itens: [{ linha: TRES, qty: 2, naDestino: "x1" }] });
+  const depoisDe = (...mais) => [poe, tira, ...mais];
+
+  it("cobrada aqui com eles, ou levados para outra: diz qual dos dois", () => {
+    const conta = (mais) => ({ uid: "conta", tipo: "delete", id: "c6", linhas: [{ uid: "x1", qty: 2 }], ...mais });
+    const segue = (depois) => transferencia({ antes: [linha("x1", 2)], depois, itens: [], chave: "t3", de: "c6", para: "c7" });
+    expect(oQueHouveDepois(poe, depoisDe(conta()))).toEqual({ cobradaAqui: true });
+    // A guardada pela versão antiga do app levava a comanda inteira, sem dizer as linhas.
+    expect(oQueHouveDepois(poe, depoisDe(conta({ linhas: undefined })))).toEqual({ cobradaAqui: true });
+    expect(oQueHouveDepois(poe, depoisDe(...segue([linha("x1", 1)])))).toEqual({ levadosPara: "6" });
+    for (const nada of [[], [conta({ id: "c5" })], [conta({ linhas: [{ uid: "s1", qty: 1 }] })], segue([linha("x1", 2)]), [conta({ transferencia: { papel: "vazia", chave: "t9" } })]]) {
+      expect(oQueHouveDepois(poe, depoisDe(...nada))).toEqual({});
+    }
+    expect(oQueHouveDepois(poe, [conta(), poe, tira])).toEqual({});
+  });
+
+  it("o que foi lançado nela depois vai sem eles, e a linha que ela já tinha perde só as que iam entrar", () => {
+    const op = (uid, mais) => ({ uid, tipo: "update_itens", id: "c6", total: 99, items: [linha("x1", 2), linha("s1", 1)], base: [conhecida(linha("x1", 2))], ...mais });
+    const muda = semElesNoDestino(poe, depoisDe(op("o1"), op("o2", { items: [linha("x1", 5)], base: [linha("x1", 5)] }), op("o3", { id: "c5" }), op("o4", { base: undefined })));
+    expect([...muda.keys()]).toEqual(["o1", "o2"]);
+    expect([quais(muda.get("o1").items), quais(muda.get("o1").base), muda.get("o1").total]).toEqual(["s1×1", "", 10]);
+    expect([quais(muda.get("o2").items), quais(muda.get("o2").base)]).toEqual(["x1×3", "x1×3"]);
+  });
+
+  it("a gravação que esperava na hora também, e a tela mostra o que o banco vai ter", () => {
+    const g = { items: [linha("u1", 2), linha("x1", 2), linha("s1", 1)], base: [linha("u1", 2), linha("x1", 2)] };
+    const voltaram = [{ uid: "u1", qty: 1, linha: linha("u1", 3) }, { uid: "u7", qty: 1, linha: linha("u7", 1) }];
+    const junto = comOQueAFilaMudou(g, { voltaram, sairam: poe.transferencia.itens });
+    expect([junto.items, junto.base, junto.naTela].map(quais)).toEqual(["u1×3 s1×1", "u1×3", "u1×3 s1×1 u7×1"]);
+    expect(quais(comOQueAFilaMudou(g, {}).naTela)).toBe(quais(g.items));
+    // A cancelada fica: ela é registro.
+    expect(comOQueAFilaMudou({ items: [linha("x1", 2, { cancelado: true })], base: [] }, { sairam: poe.transferencia.itens }).items).toHaveLength(1);
   });
 });
 

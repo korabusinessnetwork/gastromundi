@@ -97,7 +97,7 @@ const MS_DO_AVISO_COM_INSTRUCAO = 10000;
 export function useMobilePage() {
   const navigate = useNavigate();
   const { currentUser, loading: bootstrapLoading, logout, moduloHabilitado, tenant } = useSessao();
-  const { redeOnline, aindaComQuemPediu, estabelecimentoDaqui } = useOffline();
+  const { redeOnline, aindaComQuemPediu } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, produtosDaCopia, categoriaGrupoMap } = useCatalogo();
   const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha, transferirItens, conferirTransferencia } = useComandas();
@@ -441,7 +441,7 @@ export function useMobilePage() {
   // Rodada 347: mudar a mesa e o apelido. A janela aberta não segura a comanda que já pediu a conta, porque a mesa não
   // muda o total: quem espera para pagar não espera o garçom terminar de escrever.
   const mudarMesa = useMudarMesa({
-    updatePending, daFolha, quemEntrou, currentUser, aindaComQuemPediu, estabelecimentoDaqui, fecharDetalhe, fraseDaFalha,
+    updatePending, daFolha, quemEntrou, currentUser, aindaComQuemPediu, fecharDetalhe, fraseDaFalha,
     comandaAberta: (id) => abertas.find((o) => o.id === id),
     avisar: (texto, ms) => avisar(texto, ms),
   });
@@ -970,7 +970,9 @@ export function useMobilePage() {
         continue;
       }
       try {
-        const gravado = await gravarLancamento(esp.comanda, esp.mesa || "", esp.items, esp.apelido || "", esp.daComanda, conferida);
+        // Posta na que está aberta, que pode ser de outro cliente, a espera parada leva só os itens (rodada 348).
+        const { mesa, apelido } = conferida ? {} : esp;
+        const gravado = await gravarLancamento(esp.comanda, mesa || "", esp.items, apelido || "", esp.daComanda, conferida);
         enviados++;
         if (gravado.naFila) naFila++;
         // Só a que o celular ainda não conhecia: a mesa das outras aparece na hora de lançar.

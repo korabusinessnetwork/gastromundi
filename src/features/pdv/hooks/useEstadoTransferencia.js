@@ -3,7 +3,7 @@ import { useState } from "react";
 // Estado da janela de transferir itens entre comandas: quantidades por item,
 // destino escolhido e o andamento da transferência.
 export function useEstadoTransferencia() {
-  const [transQtds,         setTransQtds]         = useState({});         // { [itemIdx]: qty }
+  const [transQtds,         setTransQtds]         = useState({});         // { [chave da linha]: qty }, de linhasParaTransferir
   const [transDestino,      setTransDestino]      = useState(null);       // order id destino (null = nova)
   const [transMode,         setTransMode]         = useState("lista");    // "lista" | "numero" | "nova"
   const [transNumero,       setTransNumero]       = useState("");         // número digitado manualmente

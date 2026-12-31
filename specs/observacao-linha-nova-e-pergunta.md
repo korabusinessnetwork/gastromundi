@@ -172,7 +172,7 @@ Lido o diff com as skills `security-review` e `security-audit` (modo guia, só d
 - **Observação que troca de linha**: a linha com observação não recebe nem cede nada ao toque no cardápio. A nova nasce do produto, ou da linha do cliente sem a marca nem a observação (`comoDaPessoa`, que não mudou). O texto do campo continua no item dele.
 - **Observação que some**: a do cliente só sai pelo "Tirar", com a pergunta à vista. Todo outro caminho deixa. Quando a linha dele sai e fica a da pessoa, o aviso continua, e a conta nova cobre o segundo Chope que agora entra sem a alergia, também quando já havia outro Chope com ela
   no carrinho (seção 14).
-- **A pergunta que tira a etiqueta errada**: ela mora no componente da linha, que é achado pela chave do item, e procura a observação no item de agora. Na Frente de Caixa a gravação continua pela posição da linha (`handleChangeObs`), como no resíduo 8 da rodada 343, com a mesma janela de milésimos. A
+- **A pergunta que tira a etiqueta errada**: ela mora no componente da linha, que é achado pela chave do item, e procura a observação no item de agora. Na Frente de Caixa a gravação continuava pela posição da linha (`handleChangeObs`), como no resíduo 8 da rodada 343, com a mesma janela de milésimos (fechado na rodada 348, resíduo 2). A
   pergunta aberta não a aumenta, porque a posição é a do desenho em que o "Tirar" foi tocado. O resíduo 2 tem o trecho.
 - **O texto do cliente**: vai para a tela como texto (React), também na pergunta. O nome dela é dado por referência (`aria-labelledby`), e não por um rótulo com o texto, porque o relatório de erros copia os rótulos do botão tocado e de quem está em volta. O xis continua com o rótulo de antes, que a rodada 343 tira do
   relatório.
@@ -193,7 +193,8 @@ Só tela: sem migration e sem mudança no banco. Pode ir para a `main` quando a 
 
 ### Resíduos
 1. **[fechado na integração]** A frase do aviso não dizia quando só uma parte do que a pessoa pôs está sem a observação. Agora diz "Parte do que você pôs a mais entrou sem a observação do cliente.".
-2. **A Frente de Caixa grava a observação pela posição da linha** (resíduo 8 da rodada 343). A regra nova não precisa da mudança. O trecho está na seção 10, para quando a rodada 348 entrar.
+2. **[fechado na rodada 348, terceiro ajuste]** A Frente de Caixa gravava a observação pela posição da linha (resíduo 8 da rodada 343). Agora é pela chave do item, como no celular, com o trecho da seção 10. O teste foi visto falhando antes: a "alergia a glúten" do Pão ia
+   para a Batata (`PDVView.observacao.test.jsx`, "a lista muda entre o desenho e a gravação...").
 3. **O teclado e o toque do iPhone não foram conferidos** (resíduo 7 da rodada 343, e o último caso da seção 6).
 4. **Depois do "Tirar" pelo teclado, o foco vai para o corpo da página**, porque a etiqueta saiu. O lugar natural seria o Obs. do mesmo item, que é outro componente. O toque e o mouse não sentem.
 
@@ -232,7 +233,7 @@ expect(JSON.stringify(CELULAR)).not.toContain("lance essa primeiro e as outras d
 expect(manual()).toContain("O xis na observação do cliente pergunta antes, porque pode ser alergia: “Deixar” mantém e “Tirar” tira.");
 ```
 
-### Opcional, com a rodada 348 na `main`
+### Opcional, com a rodada 348 na `main`: feito na própria rodada 348 (terceiro ajuste)
 A observação gravada pela chave do item, como no celular. Em `usePdv.js`:
 
 ```js
@@ -398,4 +399,4 @@ Sobre a `main` com a rodada 347, sem conflito.
 Critério 32: com outra unidade igual já no carrinho, com a mesma observação, o do cliente refeito sem ela também é avisado, e o aviso sai quando ela é escrita. Prova: "a unidade que a pessoa já tinha..." (regra); "a pessoa já tinha outra unidade..." (`pedidoDaMesa.test.js`); "com outro igual já no carrinho..."
 (caixa e mesa, e celular e mesa). Os quatro foram vistos falhando antes.
 
-Fica de fora a gravação da observação pela chave do item (resíduo 2), que espera a rodada 348.
+A gravação da observação pela chave do item (resíduo 2) ficou de fora daqui, e entrou no terceiro ajuste da rodada 348.

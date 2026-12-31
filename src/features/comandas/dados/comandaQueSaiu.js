@@ -9,7 +9,8 @@ import {
   ehDoDelivery, oQueAOperacaoPunha, oQueFaltou, textoDaComandaFechada,
 } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { deQuemE } from "@/features/comandas/regras/deQuemEAComanda";
-import { desfazerNaOrigem, ondeFicaram } from "@/features/comandas/regras/transferenciaNaFila";
+import { mesaDepoisDaOperacao } from "@/features/comandas/regras/mesaDaComanda";
+import { desfazerNaOrigem, oQueHouveDepois, ondeFicaram, semElesNoDestino } from "@/features/comandas/regras/transferenciaNaFila";
 import { COLUNAS_COMANDA, buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -120,6 +121,20 @@ export function aoVoltarParaAOrigem(fn) {
   return () => { querSaberDoQueVoltou.delete(fn); };
 }
 
+const querSaberDoQueNaoEntrou = new Set();
+/**
+ * Avisa quando o banco não aceita, numa comanda que continua aberta, os itens de uma transferência feita aqui sem internet: a
+ * tela a mostrava com eles (terceiro ajuste da revisão).
+ *
+ * @param {(aviso: { id: string, itens: object[] }) => void} fn `id`: a comanda que os recusou. `itens`: os
+ *   da marca da transferência
+ * @returns {() => void} para de avisar
+ */
+export function aoNaoEntrarNoDestino(fn) {
+  querSaberDoQueNaoEntrou.add(fn);
+  return () => { querSaberDoQueNaoEntrou.delete(fn); };
+}
+
 /** A operação fica na fila, sem carimbo, para a próxima passada. */
 export const esperar = (message) => ({ error: { code: null, message, manterNaFila: true } });
 const OUTRO_LOGIN = "o login deste navegador mudou";
@@ -184,9 +199,19 @@ async function lerAOrigem({ transferencia, __tenant }) {
   return tokenLocalDoEstabelecimento(__tenant) ? { origem } : esperar(OUTRO_LOGIN);
 }
 
-/** A operação fica na fila com o que não entrou, até uma pessoa resolver no aviso. */
+/**
+ * A operação fica na fila com o que não entrou, até uma pessoa resolver no aviso. A mesa e o nome são os de agora: o aviso os
+ * mostra, e a comanda que ele abrir de novo nasce com eles.
+ */
 function guardar(op, naoEntrou) {
-  filaOffline.atualizarPorUid(op.uid, { retida: { motivo: COMANDA_FECHADA, codigo: null, em: new Date().toISOString() }, naoEntrou });
+  const ops = filaOffline.listar();
+  const deAgora = (comanda) => ({ ...comanda, ...mesaDepoisDaOperacao(comanda, op, ops) });
+  const { transferencia: t } = op;
+  filaOffline.atualizarPorUid(op.uid, {
+    retida: { motivo: COMANDA_FECHADA, codigo: null, em: new Date().toISOString() },
+    naoEntrou: { ...naoEntrou, ...mesaDepoisDaOperacao({ ...naoEntrou, id: op.id }, op, ops) },
+    ...(t ? { transferencia: { ...t, de: deAgora(t.de), para: deAgora(t.para) } } : {}),
+  });
   return { error: { code: null, message: "a comanda já não estava aberta", guardarNaFila: true, motivoGuardada: COMANDA_FECHADA } };
 }
 
@@ -222,13 +247,16 @@ export async function destinoRecusou(op, { error: recusa }) {
   const { origem, error } = await lerAOrigem(op);
   if (error) return { error };
   const { itens, para } = op.transferencia;
+  const depois = oQueHouveDepois(op, filaOffline.listar());
   const { onde, faltam } = naoSaemDaOrigem(op, itens.map(({ naDestino, qty }) => ({ uid: naDestino, qty })), origem);
+  filaOffline.atualizarVarios(semElesNoDestino(op, filaOffline.listar()));
+  for (const fn of querSaberDoQueNaoEntrou) fn({ id: op.id, itens });
   reportarFalha(recusa, { acao: "destinoRecusou", op: op.tipo, tabela: "pending" });
   return guardar(op, {
     linhas: faltam ?? oQueAOperacaoPunha(op).postas.map(({ linha, qtd }) => ({ ...linha, qty: qtd })), naoSabe: false,
     comanda: op.comanda ?? null, mesa: op.mesa ?? null, apelido: op.apelido ?? null, fechadaEm: null, ondeEstao: onde,
     // A que os itens iam receber, e não a comanda em que uma pessoa os pôs depois, pelo cartão.
-    recusada: op.id === para.id,
+    recusada: op.id === para.id, ...depois,
   });
 }
 

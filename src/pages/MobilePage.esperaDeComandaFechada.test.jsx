@@ -298,6 +298,30 @@ describe("enquanto o banco responde de quem é a comanda", () => {
     expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
   });
 
+  // Terceiro ajuste da revisão: o botão da outra continuava ligado, e o toque nele era ignorado calado.
+  it("com duas paradas, trocar a outra vale na hora, e a que está sendo conferida segue", async () => {
+    await comAParada(reabrirParaAna);
+    await clicar("Fechar pedidos em espera");
+    await porEmEspera("8");
+    fecharEmOutroAparelho("c8");
+    await clicar(/em espera/);
+    await clicar("Enviar todos (1)");
+    ler();
+    fireEvent.click(daLinha("Comanda 8", "Trocar a comanda"));
+    fireEvent.change(within(linha("Comanda 8")).getByLabelText("Número da comanda certa"), { target: { value: "12" } });
+    banco.atraso = 120;
+    fireEvent.click(daLinha("Comanda 5", "Pôr na Comanda 5, mesa 8, Ana"));
+    expect(daLinha("Comanda 5", "Conferindo…")).toBeDisabled();
+    fireEvent.click(daLinha("Comanda 8", "Passar para a Comanda 12"));
+    expect(linha("Comanda 8")).toBeUndefined();
+    expect(linha("Comanda 12").textContent).toContain("1× Cerveja");
+    await terminar();
+    expect([com("5"), com("12")]).toEqual([["Suco×2 | Cerveja×1"], []]);
+    await waitFor(() => expect(enviarTodos()).toBeEnabled(), PRAZO);
+    fireEvent.click(enviarTodos());
+    await waitFor(() => expect(com("12")).toEqual(["Cerveja×1"]), PRAZO);
+  });
+
   it("com a lista fechada e outro pedido sendo lançado, os dois não vão juntos: a linha diz que este não foi", async () => {
     await comAParada(reabrirParaAna);
     ler();
@@ -394,7 +418,7 @@ describe("trocar a comanda", () => {
   it("o número digitado ali leva os itens com a observação, e ela volta para o envio em lote", async () => {
     await comAParada(reabrirParaAna, { obs: "sem gelo" });
     await trocarPara("12");
-    expect(linha("Comanda 5").textContent).toContain("A Comanda 12 vai ser aberta.");
+    expect(linha("Comanda 5").textContent).toContain("A Comanda 12 vai ser aberta, sem mesa.");
     await naLinha("Comanda 5", "Passar para a Comanda 12");
     expect(linha("Comanda 5")).toBeUndefined();
     expect(linha("Comanda 12").textContent).toContain("1× Cerveja “sem gelo”");
@@ -442,6 +466,94 @@ describe("trocar a comanda", () => {
     await clicar(/em espera/);
     await clicar("Enviar todos (1)");
     expect(com("12")).toEqual(["Cerveja×1"]);
+  });
+});
+
+// Terceiro ajuste da revisão, na junção com a rodada 347: a espera guarda à parte a mesa e o nome que eram da comanda dela
+// (`daComanda`), e o que a pessoa escreveu. O cliente que já foi não pode aparecer na conta de outro.
+describe("a mesa e o nome do cliente anterior", () => {
+  const quem = (numero) => banco.comandas.filter((c) => c.comanda === numero).map(({ mesa, apelido, items }) => [mesa, apelido ?? null, items.map((i) => i.name).join(" ")]);
+  /** A 5 é do João, na mesa 3. */
+  const doJoao = async () => { Object.assign(aberta("c5"), { mesa: "3", apelido: "João" }); await abrir(); };
+  /** A 5 ainda não tem mesa nem nome, e quem lança escreve os dois. */
+  const escritos = async () => {
+    Object.assign(aberta("c5"), { mesa: "", apelido: null });
+    await abrir();
+    await montar("5");
+    fireEvent.change(screen.getByLabelText("Nome / complemento (opcional)"), { target: { value: "João" } });
+    fireEvent.click(screen.getByRole("button", { name: "Editar mesa" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da mesa" })).getByRole("button", { name: "3" }));
+    await clicar(/Deixar em espera/);
+  };
+  const parar = async (antes) => {
+    antes();
+    await clicar(/em espera/);
+    await clicar("Enviar todos (1)");
+    ler();
+  };
+  const semMesaNemNome = () => {
+    fecharEmOutroAparelho("c5");
+    banco.comandas.push({ id: "c5b", comanda: "5", mesa: "", apelido: null, garcom: "Rui", status: "open", created_at: new Date().toISOString(), items: [{ uid: "s1", name: "Suco", price: 9, qty: 2 }], total: 18 });
+  };
+  const trocarPara = async (numero) => {
+    await naLinha("Comanda 5", "Trocar a comanda");
+    fireEvent.change(within(linha("Comanda 5")).getByLabelText("Número da comanda certa"), { target: { value: numero } });
+    await respirar();
+  };
+  const passarPara = async (numero) => { await trocarPara(numero); await naLinha("Comanda 5", `Passar para a Comanda ${numero}`); };
+
+  it("abrir a comanda de novo é para quem estava nela: volta com a mesa e o nome dele", async () => {
+    await doJoao();
+    await porEmEspera("5");
+    await parar(() => fecharEmOutroAparelho("c5"));
+    await naLinha("Comanda 5", "Abrir a Comanda 5 de novo");
+    expect(quem("5")).toEqual([["3", "João", "Cerveja"]]);
+  });
+
+  it("posta na de outro cliente, que ainda não tem mesa nem nome, vão só os itens", async () => {
+    await escritos();
+    await parar(semMesaNemNome);
+    await naLinha("Comanda 5", "Pôr na Comanda 5");
+    expect(quem("5")).toEqual([["", null, "Suco Cerveja"]]);
+  });
+
+  it("trocada para uma nova, a mesa e o nome da 5 ficam com a 5, e a tela diz que ela abre sem mesa", async () => {
+    await doJoao();
+    await porEmEspera("5");
+    await parar(() => fecharEmOutroAparelho("c5"));
+    await trocarPara("12");
+    expect(linha("Comanda 5").textContent).toContain("A Comanda 12 vai ser aberta, sem mesa. Para pôr a mesa, abra a comanda depois e toque em “Informar mesa”.");
+    await naLinha("Comanda 5", "Passar para a Comanda 12");
+    await clicar("Enviar todos (1)");
+    expect(quem("12")).toEqual([["", null, "Cerveja"]]);
+  });
+
+  it("e os que a pessoa escreveu para este pedido vão com ele", async () => {
+    await escritos();
+    await parar(() => fecharEmOutroAparelho("c5"));
+    await trocarPara("12");
+    expect(linha("Comanda 5").textContent).toContain("A Comanda 12 vai ser aberta, na mesa 3.");
+    await naLinha("Comanda 5", "Passar para a Comanda 12");
+    await clicar("Enviar todos (1)");
+    expect(quem("12")).toEqual([["3", "João", "Cerveja"]]);
+  });
+
+  it("juntada à espera de outra comanda, que fecha antes de ser enviada, a de lá abre com a mesa e o nome dela", async () => {
+    await doJoao();
+    await porEmEspera("8");
+    await porEmEspera("5");
+    fecharEmOutroAparelho("c5");
+    await clicar(/em espera/);
+    // A 8 está em uso no caixa: a espera dela fica na lista.
+    Object.assign(aberta("c8"), { editando_por: "rui", editando_nome: "Rui", editando_desde: new Date().toISOString() });
+    await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c8")) }); });
+    await clicar("Enviar todos (2)");
+    ler();
+    await passarPara("8");
+    fecharEmOutroAparelho("c8", { avisar: true });
+    await respirar();
+    await clicar("Enviar todos (1)");
+    expect(quem("8")).toEqual([["2", "Bia", "Cerveja"]]);
   });
 });
 

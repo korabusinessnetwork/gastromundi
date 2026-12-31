@@ -27,6 +27,7 @@ import PDVView from "./index";
 
 const CHOPE = { id: 1, name: "Chope", price: 13, category: "Bebidas", active: true };
 const PAO = { id: 2, name: "Pão", price: 8, category: "Bebidas", active: true };
+const BATATA = { id: 3, name: "Batata", price: 20, category: "Bebidas", active: true };
 
 const comanda = (numero) => ({ id: `ORDEM${numero}`, comanda: numero, mesa: "3", garcom: "Bruno", status: "open", items: [], total: 0, created_at: new Date().toISOString() });
 
@@ -49,7 +50,7 @@ beforeEach(async () => {
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   setAppMock(app = {
     caixaAberto: true, pending: [comanda("7"), comanda("8")],
-    products: [CHOPE, PAO], updatePending, addPending: vi.fn(() => Promise.resolve({ error: null })), removePending: vi.fn(() => Promise.resolve({ error: null })),
+    products: [CHOPE, PAO, BATATA], updatePending, addPending: vi.fn(() => Promise.resolve({ error: null })), removePending: vi.fn(() => Promise.resolve({ error: null })),
   });
   const { rerender } = render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
   redesenhar = () => rerender(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
@@ -108,6 +109,23 @@ describe("a observação escrita e não confirmada na Frente de Caixa", () => {
     expect(campo()).toHaveValue("sem ge");
     await user.type(campo(), "lo{Enter}");
     expect(screen.getByRole("button", { name: "Tirar observação sem gelo" })).toBeInTheDocument();
+  });
+
+  // Resíduo 2 da rodada 349: ela era gravada pela posição da linha, e a lista pode mudar antes de a tela se desenhar de novo.
+  it("a lista muda entre o desenho e a gravação: a observação fica no item dela, a escrita e a que sai", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar(/^Batata/);
+    await tocar("Adicionar observação em Pão");
+    await user.type(campo(), "alergia a glúten");
+    const [tirarChope, confirmar] = [screen.getByRole("button", { name: "Tirar Chope" }), screen.getByRole("button", { name: "Confirmar" })];
+    // Os dois toques antes de um desenho: o Pão já é o primeiro quando a dele é gravada.
+    act(() => { fireEvent.click(tirarChope); fireEvent.click(confirmar); });
+    await tocar("Adicionar observação em Batata");
+    await user.type(campo(), "sem sal{Enter}");
+    const [tirarPao, tirarSemSal] = [screen.getByRole("button", { name: "Tirar Pão" }), screen.getByRole("button", { name: "Tirar observação sem sal" })];
+    act(() => { fireEvent.click(tirarPao); fireEvent.click(tirarSemSal); });
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Batata", 1, []]]]));
   });
 
   it("o texto colado vai sem código para a impressora, e o tamanho é o do celular", async () => {

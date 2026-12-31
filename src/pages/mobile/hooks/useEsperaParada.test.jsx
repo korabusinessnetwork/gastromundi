@@ -93,11 +93,29 @@ describe("a 5 aberta neste celular, que ainda não subiu", () => {
   });
 });
 
-it("com a leitura no caminho, um segundo toque e a troca não fazem nada", async () => {
+it("com a leitura no caminho, um segundo toque e a troca dela não fazem nada, nem pôr outra", async () => {
+  tela.esperas = [PARADA, { ...PARADA, comanda: "8" }];
   await tocarEMudar(({ result }) => {
-    act(() => { result.current.porNaComanda("5"); result.current.trocar("5", "8"); });
+    act(() => { result.current.porNaComanda("5"); result.current.porNaComanda("8"); result.current.trocar("5", "12"); });
   });
   expect(lerQuemEstaCom).toHaveBeenCalledTimes(1);
   expect(enviar).toHaveBeenCalledTimes(1);
   expect(tela.setEsperas).not.toHaveBeenCalled();
+});
+
+// Com o cardápio ainda chegando os botões da linha estão ligados: o toque que não pode valer não some calado.
+it("com a tela ocupada, pôr e trocar não acontecem, e a linha diz", () => {
+  tela.ocupado = true;
+  const { result } = montar();
+  act(() => { result.current.porNaComanda("5"); result.current.trocar("5", "12"); });
+  expect(lerQuemEstaCom).not.toHaveBeenCalled();
+  expect(tela.setEsperas.mock.calls.map(([mudar]) => mudar([PARADA]).map((e) => [e.comanda, e.erro]))).toEqual(Array(2).fill([["5", "Este pedido ainda não foi lançado. Toque de novo."]]));
+});
+
+it("trocar a comanda de outra parada vale no meio da leitura", async () => {
+  tela.esperas = [PARADA, { ...PARADA, comanda: "8" }];
+  await tocarEMudar(({ result }) => { act(() => { result.current.trocar("8", "12"); }); });
+  const [[mudar]] = tela.setEsperas.mock.calls;
+  expect(mudar(tela.esperas).map((e) => e.comanda)).toEqual(["5", "12"]);
+  expect(enviar).toHaveBeenCalledTimes(1);
 });

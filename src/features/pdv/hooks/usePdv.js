@@ -19,6 +19,7 @@ import { useFinalizarPagamento } from "./useFinalizarPagamento";
 import { useTravaComanda } from "@/hooks/useTravaComanda";
 import { travadaPorOutro, nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { registroDaMesa } from "@/features/comandas/regras/mesaDaComanda";
 import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDoCarrinho";
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
@@ -214,8 +215,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   const handleConfirmarMesa = async () => {
     if (!mesaPendingOrder || salvandoMesa) return;
     // Trava de edição (Leva 14): alguém abriu a comanda enquanto a modal estava na tela.
+    const fresca = pending.find(o => o.id === mesaPendingOrder.id) ?? mesaPendingOrder;
     if (!mesaPendingOrder._virtual) {
-      const fresca = pending.find(o => o.id === mesaPendingOrder.id) ?? mesaPendingOrder;
       if (emUsoPorOutro(fresca)) {
         notify?.(`${fmtComanda(fresca.comanda)} está em uso por ${nomeTrava(fresca)}. Aguarde liberar.`, "err");
         setShowMesa(false);
@@ -243,6 +244,9 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
             notify?.(fraseDaFalha(error, "Não foi possível salvar a mesa. Tente novamente."), "err");
             return;
           }
+          // Como no celular (rodada 347): a mesa de antes é a que valia agora, e o apelido, que é nome de cliente, não vai.
+          const registro = aindaComQuemPediu() ? registroDaMesa(fresca, { mesa }) : null;
+          if (registro) logAction(currentUser?.username, "comanda:mudar_mesa", { ...registro, name: currentUser?.name, role: currentUser?.role });
         }
       }
       // Se virtual, mantém _virtual — será persistida ao lançar
@@ -525,9 +529,10 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
   // `pediu`: quantos o cliente pediu, na linha do pedido da mesa (rodada 340).
   const handleChangeQty = (index, newQty, pediu) => setCartItems(prev => mudarQuantidade(prev, index, newQty, { pediu }));
 
-  const handleChangeObs = (index, obs) => {
-    // obs is now an array of strings
-    setCartItems(prev => prev.map((it, i) => i === index ? { ...it, obs } : it));
+  // Pela chave do item, como no celular, e não pela posição: a lista pode mudar entre o desenho e a gravação, e a alergia de um
+  // iria para o vizinho. A posição só vale para o item sem chave (`chaveDo`, no CartPanel). `obs`: a lista de textos.
+  const handleChangeObs = (chave, obs) => {
+    setCartItems(prev => prev.map((it, i) => (it._key ?? i) === chave ? { ...it, obs } : it));
   };
 
   // ── Lançar pedido → acumula itens no Supabase ────────────────

@@ -5,7 +5,7 @@ import {
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
 import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
-import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { RECUSAS_DA_SENHA, linhaDaJanela, textoDaQuantidadeQueMudou } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { mesaEApelido } from "@/features/comandas/regras/mesaDaComanda";
 import ContaDaComanda from "./ContaDaComanda";
 import DetalhesNaComanda from "./DetalhesNaComanda";
@@ -29,6 +29,10 @@ import "./DetalheComandaSheet.css";
  * o pop-up fecha e a folha diz por quê: excluir ali mudaria o total no meio do
  * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
  * enquanto o pop-up está aberto.
+ *
+ * A lista pode mudar com o pop-up aberto (rodada 348): ele fala da linha, com o que ela tem agora, e não do lugar dela, e é
+ * essa que a senha cancela. Se a quantidade mudou sem a pessoa ver, o toque diz e espera outro. Se a linha saiu da comanda,
+ * nada é cancelado, e a frase aparece na folha, porque o aviso do alto fica atrás dela.
  *
  * Transferir itens (rodada 342): `transferir` é `{ semInternet, enviando, aConferir, onAbrir }`, ou null quando não há o
  * que transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
@@ -151,9 +155,9 @@ export default function DetalheComandaSheet({
   nomeTrava,
 }) {
   // Pop-up de exclusão: qual item está em confirmação + os campos do fluxo.
-  // `excluindo` guarda o índice (posição em order.items) e o item, para o
-  // shell cancelar o item certo mesmo com cancelados intercalados na lista.
-  const [excluindo, setExcluindo] = useState(null); // { indice, item } | null
+  // { indice, item, lida } | null: a linha e o lugar dela quando ele abriu, e a quantidade que a pessoa leu, ou null se a
+  // última recusa já contou que a lista mudou.
+  const [excluindo, setExcluindo] = useState(null);
   const [motivo, setMotivo] = useState("");
   const [senha, setSenha] = useState("");
   // Texto: "senha errada" e "não deu para verificar agora" são coisas diferentes.
@@ -161,8 +165,8 @@ export default function DetalheComandaSheet({
   // A recusa que não é da senha (sem internet, mensalidade, falha).
   const [erroGeral, setErroGeral] = useState("");
   const [verificando, setVerificando] = useState(false);
-  // Quem entrou na comanda com o pop-up aberto, para a folha contar.
-  const [interrompidoPor, setInterrompidoPor] = useState("");
+  // Por que o pop-up fechou sem excluir, para a folha contar.
+  const [interrompido, setInterrompido] = useState("");
 
   const janelaExcluir = excluindo !== null;
   useEffect(() => { onJanelaExcluir?.(janelaExcluir); }, [janelaExcluir, onJanelaExcluir]);
@@ -170,7 +174,7 @@ export default function DetalheComandaSheet({
   useEffect(() => {
     if (!janelaExcluir || !travada || verificando) return;
     setExcluindo(null);
-    setInterrompidoPor(nomeTrava);
+    setInterrompido(`O item não foi excluído, porque ${nomeTrava} abriu a comanda. Tente de novo quando ela for liberada.`);
   }, [janelaExcluir, travada, verificando, nomeTrava]);
 
   // Ao fechar a folha, descarta qualquer confirmação pela metade — abrir
@@ -183,7 +187,7 @@ export default function DetalheComandaSheet({
       setSenhaErro("");
       setErroGeral("");
       setVerificando(false);
-      setInterrompidoPor("");
+      setInterrompido("");
     }
   }, [visivel]);
 
@@ -192,15 +196,17 @@ export default function DetalheComandaSheet({
   const { comanda, mesa, garcom, created_at, total, items = [] } = order;
   const ondeEsta = mesaEApelido(order);
   const podeExcluir = !travada && typeof onExcluirItem === "function";
+  const alvo = excluindo && linhaDaJanela(items, excluindo);
+  const doPopup = alvo?.linha ?? excluindo?.item;
 
   const abrirExcluir = (indice, item) => {
-    setExcluindo({ indice, item });
+    setExcluindo({ indice, item, lida: numeroDoItem(item.qty, 1) });
     setMotivo("");
     setSenha("");
     setSenhaErro("");
     setErroGeral("");
     setVerificando(false);
-    setInterrompidoPor("");
+    setInterrompido("");
   };
 
   const fecharExcluir = () => {
@@ -213,15 +219,22 @@ export default function DetalheComandaSheet({
 
   // A senha vai junto e o banco confere no mesmo passo em que cancela (TD036).
   // Recusa da senha fica no campo da senha; sem internet e as outras recusas,
-  // no pop-up, que continua aberto; o item que mudou em outro aparelho fecha o
-  // pop-up, e o aviso sai pela tela.
+  // no pop-up, que continua aberto; o item que já não está na comanda fecha o
+  // pop-up, e a folha diz por quê; a comanda que fechou fecha a folha, e o aviso
+  // sai pela tela.
   const confirmarExclusao = async () => {
     if (!excluindo || confirmarDesabilitado) return;
+    const agora = numeroDoItem(doPopup.qty, 1);
+    if (alvo && excluindo.lida !== null && !Object.is(excluindo.lida, agora)) {
+      setExcluindo((atual) => ({ ...atual, lida: agora }));
+      setErroGeral(textoDaQuantidadeQueMudou(agora));
+      return;
+    }
     setVerificando(true);
     setErroGeral("");
     let resultado;
     try {
-      resultado = await onExcluirItem(excluindo.indice, motivo.trim(), senha);
+      resultado = await onExcluirItem(alvo?.indice ?? -1, motivo.trim(), senha);
     } catch {
       resultado = { error: { message: "Não foi possível excluir o item. Tente de novo." } };
     } finally {
@@ -229,6 +242,8 @@ export default function DetalheComandaSheet({
     }
     const error = resultado?.error;
     if (error && RECUSAS_DA_SENHA.includes(error.code)) { setSenhaErro(error.message); return; }
+    if (error?.code === "itens_voltaram") setExcluindo((atual) => atual && { ...atual, lida: null });
+    if (error?.code === "item_mudou") setInterrompido(error.message);
     if (error && !["item_mudou", "comanda_fechada"].includes(error.code)) {
       setErroGeral(error.message || "Não foi possível excluir o item. Tente de novo.");
       return;
@@ -313,11 +328,7 @@ export default function DetalheComandaSheet({
             {recado.texto}
           </p>
         ) : null}
-        {interrompidoPor ? (
-          <p className="detalhe-comanda-sheet__interrompido" role="alert">
-            O item não foi excluído, porque {interrompidoPor} abriu a comanda. Tente de novo quando ela for liberada.
-          </p>
-        ) : null}
+        {interrompido ? <p className="detalhe-comanda-sheet__interrompido" role="alert">{interrompido}</p> : null}
 
         <ul className="detalhe-comanda-sheet__lista">
           {/* O índice é o da comanda: o que não é linha é pulado, e não tirado antes. */}
@@ -402,8 +413,8 @@ export default function DetalheComandaSheet({
 
               <h3 className="detalhe-comanda-sheet__excluir-titulo">Excluir item</h3>
               <div className="detalhe-comanda-sheet__excluir-item">
-                {excluindo.item.qty}× {excluindo.item.name}
-                <DetalhesNaComanda item={excluindo.item} />
+                {doPopup.qty}× {doPopup.name}
+                <DetalhesNaComanda item={doPopup} />
               </div>
               <p className="detalhe-comanda-sheet__excluir-ajuda">
                 Só administrador ou gerente autoriza. O item fica cancelado na

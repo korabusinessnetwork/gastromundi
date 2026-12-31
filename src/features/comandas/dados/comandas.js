@@ -140,7 +140,8 @@ export async function excluirComanda(op) {
   // Sem a trava entre abas do navegador, outra aba pode ter mandado esta operação e tirado da fila no meio desta
   // passada. Não há mais o que apagar: a comanda que está lá agora é a do cliente seguinte (ajuste 3 da revisão).
   // Nem a que esvaziaria a origem de uma transferência que não aconteceu (rodada 348). E a conta cobrada depois de uma
-  // transferência sai depois dela, e do que foi lançado nesse meio tempo: na frente, o que já foi pago voltaria para a comanda.
+  // transferência, da comanda que perde os itens ou da que os recebe, sai depois dela, e do que foi lançado nesse meio tempo: na
+  // frente, o que já foi pago voltaria para a comanda.
   if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
   if (esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
   if (!Array.isArray(op.linhas)) return apagarComanda(op.id);

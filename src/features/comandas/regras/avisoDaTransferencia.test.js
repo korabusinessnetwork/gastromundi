@@ -19,6 +19,20 @@ describe("o banco recusou os itens no destino", () => {
     expect(dizer(ondeEstao)).toBe(`A transferência da Comanda 5 para a Comanda 6 ${frase}`);
   });
 
+  // Terceiro ajuste da revisão: "transfira de novo" mandava cobrar outra vez o que já tinha sido pago na 6.
+  it.each([
+    ["cobrada aqui com eles", { cobradaAqui: true }, "A Comanda 6 já foi cobrada neste aparelho com eles na conta: confira se já foram pagos antes de cobrar de novo."],
+    ["com eles já levados para outra", { levadosPara: "7" }, "Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 7: confira em qual comanda eles ficam antes de cobrar."],
+  ])("%s, manda conferir, onde quer que eles estejam", (_como, houve, frase) => {
+    for (const ondeEstao of ["aberta", "fechada", "conferir", "nenhuma", "fora"]) {
+      const texto = textoDaTransferencia({ de, para, ondeEstao, recusada: true, ...houve });
+      expect(texto.endsWith(` ${frase}`)).toBe(true);
+      expect(texto).not.toContain("transfira de novo");
+    }
+    const [cartao] = transferenciasGuardadas([{ uid: "o1", id: "c6", __tenant: "t1", retida: { motivo: "comanda_fechada" }, transferencia: { de, para }, naoEntrou: { ondeEstao: "aberta", recusada: true, ...houve } }], "t1");
+    expect(textoDaTransferencia(cartao)).toContain(frase);
+  });
+
   it("o cartão sabe que foi recusa, e o guardado sem a marca é o da comanda que fechou", () => {
     const op = { uid: "o1", id: "c6", __tenant: "t1", retida: { motivo: "comanda_fechada" }, transferencia: { de, para } };
     const cartoes = transferenciasGuardadas([{ ...op, naoEntrou: { ondeEstao: "aberta", recusada: true } }, { ...op, uid: "o2", naoEntrou: { ondeEstao: "aberta" } }], "t1");

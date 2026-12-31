@@ -3,11 +3,12 @@ import { totalItensAtivos, itensNaoCancelados, ehLinha, numeroDoItem } from "@/f
 import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
 import { fmtComanda, rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 import { COMANDA_FECHADA, naoEntrou } from "@/features/comandas/regras/pedidoQueNaoEntrou";
-import { PEDIDO_NA_FILA } from "@/features/comandas/regras/transferirItens";
+import { PEDIDO_NA_FILA, escolhidos, linhasParaTransferir } from "@/features/comandas/regras/transferirItens";
 import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
 import { filaOffline } from "@/lib/offline/filaApp";
 
 const VOLTARAM = "Uma transferência de antes não aconteceu, e os itens dela voltaram para a comanda. Confira e transfira de novo.";
+const NAO_FORAM = "Uma transferência de antes não aconteceu, e os itens dela continuam na comanda de onde iam sair. Confira e transfira de novo.";
 const DESTINO_FECHADO = "A comanda de destino não está mais aberta. Nada foi alterado, escolha outra.";
 
 // Ações de transferir itens entre comandas: abrir a janela e executar a transferência.
@@ -20,10 +21,7 @@ export function acoesTransferencia({
     setTransNomeNova, setTransNumeroErro, transferindo, setTransferindo,
 }) {
   const abrirTransferir = () => {
-    const itens = Array.isArray(selected?.items) ? selected.items : [];
-    const qtds = {};
-    itens.forEach((_, idx) => { qtds[idx] = 0; });
-    setTransQtds(qtds);
+    setTransQtds({});
     setTransDestino(null);
     setTransMode("lista");
     setTransNumero("");
@@ -32,8 +30,11 @@ export function acoesTransferencia({
     setShowTransferir(true);
   };
 
+  const desfeitas = () => filaOffline.listar().filter((op) => naoEntrou(op) && op.transferencia);
   /** As transferências feitas sem internet que não aconteceram, e que devolveram os itens a uma destas comandas. */
-  const desfeitasEm = (ids) => filaOffline.listar().filter((op) => naoEntrou(op) && op.transferencia && ids.includes(op.transferencia.de.id)).length;
+  const desfeitasEm = (ids) => desfeitas().filter(({ transferencia: t }) => ids.includes(t.de.id)).length;
+  /** E as que o banco não aceitou numa destas, que continua aberta: a tela a mostrava com eles. */
+  const recusadasEm = (ids) => desfeitas().filter(({ transferencia: t, naoEntrou: n }) => n?.recusada && ids.includes(t.para.id)).length;
 
   /**
    * O pedido que este aparelho tinha na fila para a comanda acabou de não achar onde entrar: ela já não está aberta. A que
@@ -50,8 +51,8 @@ export function acoesTransferencia({
   };
 
   const handleTransferir = async () => {
-    const algumSelecionado = Object.values(transQtds).some(q => q > 0);
-    if (!algumSelecionado || transferindo) return;
+    const vao = escolhidos(linhasParaTransferir(selected?.items), transQtds);
+    if (vao.length === 0 || transferindo) return;
     // Mesma trava de lançar e finalizar: transferir reescreve `items` inteiro,
     // então mexer numa comanda que outro aparelho tem aberta é exatamente o
     // conflito que a trava existe para impedir.
@@ -94,20 +95,19 @@ export function acoesTransferencia({
       // o que já foi pago nela entraria também no destino: a tela pede para esperar, como no celular (ajuste 2).
       let jaEstaIndo = false;
       const asDuas = [selected.id, destinoId].filter(Boolean);
-      const desfeitas = desfeitasEm(asDuas);
+      const [voltaram, naoForam] = [desfeitasEm(asDuas), recusadasEm(asDuas)];
       const naFila = !(await (enviarPedidosDaComanda?.(asDuas, { seJaEstaIndo: () => { jaEstaIndo = true; } }) ?? true));
       if (jaFechou(selected.id)) { origemFechou(); return; }
       if (jaEstaIndo) { notify?.(PEDIDO_NA_FILA, "err"); return; }
       // Uma das comandas ganhou itens de volta agora, e a janela foi preenchida sem eles (ajuste 3 da revisão).
-      if (desfeitasEm(asDuas) > desfeitas) { setShowTransferir(false); notify?.(VOLTARAM, "err"); return; }
+      if (desfeitasEm(asDuas) > voltaram) { setShowTransferir(false); notify?.(VOLTARAM, "err"); return; }
+      if (recusadasEm(asDuas) > naoForam) { setShowTransferir(false); notify?.(NAO_FORAM, "err"); return; }
 
-      const aTransferir = itens
-        .map((it, idx) => ({ it, qty: transQtds[idx] ?? 0 }))
-        .filter(x => x.qty > 0);
+      const aTransferir = vao.map(({ item: it, vai: qty }) => ({ it, qty }));
 
       // Origem: subtrai ou remove
       const novosOrigem = itens.map((it, idx) => {
-        const qRemover = transQtds[idx] ?? 0;
+        const qRemover = vao.find(({ indice }) => indice === idx)?.vai ?? 0;
         if (!qRemover) return it;
         const novaQty = numeroDoItem(it.qty, 1) - qRemover;
         return novaQty > 0 ? { ...it, qty: novaQty } : null;

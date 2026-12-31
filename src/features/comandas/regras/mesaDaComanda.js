@@ -95,6 +95,21 @@ export const mesaDaEspera = (comanda, { mesa, apelido }) => ({
 export const textoDaMesaQueJaTinha = (comanda, digitada) => (digitada.trim() && comanda.mesa && !mesmaMesa(comanda.mesa, digitada)
   ? `A ${rotuloNaFrase(comanda.comanda)} já estava na ${rotuloDaMesa(comanda.mesa)}, e a ${rotuloDaMesa(digitada.trim())} não valeu.` : "");
 
+/**
+ * A mesa e o apelido de uma comanda depois de uma operação da fila: o que a pessoa mudou em seguida, e ainda esperava subir,
+ * vale por cima do que a operação guardou. A comanda que fechou não recebe a mudança, mas é na mesa nova que o cliente está
+ * (terceiro ajuste da revisão da rodada 348).
+ *
+ * @param {{ id: string, mesa?: string|null, apelido?: string|null }} comanda como a operação a conhecia
+ * @param {object} op
+ * @param {object[]} ops a fila, na ordem
+ * @returns {{ mesa: string|null, apelido: string|null }}
+ */
+export const mesaDepoisDaOperacao = ({ id, mesa = null, apelido = null }, op, ops) => ops
+  .slice(ops.findIndex(({ uid }) => uid === op.uid) + 1)
+  .filter((o) => o.tipo === "update" && o.id === id && o.__tenant === op.__tenant)
+  .reduce((atual, { changes }) => ({ mesa: changes?.mesa ?? atual.mesa, apelido: changes?.apelido ?? atual.apelido }), { mesa, apelido });
+
 /** Onde cada operação da fila guarda a mesa. */
 const ONDE_NA_FILA = { insert: "payload", update: "changes", update_itens: "resto" };
 

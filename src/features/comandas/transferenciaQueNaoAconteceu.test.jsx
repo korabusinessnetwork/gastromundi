@@ -588,6 +588,142 @@ describe("o destino que recusa os itens por outro motivo", () => {
   });
 });
 
+// Terceiro ajuste da revisão. A ordem só valia do lado da origem: a comanda que ia receber, cobrada neste aparelho ou com os
+// itens já levados para outra, passava na frente deles por causa de um erro passageiro do servidor. A transferência era
+// desfeita, e o que já tinha sido pago voltava para a origem.
+describe("a comanda que ia receber já andou neste aparelho", () => {
+  /** Uma vez, na gravação da 6. */
+  const umaVez = (resposta) => {
+    banco.respostas.gravar_itens_comanda = ({ p_id }) => { if (p_id !== "c6") return undefined; delete banco.respostas.gravar_itens_comanda; return resposta; };
+  };
+  const passageira = [
+    ["o banco responde nulo com a 6 aberta", () => umaVez({ data: null, error: null })],
+    ["o banco recusa, e o arquivo não responde", () => { umaVez({ data: null, error: RECUSADO }); banco.falhas["ler:comandas_arquivadas"] = PASSAGEIRO; }],
+  ];
+  const deVez = () => umaVez({ data: null, error: RECUSADO });
+  const cobrarASeis = () => act(async () => { await app.current.removePending("c6"); });
+  const daSeisParaASete = async () => {
+    await entrarNaComanda("6");
+    await clicar("Transferir");
+    fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 7/ }));
+    await clicar(/Transferindo para/);
+  };
+  beforeEach(() => transferir({ quantas: 1 }));
+
+  it.each(passageira)("cobrada aqui, ela sai depois de receber: a Cerveja já paga não volta para a 5 (%s)", async (_como, falhar) => {
+    await cobrarASeis();
+    falhar();
+    banco.online = true;
+    await passarAFila();
+    // A conta da 6 espera os itens dela.
+    expect(filaOffline.listar().map((op) => [op.tipo, op.id])).toEqual([["update_itens", "c6"], ["update_itens", "c5"], ["delete", "c6"]]);
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Cerveja×2 | Batata×1", undefined]);
+    expect(resumo(banco.arquivo.find((c) => c.id === "c6").dados)).toBe("Cerveja×1");
+    expect(filaOffline.listar()).toEqual([]);
+    expect(aviso()).toBeNull();
+  });
+
+  it.each(passageira)("levada da 6 para a 7, ela fica só na 7 (%s)", async (_como, falhar) => {
+    await daSeisParaASete();
+    falhar();
+    banco.online = true;
+    await passarAFila();
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6"), noBanco("c7")]).toEqual(["Cerveja×2 | Batata×1", undefined, "Cerveja×1"]);
+    expect(filaOffline.listar()).toEqual([]);
+    expect(aviso()).toBeNull();
+  });
+
+  // Aqui a ordem não resolve: o banco não aceita os itens na 6, e a conta dela já foi recebida com eles.
+  it("com a recusa de vez, e a 6 cobrada aqui, o quadro manda conferir se eles já foram pagos", async () => {
+    await cobrarASeis();
+    deVez();
+    banco.online = true;
+    await passarAFila();
+    expect(noBanco("c5")).toBe("Cerveja×3 | Batata×1");
+    expect(aviso().textContent).toContain("Os itens continuam na Comanda 5. A Comanda 6 já foi cobrada neste aparelho com eles na conta: confira se já foram pagos antes de cobrar de novo.");
+    expect(aviso().textContent).not.toContain("transfira de novo");
+  });
+
+  it("e com eles já levados para a 7, em qual das duas eles ficam", async () => {
+    await daSeisParaASete();
+    deVez();
+    banco.online = true;
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c7")]).toEqual(["Cerveja×3 | Batata×1", "Cerveja×1"]);
+    expect(aviso().textContent).toContain("Os itens continuam na Comanda 5. Este aparelho já tinha levado itens destes da Comanda 6 para a Comanda 7: confira em qual comanda eles ficam antes de cobrar.");
+  });
+
+  // Achado no caminho: o lançamento feito depois na 6 partia dela já com a Cerveja, e a levava para lá. Ficava nas duas.
+  it("com a recusa de vez, o lançamento feito depois na 6 vai sem eles, no banco e na tela", async () => {
+    await entrarNaComanda("6");
+    await lancarSuco();
+    deVez();
+    banco.online = true;
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Cerveja×3 | Batata×1", "Suco×1"]);
+    expect([naTela("c5"), naTela("c6")]).toEqual(["Cerveja×3 | Batata×1", "Suco×1"]);
+    expect(aberta("c6").total).toBe(9);
+  });
+
+  it("nem quando é ele que manda a fila, com a internet de volta", async () => {
+    await entrarNaComanda("6");
+    deVez();
+    banco.online = true;
+    await lancarSuco();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Cerveja×3 | Batata×1", "Suco×1"]);
+    expect([naTela("c5"), naTela("c6")]).toEqual(["Cerveja×3 | Batata×1", "Suco×1"]);
+    expect(app.current.pending.find((c) => c.id === "c6").total).toBe(9);
+  });
+
+  // Do lado de quem recebe, a mesma regra da senha: cancelar a 6 com a Cerveja na janela, e ela ainda por chegar ao banco,
+  // cancelaria outra coisa.
+  describe("cancelar e transferir a partir dela", () => {
+    const cancelar = async () => {
+      await entrarNaComanda("6");
+      await clicar(/Cancelar comanda/);
+      fireEvent.change(screen.getByLabelText(/Motivo do cancelamento/), { target: { value: "desistiu" } });
+      fireEvent.change(screen.getByLabelText(/Senha do administrador ou gerente/), { target: { value: "1234" } });
+    };
+    const janela = () => within(document.querySelector(".pdv__cancelar-card"));
+
+    it("sem se saber se ela recebeu, o cancelamento espera", async () => {
+      await cancelar();
+      passageira[0][1]();
+      banco.online = true;
+      await clicar("Sim, cancelar");
+      expect(janela().getByRole("alert").textContent).toContain("ainda está sendo enviada, e não dá para saber quais itens ficam nela. Nada foi cancelado");
+      expect(banco.funcoes).not.toContain("cancelar_comanda");
+    });
+
+    it("se o banco não os aceitou nela, nada é cancelado, e a janela pede para conferir", async () => {
+      await cancelar();
+      deVez();
+      banco.online = true;
+      await clicar("Sim, cancelar");
+      expect(janela().getByRole("alert").textContent).toBe("Uma transferência de antes não aconteceu, e os itens dela não vieram para esta comanda. Nada foi cancelado. Confira e cancele de novo.");
+      expect(banco.funcoes).not.toContain("cancelar_comanda");
+      expect(naTela("c6")).toBe("");
+    });
+
+    it.each([["6", "7", "eles seguem dali para outra: ficariam na 5 e na 7"], ["7", "6", "os de outra os levam junto para a 6"]])("nem, da %s para a %s, %s", async (de, para) => {
+      aberta("c7").items = [{ uid: "s7", id: 9, name: "Suco", price: 9, qty: 1 }];
+      await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c7")) }); });
+      await entrarNaComanda(de);
+      await clicar("Transferir");
+      fireEvent.click(document.querySelectorAll(".pdv__transfer-todos-btn")[0]);
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`Comanda ${para}`) }));
+      deVez();
+      banco.online = true;
+      await clicar(/Transferindo para/);
+      expect([noBanco("c5"), noBanco("c6"), noBanco("c7")]).toEqual(["Cerveja×3 | Batata×1", "", "Suco×1"]);
+      expect(notify).toHaveBeenLastCalledWith("Uma transferência de antes não aconteceu, e os itens dela continuam na comanda de onde iam sair. Confira e transfira de novo.", "err");
+    });
+  });
+});
+
 // Se a gravação que tira da origem já não está na fila, os itens não estão em conta nenhuma: tirá-los da conta de vez é
 // cancelamento, com senha, e nunca um toque livre.
 describe("os itens já tinham saído da origem", () => {
@@ -623,6 +759,24 @@ describe("os itens já tinham saído da origem", () => {
     expect(filaOffline.listar()).toEqual([]);
     expect(registroLancamentos.viu(chaveLancamento("c5", ONTEM))).toBe(true);
     expect(banco.logs.at(-1).payload.msg).toBe("Itens de uma transferência que não terminou, postos na Comanda 5 · Mesa 3: 3× Cerveja");
+  });
+
+  // Terceiro ajuste: postos na 6 por um lançamento de depois, e "de volta" na 5 pelo cartão, eles ficariam nas duas.
+  it("com a recusa do banco, um lançamento feito depois na 6 também não os leva: quem decide é a pessoa, no cartão", async () => {
+    await transferir();
+    await entrarNaComanda("6");
+    await lancarSuco();
+    const [, tira] = filaOffline.listar();
+    filaOffline.removerPorUid(new Set([tira.uid]));
+    aberta("c5").items = [{ ...BATATA }];
+    recusarNaSeis();
+    banco.antes["ler:comandas_arquivadas"] = () => { delete banco.respostas.gravar_itens_comanda; };
+    banco.online = true;
+    await passarAFila();
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Batata×1", "Suco×1"]);
+    await clicar("Pôr de volta na Comanda 5");
+    await clicar("Pôr na Comanda 5");
+    expect([noBanco("c5"), noBanco("c6")]).toEqual(["Batata×1 | Cerveja×3", "Suco×1"]);
   });
 
   it("lançar no destino de novo abre a comanda 6 com eles, uma vez só", async () => {

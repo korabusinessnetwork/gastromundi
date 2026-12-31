@@ -230,7 +230,7 @@ recusa `comanda_fechada` já é tratada aqui. Voltar para a versão anterior nã
 - **No caixa fechado, quem espera tem o que ler**, a um toque, e o botão conta quando dá para começar.
 
 ### Resíduos
-1. **A Frente de Caixa não registra a mudança de mesa no histórico.** É uma linha em `handleConfirmarMesa` (`src/features/pdv/hooks/usePdv.js`), arquivo da rodada 348 enquanto ela corre. **Correção proposta**, depois do `updatePending` sem erro:
+1. **[fechado na rodada 348, terceiro ajuste]** **A Frente de Caixa não registra a mudança de mesa no histórico.** Agora registra, com as mesmas palavras, sem o apelido, e sem escrever nada se outra pessoa entrou no navegador no meio. Era uma linha em `handleConfirmarMesa` (`src/features/pdv/hooks/usePdv.js`), arquivo da rodada 348 enquanto ela corre. **Correção proposta**, depois do `updatePending` sem erro:
    `const registro = registroDaMesa(mesaPendingOrder, { mesa }); if (registro) logAction(currentUser?.username, "comanda:mudar_mesa", { ...registro, name: currentUser?.name, role: currentUser?.role });`
 2. **O pedido que o cliente mandou pelo QR Code antes de mudar de lugar.** Conferido: ele continua na lista com a mesa antiga, que é a verdade de quando foi mandado. Ao tocar em "Pôr na comanda", a mesa antiga não tem mais comanda, e a tela pergunta em qual, dizendo "A Mesa 5 ainda não tem comanda aberta" e
    sugerindo abrir a 5. Quem não souber da mudança abre uma segunda comanda para o mesmo cliente. O manual manda lançar antes de mudar. **Recomendação**: a janela Mudar mesa avisar "A Mesa 5 tem um pedido do cliente por lançar. Lance antes de mudar." quando houver um; a lista dos chamados já está na tela. É decisão do dono, porque é
@@ -244,7 +244,7 @@ recusa `comanda_fechada` já é tratada aqui. Voltar para a versão anterior nã
 7. **A mudança que já estava a caminho do banco** quando a segunda é salva ainda pode chegar por último, e a mesa velha vale: é o tempo de uma gravação, e só com duas mudanças da mesma comanda em volta da queda da internet. Antes da integração a janela era a passada inteira do reenvio (seção 13).
    A saída para o que resta é o banco comparar a hora, que é migration.
 8. **A conta e o comprovante impressos não trazem a mesa**, nem antes nem agora: a venda é que guarda a mesa, e guarda a de quando foi cobrada.
-9. **A mudança de mesa que o banco recusa desfaz da tela o pedido lançado no meio** (visto na revisão, e confirmado: o banco com Chope e Batata, a tela só com Chope). O `updatePending` devolve a comanda inteira ao que era antes da mudança, e não só a mesa. É de antes desta rodada, em
+9. **[fechado na rodada 348, terceiro ajuste]** **A mudança de mesa que o banco recusa desfaz da tela o pedido lançado no meio** (agora só volta o que a gravação recusada pôs e ainda está na tela; para a lista de itens, a decisão está na seção 19 de `specs/pedido-em-comanda-fechada.md`) (visto na revisão, e confirmado: o banco com Chope e Batata, a tela só com Chope). O `updatePending` devolve a comanda inteira ao que era antes da mudança, e não só a mesa. É de antes desta rodada, em
    `src/context/ComandasProvider.jsx`, que é da rodada 348 enquanto ela corre. **Correção proposta**, no fim do `updatePending`, no lugar de `? anterior : o`:
    `? { ...o, ...Object.fromEntries(Object.keys(changes).map(campo => [campo, anterior[campo]])) } : o`. Experimentada aqui e desfeita: a sonda passou, e os testes de `src/context`, `src/features/comandas` e `src/pages/MobilePage.*` continuaram verdes.
    - Por que o lançamento não espera a resposta da mesa, que era a outra saída: a espera pegaria toda rede lenta, que é comum, para evitar uma recusa que é rara. O garçom ficaria sem lançar numa comanda boa. E só cobriria o lançamento, e não a exclusão de item nem a transferência, que o mesmo desfazer apaga.
@@ -310,6 +310,7 @@ A revisão aprovou o ajuste 1 com dois pontos menores, e a de segurança confirm
    Mesa 9 não valeu." Vale também sem item nenhum no pedido. Quem ia sair (Lançar e sair, ou o envio das esperas) não sai antes de ler: a frase termina em "Confira e toque em Sair de novo."
 2. **A espera devolvia o apelido apagado, e punha a mesa e o nome do cliente anterior na comanda reaberta.** O que era da comanda vai em `daComanda`, também no aparelho, e só entra na comanda que a espera abrir.
 3. **A mesa velha voltava durante toda a passada do reenvio.** `drenarFila` e `enviarOpsDaComanda` mandavam a cópia da fila feita no começo. Agora cada operação vai como está na fila na vez dela.
+   - Na rodada 348 (terceiro ajuste) a regra saiu da tela do celular (`useMudarMesa`) e foi para o provedor, porque na Frente de Caixa a mesa velha ainda voltava. E a mesa de `daComanda` só abre de novo a própria comanda: trocada a comanda da espera, ela fica.
 4. **Fechar os manuais no iPhone sem botão**: a folga de baixo é somada aos 52 px, como na barra de abas.
 5. **A comanda que só tem apelido**: a frase dizia "toque em Informar mesa", e a janela não salva só o apelido. Agora diz "informe também a mesa".
 

@@ -13,14 +13,15 @@ import {
   garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados, linhasConhecidas, oQueATelaConhecia,
 } from "@/features/comandas/regras/comandaItens";
 import {
-  COMANDA_JA_SAIU, ITENS_VOLTARAM_AO_CANCELAR, TRANSFERENCIA_AINDA_NAO_FOI, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
+  COMANDA_JA_SAIU, ITENS_NAO_VIERAM_AO_CANCELAR, ITENS_VOLTARAM_AO_CANCELAR, TRANSFERENCIA_AINDA_NAO_FOI, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
-import { aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
+import { aoNaoEntrarNoDestino, aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
 import { comOQueFaltaSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
-import { comOQueVoltou, saidaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
+import { mesaNovaNaFila } from "@/features/comandas/regras/mesaDaComanda";
+import { comOQueAFilaMudou, transferenciaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
 import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
@@ -163,6 +164,12 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   useEffect(() => aoVoltarParaAOrigem(({ comanda, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comOQueFaltaSubir([comanda], filaOffline.listar(), tenant)[0]);
   }), [estabelecimentoDaqui]);
+  // E a que ia recebê-los, quando o banco não os aceita nela: a tela já a mostrava com eles (terceiro ajuste da revisão).
+  useEffect(() => aoNaoEntrarNoDestino(({ id, itens }) => setPendingLocal((prev) => prev.map((o) => {
+    if (o.id !== id || !Array.isArray(o.items)) return o;
+    const { naTela: items } = comOQueAFilaMudou({ items: o.items, base: [] }, { sairam: itens });
+    return { ...o, items, total: totalItensAtivos(items) };
+  }))), []);
   useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui });
   /** Este aparelho ainda tem na fila a abertura desta comanda, ou um pedido lançado nela. */
   const pedidoPorSubir = (id) => temPedidoPorSubir(filaOffline.listar(), [id], estabelecimentoDaqui?.());
@@ -187,16 +194,22 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // que não entrou, e podem ter irmãos com o mesmo instante de lançamento (ajustes 1 e 2 da revisão da rodada 348).
   // `transferencia`: a marca de cada passo da transferência da Frente de Caixa, para a fila (ajuste 3).
   const updatePending = async (id, changes, opcoes) => {
-    // Uma transferência de antes pode ser desfeita enquanto esta gravação espera, e ela partiu da comanda sem os itens.
-    const voltaram = [];
-    const parar = aoVoltarParaAOrigem((aviso) => { if (aviso.id === id) voltaram.push(...aviso.voltam); });
+    // Uma transferência de antes pode ser desfeita enquanto esta gravação espera, e ela partiu da comanda sem os itens que
+    // voltaram para cá, ou com os que não entraram aqui.
+    const daFila = { mudou: false, voltaram: [], sairam: [] };
+    const anotar = (qual, quais) => (aviso) => {
+      if (aviso.id !== id) return;
+      daFila.mudou = true;
+      daFila[qual].push(...aviso[quais]);
+    };
+    const parar = [aoVoltarParaAOrigem(anotar("voltaram", "voltam")), aoNaoEntrarNoDestino(anotar("sairam", "itens"))];
     try {
-      return await gravarMudanca(id, changes, opcoes, voltaram);
+      return await gravarMudanca(id, changes, opcoes, daFila);
     } finally {
-      parar();
+      for (const fn of parar) fn();
     }
   };
-  const gravarMudanca = async (id, changes, { baseItems, semFila = false, naFila = false, jaLancados = false, transferencia = null } = {}, voltaram) => {
+  const gravarMudanca = async (id, changes, { baseItems, semFila = false, naFila = false, jaLancados = false, transferencia = null } = {}, daFila) => {
     const daTela = pending.find(o => o.id === id);
     const podeMesclar = Array.isArray(changes.items) && Array.isArray(baseItems);
     // Rodada 342: a comanda que deve a resposta de uma transferência pode já ter saído das abertas.
@@ -244,12 +257,31 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     if (podeMesclar && !atomico) await mesclarNoCliente();
 
     let anterior = null;
-    const aplicarLocal = (patch) => setPendingLocal(prev => prev.map(o => {
-      if (o.id !== id) return o;
-      if (anterior === null) anterior = o;
-      return { ...o, ...patch };
-    }));
+    // O que esta gravação pôs na tela, com o valor mais novo de cada campo.
+    let posto = {};
+    const aplicarLocal = (patch) => {
+      posto = { ...posto, ...patch };
+      setPendingLocal(prev => prev.map(o => {
+        if (o.id !== id) return o;
+        if (anterior === null) anterior = o;
+        return { ...o, ...patch };
+      }));
+    };
     aplicarLocal(changes);
+    /**
+     * A comanda da tela sem o que esta gravação pôs, que o banco recusou (TD123). O campo que mudou de novo no meio tempo já é
+     * de outro aparelho, e fica: voltar com a comanda inteira de antes apagava a mesa nova, ou o que o celular lançou. A lista
+     * de itens é um campo só: se ela é outra, é a do banco, que não tem o que foi recusado. O total é o da lista que fica.
+     */
+    const semOQuePus = (o) => {
+      const aindaMeu = (campo) => (campo === "total" && "items" in posto ? o.items === posto.items : o[campo] === posto[campo]);
+      const volta = Object.fromEntries(Object.keys(posto).filter(aindaMeu).map((campo) => [campo, anterior[campo]]));
+      if (daFila.mudou && Array.isArray(volta.items)) {
+        volta.items = comOQueAFilaMudou({ items: volta.items, base: volta.items }, daFila).naTela;
+        volta.total = totalItensAtivos(volta.items);
+      }
+      return { ...o, ...volta };
+    };
 
     const gravarComum = async () => {
       const { error: recusa, count } = await atualizarComanda(id, { ...changes, updated_at: new Date().toISOString() });
@@ -285,16 +317,14 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       }
       return { error: null, offline: true };
     };
-    // A lista daqui, com o que voltou para a comanda enquanto o pedido de antes subia.
-    const juntarOQueVoltou = () => {
-      const linhas = voltaram.splice(0);
-      if (linhas.length === 0 || !podeMesclar) return;
-      const juntos = comOQueVoltou({ items: changes.items, base: baseItems }, linhas);
-      baseItems = juntos.base;
-      changes = { ...changes, items: juntos.items, ...("total" in changes ? { total: totalItensAtivos(juntos.items) } : {}) };
-      // Na tela, também a linha que tinha saído inteira: esta gravação não a conhece, e o banco a mantém.
-      const daTelaAgora = [...juntos.items, ...linhas.filter(({ uid }) => !juntos.items.some(i => i?.uid === uid)).map(({ linha, qty }) => ({ ...linha, qty }))];
-      aplicarLocal({ ...changes, items: daTelaAgora, total: totalItensAtivos(daTelaAgora) });
+    // A lista daqui, com o que a fila mudou na comanda enquanto o pedido de antes subia.
+    const juntarOQueAFilaMudou = () => {
+      if (!daFila.mudou) return;
+      if (!podeMesclar) { aplicarLocal(changes); return; }
+      const { items, base, naTela } = comOQueAFilaMudou({ items: changes.items, base: baseItems }, daFila);
+      baseItems = base;
+      changes = { ...changes, items, ...("total" in changes ? { total: totalItensAtivos(items) } : {}) };
+      aplicarLocal({ ...changes, items: naTela, total: totalItensAtivos(naTela) });
     };
     // Conferido antes de cada gravação (segundo ajuste da revisão da rodada 235):
     // com o login de outro estabelecimento, a alteração não acha a comanda e volta
@@ -315,7 +345,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     // aberta aqui sem internet ainda não existe lá, e lançar nela antes de ela subir se perdia.
     if (!semFila && pedidoPorSubir(id)) {
       const subiu = await enviarPedidosDaComanda([id]);
-      juntarOQueVoltou();
+      juntarOQueAFilaMudou();
       if (!subiu) return paraAFila();
     }
     if (atomico) {
@@ -370,8 +400,14 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       // que pode acontecer depois desta linha (erro que volta rápido demais).
       // Por isso a leitura fica DENTRO do updater do desfazer, que a fila do
       // React executa depois do primeiro — aí o valor já está lá.
-      setPendingLocal(prev => prev.map(o => (o.id === id && anterior) ? anterior : o));
+      setPendingLocal(prev => prev.map(o => (o.id === id && anterior) ? semOQuePus(o) : o));
       return { error };
+    }
+    // A mudança de mesa ou de nome feita sem internet que ainda esperava na fila sobe depois desta, e traria a de antes de
+    // volta (rodada 347). Aqui, e não na tela, porque vale para o celular e para a Frente de Caixa.
+    if (!("items" in changes)) {
+      const naFilaAinda = mesaNovaNaFila(filaOffline.listar(), id, estabelecimentoDaqui?.(), changes);
+      if (naFilaAinda.size > 0) filaOffline.atualizarVarios(naFilaAinda);
     }
     return { error: null };
   };
@@ -449,21 +485,23 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
    * dela, chegaria a uma comanda fechada, e viraria aviso de pedido que não entrou.
    *
    * A senha vale para o que a janela mostra. Com uma transferência feita aqui ainda por subir, a tela já mostra a comanda
-   * sem os itens, e o banco cancelaria também os que voltaram, ou os que ainda não saíram (segundo ajuste da revisão).
+   * sem os itens, e o banco cancelaria também os que voltaram, ou os que ainda não saíram (segundo ajuste da revisão). Do lado
+   * de quem recebe, ela já os mostra, e o banco cancelaria a comanda sem eles, que voltariam para a de onde saíram.
    *
    * @returns {Promise<{ code: string, message: string }|null>} por que não cancelar agora
    */
   const antesDeCancelar = async (id) => {
     if (!pedidoPorSubir(id)) return null;
-    let voltaram = false;
-    const parar = aoVoltarParaAOrigem((aviso) => { if (aviso.id === id) voltaram = true; });
+    let mudou = null;
+    const anotar = (frase) => (aviso) => { if (aviso.id === id) mudou = frase; };
+    const parar = [aoVoltarParaAOrigem(anotar(ITENS_VOLTARAM_AO_CANCELAR)), aoNaoEntrarNoDestino(anotar(ITENS_NAO_VIERAM_AO_CANCELAR))];
     try {
       await enviarPedidosDaComanda([id]);
     } finally {
-      parar();
+      for (const fn of parar) fn();
     }
-    if (voltaram) return { code: "itens_voltaram", message: ITENS_VOLTARAM_AO_CANCELAR };
-    if (!saidaSemResposta(filaOffline.listar(), id, estabelecimentoDaqui?.())) return null;
+    if (mudou) return { code: "itens_voltaram", message: mudou };
+    if (!transferenciaSemResposta(filaOffline.listar(), id, estabelecimentoDaqui?.())) return null;
     const porque = await porQueNaoGravou(id);
     // A comanda que já fechou e a mensalidade em atraso, quem diz é o próprio cancelamento, que o banco recusa.
     if ([COMANDA_FECHADA, MENSALIDADE_ATRASADA].includes(porque.code)) return null;
@@ -525,6 +563,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   const cancelarItensComSenha = async (comanda, pedidos, { motivo, senha }) => {
     const id = comanda?.id;
+    // O item da janela já não está na comanda (`linhaDaJanela`): não há o que cancelar, e a tela diz.
+    if (pedidos.length === 0 || pedidos.includes(null)) return { error: { code: "item_mudou", message: ITEM_MUDOU } };
     const espere = await antesDeCancelar(id);
     if (espere) return { error: espere };
     const { data, error } = await cancelarItensNoBanco(id, { itens: pedidos, motivo, senha });

@@ -603,17 +603,15 @@ export default function MobilePage() {
           // estar defasado de lançamentos de outro dispositivo.
           const o = orderDetalhe;
           if (!o) return { error: null };
-          const anteriores = Array.isArray(o.items) ? o.items : [];
-          const alvo = anteriores[indice];
-          const pedido = pedidoDoItem(anteriores, indice);
-          if (!pedido || alvo?.cancelado) return { error: null }; // nada a cancelar
+          const alvo = Array.isArray(o.items) ? o.items[indice] : null;
           // TD036: o banco confere a senha e cancela no mesmo passo, guarda
-          // quem autorizou e devolve a lista, que a folha mostra já.
-          const resultado = await cancelarItensComSenha(o, [pedido], { motivo, senha });
+          // quem autorizou e devolve a lista, que a folha mostra já. Sem a linha
+          // na comanda, a recusa vem de `cancelarItensComSenha`, com a frase.
+          const resultado = await cancelarItensComSenha(o, [pedidoDoItem(o.items, indice)], { motivo, senha });
           if (resultado.error) {
-            // Outro aparelho mexeu no item ou fechou a comanda: o aviso sai
-            // aqui, porque o pop-up fecha. As outras recusas o pop-up mostra.
-            if (["item_mudou", "comanda_fechada"].includes(resultado.error.code)) setToast(resultado.error.message);
+            // Outro aparelho fechou a comanda: a folha fecha, e o aviso sai
+            // aqui. As outras recusas quem mostra é a folha.
+            if (resultado.error.code === "comanda_fechada") setToast(resultado.error.message);
             return { error: resultado.error };
           }
           logAction(currentUser?.username, "item:cancelar", {

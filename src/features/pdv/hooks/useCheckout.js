@@ -24,8 +24,8 @@ import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
-import { itensDoPapel, itensDoResumo } from "@/features/comandas/regras/itensDaConta";
-import { porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { itensDoPapel, itensDoResumo, mesmoNoResumo } from "@/features/comandas/regras/itensDaConta";
+import { contarUnidades, porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
@@ -89,11 +89,17 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   const [cpfNotaAberto, setCpfNotaAberto] = useState(false);
 
   const {
-    modoRemocao, setModoRemocao, remocao, setRemocao, remSenha, setRemSenha, remSenhaErro,
+    modoRemocao, setModoRemocao, remocao: escolhida, setRemocao, remSenha, setRemSenha, remSenhaErro,
     setRemSenhaErro, remSenhaVis, setRemSenhaVis, remErro, setRemErro, removendo, setRemovendo,
   } = useEstadoRemocaoCheckout();
 
   const itensVisiveis = itensDoResumo(items);
+  // A conta muda com a janela de remover aberta (rodada 348): os itens de uma transferência que não aconteceu voltam, e o
+  // "Remover tudo" de duas valia para três. A quantidade é a da conta de agora. O item não se troca: ele é achado pelo que é,
+  // e não pelo lugar. O que saiu da conta fica como estava, e a recusa fecha a janela.
+  const naContaAgora = escolhida && itensVisiveis.find((i) => mesmoNoResumo(i, escolhida.item));
+  const qtyMax = escolhida ? contarUnidades([naContaAgora ?? escolhida.item]) : 1;
+  const remocao = escolhida && { ...escolhida, qtyMax, qtySel: Math.min(escolhida.qtySel, qtyMax) };
 
   // Todo valor cobrado é arredondado a centavos: taxa de 10% e ajuste
   // percentual geram frações de centavo que estouravam a tolerância do
@@ -300,7 +306,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // Leva 15.1 — abre o popup de remoção para um item agrupado da lista
   const abrirRemocao = (item) => {
-    setRemocao({ item, qtyMax: Number.isFinite(item.qty) ? item.qty : 1, qtySel: 1, motivo: "" });
+    setRemocao({ item, qtySel: 1, motivo: "" });
     setRemSenha("");
     setRemSenhaErro("");
     setRemSenhaVis(false);
