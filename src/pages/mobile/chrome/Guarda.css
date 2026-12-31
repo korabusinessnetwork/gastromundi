@@ -154,6 +154,14 @@
   background: color-mix(in srgb, var(--gm-accent) 88%, var(--gm-text));
 }
 
+/* Os Manuais e o Sair: um embaixo do outro. */
+.guarda__discretos {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
 /* Sair — só o texto: existe para ninguém ficar preso, não disputa com a ação. */
 .guarda__sair {
   display: inline-flex;
@@ -215,6 +223,12 @@
 
   .guarda__acoes {
     gap: 8px;
+  }
+
+  /* Lado a lado: com os Manuais em cima dele, o Sair saía da tela. */
+  .guarda__discretos {
+    flex-direction: row;
+    gap: 16px;
   }
 }
 

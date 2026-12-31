@@ -1,0 +1,221 @@
+/* Mudar a mesa e o apelido da comanda, no celular do garçom (rodada 347). Por cima
+   da folha da comanda (9000). Só tokens --gm-*, --fs-* e --lh-*: segue o tema de
+   cada estabelecimento. Pensada em 360 px. */
+
+/* No alto da tela: o teclado do iPhone sobe por cima da página, e uma folha presa
+   embaixo ficaria atrás dele. No Android a tela encolhe, e aqui nada se mexe. As
+   folgas são curtas porque num iPhone pequeno sobram menos de 300 px. */
+.mudar-mesa {
+  position: fixed;
+  inset: 0;
+  z-index: 9001;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+}
+
+.mudar-mesa__fundo {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: color-mix(in srgb, var(--gm-bg) 78%, transparent);
+  cursor: pointer;
+}
+
+.mudar-mesa__painel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 0.5rem 1rem 0.75rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 20px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  box-shadow: 0 8px 30px color-mix(in srgb, var(--gm-bg) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mudar-mesa__painel {
+    animation: mudar-mesa-desce 0.2s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+@keyframes mudar-mesa-desce {
+  from { transform: translateY(-16px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+/* ---------- Cabeçalho ---------- */
+
+.mudar-mesa__cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+}
+
+.mudar-mesa__titulos {
+  flex: 1;
+  min-width: 0;
+}
+
+.mudar-mesa__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo, var(--gm-font-texto));
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 700;
+}
+
+.mudar-mesa__qual {
+  display: block;
+  overflow: hidden;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mudar-mesa__fechar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: none;
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  font-size: var(--fs-lg);
+  cursor: pointer;
+}
+
+/* ---------- Campos ---------- */
+
+.mudar-mesa__campos {
+  display: grid;
+  gap: 0.5rem 0.75rem;
+  flex-shrink: 0;
+  margin-bottom: 0.25rem;
+}
+
+.mudar-mesa__campo {
+  min-width: 0;
+}
+
+.mudar-mesa__campo label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+/* A letra de 16 px, para o iPhone não dar zoom, vem de .mobile-page input. */
+.mudar-mesa__campo input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 0.875rem;
+  border: 1px solid var(--gm-input-border, var(--gm-border));
+  border-radius: 12px;
+  background: var(--gm-input-bg, var(--gm-surface));
+  color: var(--gm-text);
+  font-family: inherit;
+}
+
+.mudar-mesa__erro {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--gm-red);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+/* ---------- Salvar ---------- */
+
+.mudar-mesa__salvar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: none;
+  border-radius: 14px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mudar-mesa__salvar:disabled {
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mudar-mesa__girando {
+    animation: mudar-mesa-gira 0.7s linear infinite;
+  }
+}
+
+@keyframes mudar-mesa-gira {
+  to { transform: rotate(360deg); }
+}
+
+/* Celular deitado, com o teclado aberto, sobram uns 130 px: os campos vão lado a lado, e o Salvar,
+   para a linha do título. */
+@media (max-height: 480px) and (min-width: 520px) {
+  .mudar-mesa {
+    padding-top: calc(6px + env(safe-area-inset-top, 0px));
+  }
+
+  .mudar-mesa__painel {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 0.625rem;
+    max-width: 640px;
+    padding: 0.375rem 0.75rem 0.5rem;
+  }
+
+  .mudar-mesa__campos,
+  .mudar-mesa__erro {
+    grid-column: 1 / -1;
+  }
+
+  .mudar-mesa__salvar {
+    grid-area: 1 / 2;
+    width: auto;
+  }
+
+  .mudar-mesa__campos {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .mudar-mesa__qual {
+    display: none;
+  }
+
+  .mudar-mesa__campo input,
+  .mudar-mesa__salvar {
+    min-height: var(--tap-min);
+  }
+}

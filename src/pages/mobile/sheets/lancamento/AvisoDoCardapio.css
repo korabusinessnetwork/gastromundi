@@ -29,18 +29,21 @@
   gap: 6px;
 }
 
+/* O botão de montar de novo (rodada 350) vai para baixo da frase, na largura toda. */
 .aviso-do-cardapio__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
 }
 
 .aviso-do-cardapio__item span {
+  flex: 1 1 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.aviso-do-cardapio__item svg {
+.aviso-do-cardapio__item > svg {
   flex: none;
   width: 18px;
   height: 18px;
@@ -48,8 +51,33 @@
   color: var(--gm-warn);
 }
 
-.aviso-do-cardapio__item--trava svg {
+.aviso-do-cardapio__item--trava > svg {
   color: var(--gm-red);
+}
+
+.aviso-do-cardapio__montar {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aviso-do-cardapio__montar:disabled {
+  border-color: var(--gm-faint);
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 
 .aviso-do-cardapio__tirar {
@@ -68,6 +96,7 @@
   cursor: pointer;
 }
 
+.aviso-do-cardapio__montar svg,
 .aviso-do-cardapio__tirar svg {
   flex: none;
   width: 18px;

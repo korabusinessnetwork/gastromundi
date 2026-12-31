@@ -113,4 +113,39 @@ describe("EscolhasSheet, escolhas do produto no celular", () => {
     expect(onFechar).toHaveBeenCalledTimes(1);
     expect(onConfirmar).not.toHaveBeenCalled();
   });
+
+  // Rodada 350: a mesma folha monta de novo o item travado, e diz o que vai acontecer com ele.
+  describe("no lugar de um item do pedido", () => {
+    const trocar = (props = {}) => {
+      const onConfirmar = vi.fn();
+      const tela = (extra = {}) => (
+        <EscolhasSheet titulo="Refrigerante" precoBase={6} grupos={[SABOR_REFRI]} products={PRODUTOS} onConfirmar={onConfirmar} onFechar={() => {}}
+          nota="Entra no lugar de 2× Refrigerante (Coca)." qtd={2} textoConfirmar="Trocar no pedido" {...props} {...extra} />
+      );
+      const { rerender } = render(tela());
+      return { onConfirmar, com: (extra) => rerender(tela(extra)) };
+    };
+
+    it("diz o que sai, o total é o da quantidade dele, e o botão diz que troca", () => {
+      const { onConfirmar } = trocar();
+      expect(screen.getByText("Entra no lugar de 2× Refrigerante (Coca).")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: /Coca/ }));
+      expect(screen.getByText("Total de 2")).toBeInTheDocument();
+      expect(total()).toMatch(/16,00/);
+      fireEvent.click(screen.getByRole("button", { name: "Trocar no pedido" }));
+      expect(onConfirmar).toHaveBeenCalledTimes(1);
+    });
+
+    it("com um impedimento, ela o diz e não deixa confirmar; sem ele, deixa, com o que já estava escolhido", () => {
+      const { onConfirmar, com } = trocar();
+      fireEvent.click(screen.getByRole("button", { name: /Fanta/ }));
+      com({ impedimento: "Refrigerante acabou." });
+      expect(screen.getByRole("alert")).toHaveTextContent("Refrigerante acabou.");
+      expect(screen.getByRole("button", { name: "Trocar no pedido" })).toBeDisabled();
+      com({ impedimento: "" });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Trocar no pedido" }));
+      expect(onConfirmar).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -15,6 +15,7 @@
 // `levadaAoCaixa`, como o carrinho, até ser enviada ou tirada da lista. O que volta é
 // conferido com o cardápio de agora na tela (`pedidoConferido.js`), e não aqui.
 
+import { comOQueEstaEscrito } from "@/features/comandas/regras/observacaoDoItem";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 /**
@@ -57,7 +58,10 @@ export const carimbarEspera = (lista, comanda, agora) =>
  */
 export const mesmaEspera = (a, b) => a?.comanda === b?.comanda && a?.guardadaEm === b?.guardadaEm;
 
-function itemParaGuardar(item) {
+// Com o campo da observação aberto (rodada 343), o que está escrito vai como observação: a página pode
+// recarregar no meio da escrita.
+function itemParaGuardar(daTela) {
+  const item = comOQueEstaEscrito(daTela);
   const guardado = {};
   for (const campo of CAMPOS_DO_ITEM) if (item[campo] !== undefined) guardado[campo] = item[campo];
   return guardado;
@@ -103,6 +107,13 @@ export function foraDaValidade(guardadaEm, agora) {
 /** A marca da espera levada à página do Wi-Fi do caixa, só quando vale (rodada 315). */
 const marcaDeLevada = (espera) => (espera.levadaAoCaixa === true ? { levadaAoCaixa: true } : {});
 
+/** A mesa e o apelido que eram da comanda, só quando há algum (rodada 347, `mesaDaEspera`). */
+function doQueEraDaComanda({ daComanda }) {
+  if (!ehObjeto(daComanda)) return {};
+  const dela = { mesa: textoOuVazio(daComanda.mesa), apelido: textoOuVazio(daComanda.apelido) };
+  return dela.mesa || dela.apelido ? { daComanda: dela } : {};
+}
+
 /**
  * O que vai para o aparelho: comanda, mesa, nome, a hora e, de cada item, só o
  * que a comanda usa. O aviso de erro da tela não vai: é da tentativa de envio
@@ -122,6 +133,7 @@ export function esperasParaGuardar(lista, agora) {
       apelido: textoOuVazio(e.apelido),
       guardadaEm: Number.isFinite(e.guardadaEm) ? e.guardadaEm : agora,
       items: itensParaGuardar(e.items),
+      ...doQueEraDaComanda(e),
       ...marcaDeLevada(e),
     }));
 }
@@ -200,7 +212,7 @@ export function esperasDoGuardado(lista, agora) {
     }
     const items = itensDoGuardado(e.items);
     if (items.length === 0) continue;
-    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...marcaDeLevada(e) });
+    esperas.push({ comanda: e.comanda, mesa: textoOuVazio(e.mesa), apelido: textoOuVazio(e.apelido), guardadaEm: e.guardadaEm, items, ...doQueEraDaComanda(e), ...marcaDeLevada(e) });
   }
   return { esperas, vencidas };
 }

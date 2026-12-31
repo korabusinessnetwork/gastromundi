@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   HORAS_DE_VALIDADE, VALIDADE_DA_ESPERA_MS, carimbarEspera, esperasParaGuardar, esperasDoGuardado,
   textoDasEsperasQueVoltaram, perguntaDeSair, explicacaoDeSair, textoDaListaGuardada, textoDeEnviadosAoSair,
-  textoDeGuardadosSemInternet, avisoDaEsperaLevada,
+  textoDeGuardadosSemInternet, avisoDaEsperaLevada, itensDoGuardado, itensParaGuardar,
 } from "./esperasGuardadas";
 import { adicionarEspera } from "./pedidosEmEspera";
 
@@ -65,6 +65,16 @@ describe("esperasParaGuardar, o que vai para o aparelho", () => {
   it("a observação do item vai junto quando existe", () => {
     const [guardada] = esperasParaGuardar([espera({ items: [{ id: 1, name: "X", price: 5, qty: 1, obs: "sem cebola" }] })], AGORA);
     expect(guardada.items[0].obs).toBe("sem cebola");
+  });
+
+  // Rodada 343: o celular pode recarregar, ou ficar sem bateria, com o campo aberto.
+  it("o que ainda está sendo escrito vai junto, e volta como observação", () => {
+    const [guardado, vazio] = itensParaGuardar([
+      { id: 1, name: "X", price: 5, qty: 1, obs: ["bem passado"], escrevendo: "sem cebola", _key: "a" }, { id: 2, name: "Y", price: 5, qty: 1, escrevendo: "" },
+    ]);
+    expect(guardado).toEqual({ id: 1, name: "X", price: 5, qty: 1, obs: ["bem passado", "sem cebola"] });
+    expect(vazio).toEqual({ id: 2, name: "Y", price: 5, qty: 1 });
+    expect(itensDoGuardado(JSON.parse(JSON.stringify([guardado, vazio])))).toEqual([guardado, vazio]);
   });
 
   it("entrada estranha não lança", () => {
@@ -241,6 +251,18 @@ describe("a espera levada para a página do Wi-Fi do caixa", () => {
     for (const estranha of [undefined, false, "sim", 1]) {
       expect(esperasParaGuardar([espera({ levadaAoCaixa: estranha })], AGORA)[0]).not.toHaveProperty("levadaAoCaixa");
       expect(esperasDoGuardado([{ ...guardada, levadaAoCaixa: estranha }], AGORA).esperas[0]).not.toHaveProperty("levadaAoCaixa");
+    }
+  });
+
+  // Rodada 347: a mesa e o apelido que eram da comanda só servem para a que a espera vier a abrir.
+  it("o que era da comanda vai e volta à parte, e o que está estragado fica de fora", () => {
+    const [guardada] = esperasParaGuardar([espera({ mesa: "", daComanda: { mesa: "5", apelido: "João", senha: "x" } })], AGORA);
+    expect(guardada.daComanda).toEqual({ mesa: "5", apelido: "João" });
+    expect(esperasDoGuardado([guardada], AGORA).esperas[0].daComanda).toEqual({ mesa: "5", apelido: "João" });
+    expect(esperasDoGuardado([{ ...guardada, daComanda: { mesa: 5, apelido: "João" } }], AGORA).esperas[0].daComanda).toEqual({ mesa: "", apelido: "João" });
+    for (const estranha of [undefined, null, "5", [], { mesa: "", apelido: "" }]) {
+      expect(esperasParaGuardar([espera({ daComanda: estranha })], AGORA)[0]).not.toHaveProperty("daComanda");
+      expect(esperasDoGuardado([{ ...guardada, daComanda: estranha }], AGORA).esperas[0]).not.toHaveProperty("daComanda");
     }
   });
 

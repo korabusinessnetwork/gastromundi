@@ -1,4 +1,4 @@
-import { LuCircleX, LuTag, LuTrash2 } from "react-icons/lu";
+import { LuCircleX, LuRefreshCw, LuTag, LuTrash2 } from "react-icons/lu";
 import { fraseDaMudanca } from "@/features/comandas/regras/pedidoConferido";
 import "./AvisoDoCardapio.css";
 
@@ -10,13 +10,17 @@ import "./AvisoDoCardapio.css";
  * Fica onde a decisão de mandar acontece, no lançamento e em cada pedido em espera, até o
  * motivo acabar. No carrinho o mesmo aviso vem na linha de cada item (`CarrinhoSheet`).
  *
+ * Rodada 350: o item que precisa ser montado de novo tem o botão dele, embaixo da frase, que diz também a observação: dois
+ * iguais só se distinguem por ela. O de tirar continua um só, para tudo o que não pode ir.
+ *
  * Props:
  * - mudancas: o que `conferirPedido` achou
  * - onTirar: () => void, tira o que não pode ir
+ * - onMontar: (mudanca) => void, monta de novo aquele item
  * - deQual?: de qual pedido, para o nome do botão ("da Comanda 7")
  * - desligado?: com um envio em andamento
  */
-export default function AvisoDoCardapio({ mudancas = [], onTirar, deQual, desligado = false }) {
+export default function AvisoDoCardapio({ mudancas = [], onTirar, onMontar, deQual, desligado = false }) {
   if (mudancas.length === 0) return null;
   const travam = mudancas.filter((m) => m.trava).length;
   const tirar = travam > 1 ? `Tirar os ${travam} do pedido` : "Tirar do pedido";
@@ -27,6 +31,18 @@ export default function AvisoDoCardapio({ mudancas = [], onTirar, deQual, deslig
           <li key={m.indice} className={`aviso-do-cardapio__item${m.trava ? " aviso-do-cardapio__item--trava" : ""}`}>
             {m.trava ? <LuCircleX aria-hidden="true" /> : <LuTag aria-hidden="true" />}
             <span>{fraseDaMudanca(m)}</span>
+            {m.montar && !m.montar.semBotao ? (
+              <button
+                type="button"
+                className="aviso-do-cardapio__montar"
+                onClick={() => onMontar(m)}
+                disabled={desligado || !m.montar.pode}
+                aria-label={`Montar de novo: ${m.nome}${deQual ? ` ${deQual}` : ""}`}
+              >
+                <LuRefreshCw aria-hidden="true" />
+                Montar de novo
+              </button>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -13,7 +13,7 @@
  * O caminho feliz — escolher itens, lançar na comanda — continua em poucos
  * toques, agora com teclado numérico grande e carrinho em folha inferior.
  */
-import { LuWifiOff } from "react-icons/lu";
+import { LuWifiOff, LuX } from "react-icons/lu";
 
 import { useConfig, useOffline } from "@/context/AppContext";
 import { nuncaFoiAberto, podeAbrirOCaixa } from "@/features/configuracoes/regras/primeirosPassos";
@@ -24,10 +24,11 @@ import {
   totalLancamentosGarcom, radarOportunidades, radarConfigurado
 } from "@/features/comandas/regras/painelGarcom";
 import {
-  removerEspera, totalEspera, resumoEsperas
+  removerEspera, itensParaMostrar, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
+import { observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
 import { pedidoDoItem } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { linhasParaTransferir, precisaDaSenhaParaTransferir } from "@/features/comandas/regras/transferirItens";
@@ -37,6 +38,7 @@ import PedidoDaMesa from "@/features/qrNaMesa/componentes/PedidoDaMesa";
 import AvisoPorLer from "@/features/qrNaMesa/componentes/AvisoPorLer";
 import { comandasQuePediram, pedidaPeloCliente, pediramNaFrente } from "@/features/contaPedida/regras/contaPedida";
 import { ehComandaDeDelivery } from "@/features/delivery/dados/deliveryPedidos";
+import { abreOsManuais } from "@/features/manuais/regras/cargosDoManual";
 
 import { fmtComanda, fmtDinheiro, fmtEscolhas } from "@/pages/mobile/fmt";
 import { BottomNav, Guarda, Toast } from "@/pages/mobile/chrome";
@@ -50,8 +52,10 @@ import EsperasSheet from "@/pages/mobile/sheets/comanda/EsperasSheet";
 import SairComEsperas from "@/pages/mobile/sheets/comanda/SairComEsperas";
 import SairComCarrinho from "@/pages/mobile/sheets/lancamento/SairComCarrinho";
 import EscolhasSheet from "@/pages/mobile/sheets/escolhas/EscolhasSheet";
+import SeguraOToque from "@/pages/mobile/sheets/escolhas/SeguraOToque";
 import DetalheComandaSheet from "@/pages/mobile/sheets/comanda/DetalheComandaSheet";
 import TransferirItensSheet from "@/pages/mobile/sheets/comanda/TransferirItensSheet";
+import MudarMesaSheet from "@/pages/mobile/sheets/comanda/MudarMesaSheet";
 import { temTelaMobile } from "@/pages/mobile/modulos/registro";
 
 import TelaModulo from "./mobile/pagina/TelaModulo";
@@ -64,11 +68,12 @@ import { nomeBateComBusca } from "@/lib/busca";
 export default function MobilePage() {
   const tela = useCelularComPedidoDaMesa(useMobilePage());
   const {
-    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
+    aba, setAba, moduloAberto, setModuloAberto, cartItems, setCartItems, salvando, limite, setLimite, catAtiva, setCatAtiva, cartAberto, cartFechouSozinho, setCartAberto, toast, setToast, buscaGrid, setBuscaGrid, buscaItens, setBuscaItens, esperas, setEsperas, showEsperas, setShowEsperas, detalheComanda, detalheVisible, currentUser, bootstrapLoading, moduloHabilitado, tenant, redeOnline, ponteEndereco, products, categoriaGrupoMap, cancelarItensComSenha, lancadas, caixaAberto, sales, sessaoAbertaEm, showLancar, setShowLancar, lancComanda, setLancComanda, lancMesa, setLancMesa, lancApelido, setLancApelido, lancErro, setLancErro, bloqueio, navigate, abrirDetalhe, fecharDetalhe, naFolha: orderDetalhe, abertas, mapa, emUsoPorOutro, categorias, filtrados, total, qtdTotal, handleAddProduct, handleChangeQty, observacao, abrirModalLancar, selecionarComanda, handleLancar, porEmEspera, enviarEsperas, cargaOpcoes, tentarCarregarOpcoes, seletorEscolhas, confirmarEscolhas, fecharSeletorEscolhas, gruposPorProduto, contaPedida, setExcluindoItem, chamados, atenderMesa,
     esperasGuardadas, pedindoSair, pedirSair, cancelarSair, confirmarSair, revisarAntesDeSair,
     carrinhoGuardado, tudoGuardado, qtdDaMesa, avisoDoCarrinho, marcarLevadoAoCaixa,
-    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, conferindoCarrinho, conferindoEsperas,
-    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar,
+    mudancasDoCarrinho, carrinhoTravado, tirarForaDaVenda, tirarForaDaEspera, montarDeNovo, conferindoCarrinho, conferindoEsperas,
+    transferindo, setTransferindo, transferenciaDisponivel, tentativasDeTransferencia, sairDaTransferencia, pedidoPorSubir, porQueNaoLancar, avisar, mudarMesa,
+    manuaisNoAviso, setManuaisNoAviso,
   } = tela;
   const { contas } = contaPedida;
   // Quem cobra vê a marca na aba Comandas e entrega a conta pela folha.
@@ -96,6 +101,29 @@ export default function MobilePage() {
       onRevisar={onRevisar}
     />
   );
+  // Os Manuais abertos pelo aviso Caixa fechado (rodada 347): a mesma tela do cartão da aba Mais. Vem antes dele para o caixa
+  // que abre no meio da leitura não tirar a pessoa do artigo. No lugar das abas, que o caixa fechado cobre, a saída fica
+  // sempre à vista, e é ela que conta que o caixa abriu.
+  const leOsManuais = abreOsManuais(currentUser, moduloHabilitado);
+  if (manuaisNoAviso && leOsManuais) {
+    return (
+      <div className="mobile-page">
+        <div className="mobile-page__conteudo">
+          <TelaModulo
+            chave="manuais"
+            caixaFechado={!caixaAberto}
+            onVoltar={() => setManuaisNoAviso(false)}
+            onAbrirModulo={(chave) => { setManuaisNoAviso(false); setAba("mais"); setModuloAberto(chave); }}
+          />
+        </div>
+        <button type="button" className="mobile-page__fechar-manuais" onClick={() => setManuaisNoAviso(false)}>
+          <LuX aria-hidden="true" />
+          {caixaAberto ? "O caixa abriu. Fechar os manuais" : "Fechar os manuais"}
+        </button>
+        <Toast msg={toast} />
+      </div>
+    );
+  }
   if (!caixaAberto) {
     // Abrir o caixa pede internet (`abrirCaixa` não guarda nada na fila), e sem ela
     // o fechado pode ser só o da cópia do aparelho: nada de oferecer o botão.
@@ -115,6 +143,7 @@ export default function MobilePage() {
           semInternet={semInternet}
           onAbrirCaixa={!semInternet && podeAbrirOCaixa(currentUser) ? abrirCaixa : undefined}
           onAcao={() => window.location.reload()}
+          onManuais={leOsManuais ? () => setManuaisNoAviso(true) : undefined}
           onSair={pedirSair}
         />
         {janelaDeSair(undefined)}
@@ -165,6 +194,7 @@ export default function MobilePage() {
     : null;
   const celulaDaOrder = (order) => ({
     numero: order.comanda,
+    mesa: order.mesa,
     estado: estadoDaOrder(order),
     emUso: emUsoPorOutro(order),
     nomeTrava: nomeTrava(order),
@@ -185,6 +215,7 @@ export default function MobilePage() {
               const order = mapa[String(num)];
               return {
                 numero: num,
+                mesa: order?.mesa,
                 estado: estadoDaOrder(order),
                 emUso: order ? emUsoPorOutro(order) : false,
                 nomeTrava: order ? nomeTrava(order) : "",
@@ -263,17 +294,17 @@ export default function MobilePage() {
 
   // (e) EsperasSheet
   // A escolha vai entre parênteses ("1× Refrigerante (Coca)"): sem ela, duas
-  // linhas do mesmo produto com sabores diferentes pareciam repetidas.
+  // linhas do mesmo produto com sabores diferentes pareciam repetidas. A observação
+  // também separa as linhas (rodada 343), e vai entre aspas, como na folha da comanda.
   const textoItemEspera = (it) => {
     const escolhas = fmtEscolhas(it);
-    return `${it.qty ?? 1}× ${it.name}${escolhas ? ` (${escolhas})` : ""}`;
+    const obs = observacoesDoItem(it).join(", ");
+    return `${it.qty ?? 1}× ${it.name}${escolhas ? ` (${escolhas})` : ""}${obs ? ` “${obs}”` : ""}`;
   };
   const esperasAdaptadas = esperas.map((esp) => ({
     id: esp.comanda,
     nome: esp.comanda,
-    itensTexto: (Array.isArray(esp.items) ? esp.items : [])
-      .map(textoItemEspera)
-      .join(", "),
+    itensTexto: itensParaMostrar(esp.items).map(textoItemEspera).join(", "),
     total: totalEspera(esp),
     erro: esp.erro,
     aviso: avisoDaEsperaLevada(esp),
@@ -287,7 +318,15 @@ export default function MobilePage() {
   // O item do pedido da mesa por escolher não está no carrinho, e ainda vai para a comanda: o
   // aviso de tirar outro dele não pode dizer que não sobrou nada (ajuste 1 da rodada 316).
   const faltaEscolher = tela.pedidoDaMesa.naMao?.porEscolher.length > 0;
-  const tirarDoPedido = (chave) => tirarForaDaVenda(chave, { faltaEscolher });
+  // Com dois itens travados, o de baixo sobe para o lugar do que saiu: o segundo toque o levaria também (rodada 350).
+  const tirarDoPedido = (chave) => {
+    tirarForaDaVenda(chave, { faltaEscolher });
+    montarDeNovo.segurarOToque();
+  };
+  const tirarDaEspera = (comanda) => {
+    tirarForaDaEspera(comanda);
+    montarDeNovo.segurarOToque();
+  };
   const nomeLanc = lancComanda.trim();
   const existeLanc = mapa[nomeLanc];
   const textoConfirmarLancar =
@@ -322,6 +361,9 @@ export default function MobilePage() {
   const podeTransferir = orderDetalhe && abertas.includes(orderDetalhe) && !folhaTravada && linhasParaTransferir(orderDetalhe.items).length > 0
     && (transferenciaDisponivel.disponivel || transferenciaDisponivel.semInternet);
   const semResposta = orderDetalhe ? tentativasDeTransferencia.pendenteDe(orderDetalhe.id) : null;
+  // Mudar a mesa (rodada 347): da comanda do salão que ainda está aberta e que ninguém mais está usando. A que deve a
+  // resposta de uma transferência espera, como no lançamento: ela pode já ter saído das abertas.
+  const podeMudarMesa = orderDetalhe && abertas.includes(orderDetalhe) && !ehComandaDeDelivery(orderDetalhe) && !folhaTravada && !semResposta;
   const abrirTransferencia = () => setTransferindo({ id: orderDetalhe.id });
   const botaoDeTransferir = semResposta
     ? { aConferir: true, semInternet: redeOnline === false, onAbrir: abrirTransferencia }
@@ -463,6 +505,10 @@ export default function MobilePage() {
         />
       ) : null}
 
+      {/* Rodada 350: a mesma folha monta de novo, no lugar dele, o item que travou porque a escolha acabou. */}
+      {montarDeNovo.folha ? <EscolhasSheet {...montarDeNovo.folha} /> : null}
+      {montarDeNovo.toques > 0 ? <SeguraOToque key={montarDeNovo.toques} /> : null}
+
       <CarrinhoSheet
         aberto={cartAberto}
         fechouSozinho={cartFechouSozinho}
@@ -485,7 +531,11 @@ export default function MobilePage() {
         textoConfirmar="Lançar pedido"
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
+        enviando={salvando}
         onTirar={tirarDoPedido}
+        onMontar={montarDeNovo.doCarrinho}
+        observacao={observacao}
+        porLer={tela.pedidoDaMesa.porLer}
       />
 
       <LancarSheet
@@ -512,7 +562,9 @@ export default function MobilePage() {
         aviso={avisoDoCarrinho}
         mudancas={mudancasDoCarrinho}
         onTirar={() => tirarDoPedido()}
+        onMontar={(mudanca) => montarDeNovo.doCarrinho(cartItems[mudanca.indice]._key, mudanca)}
         conferindo={conferindoCarrinho}
+        daComanda={existeLanc}
       />
 
       <EsperasSheet
@@ -528,7 +580,8 @@ export default function MobilePage() {
           })
         }
         onEnviarTodos={enviarEsperas}
-        onTirar={tirarForaDaEspera}
+        onTirar={tirarDaEspera}
+        onMontar={montarDeNovo.daEspera}
         enviando={salvando}
         conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
@@ -584,6 +637,8 @@ export default function MobilePage() {
             : "Item excluído da comanda.");
           return { error: null };
         }}
+        mudarMesa={podeMudarMesa ? { salvando: mudarMesa.salvando(orderDetalhe.id), onAbrir: () => mudarMesa.abrir(orderDetalhe) } : null}
+        recado={mudarMesa.recado}
         transferir={botaoDeTransferir}
         naoLancar={porQueNaoLancar(orderDetalhe)}
         travada={folhaTravada}
@@ -611,6 +666,10 @@ export default function MobilePage() {
           onFechar={sairDaTransferencia}
           onFecharComAviso={(texto) => { setTransferindo(null); avisar(texto, 6000); }}
         />
+      ) : null}
+
+      {mudarMesa.janela ? (
+        <MudarMesaSheet comanda={mudarMesa.janela} salvando={mudarMesa.salvando(mudarMesa.janela.id)} onSalvar={mudarMesa.salvar} onFechar={mudarMesa.fechar} />
       ) : null}
 
       {janelaDeSair(revisarAntesDeSair)}

@@ -6,7 +6,7 @@
 //
 // Funções puras — a tela (MobilePage) cuida de estado e persistência.
 
-import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
+import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
 
 /** Cria uma entrada de espera a partir do carrinho atual. */
 export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) => ({
@@ -16,15 +16,32 @@ export const criarEspera = ({ comanda, mesa = "", apelido = "", items = [] }) =>
   items:   (Array.isArray(items) ? items : []).map(i => ({ ...i })),
 });
 
+/** Os itens com mais outros: o mesmo item soma a quantidade, e o diferente vira outra linha. */
+const juntarItens = (itens, novos, podeSomarEm) => novos.reduce((juntos, item) => {
+  const j = juntos.findIndex(i => podeJuntarNaTransferencia(item, i) && podeSomarEm(i));
+  if (j < 0) return [...juntos, { ...item }];
+  return juntos.map((i, n) => (n === j ? { ...i, qty: (i.qty ?? 1) + (item.qty ?? 1) } : i));
+}, itens);
+
+/**
+ * Os itens da espera como a lista os mostra. O preço que mudou entre duas esperas da
+ * comanda separa as linhas, e a conferência passa as duas para o de agora: "1× Chope,
+ * 1× Chope" pareceria pedido repetido, e alguém tiraria um (ajuste 1 da rodada 343).
+ * É só para mostrar: o que mudou no cardápio é dito e tirado pela linha de cada item.
+ */
+export const itensParaMostrar = (itens) => juntarItens([], Array.isArray(itens) ? itens : [], () => true);
+
 /**
  * Adiciona uma espera à fila. Se já existe espera para a MESMA comanda,
  * funde os itens (mesmo item soma quantidade) em vez de duplicar a
  * entrada — o garçom vê uma linha por comanda, como espera ver.
  *
- * "Mesmo item" é a identidade do carrinho (`mesmaLinha`): mesmo
- * produto e mesmas escolhas. Rodada 195: com a escolha no celular, juntar só
- * pelo id fazia a Fanta da segunda espera virar mais uma Coca, pelo preço da
- * Coca.
+ * "Mesmo item" é o da transferência entre comandas (rodada 343): mesmo produto,
+ * escolhas, preço e observações. Ali também são duas listas que se juntam sozinhas,
+ * sem ninguém ver as duas linhas. Com a regra do carrinho, que não olha a
+ * observação, o Chope da segunda espera virava mais um "sem gelo", ou a
+ * observação sumia. Rodada 195: com a escolha no celular, juntar só pelo id
+ * fazia a Fanta da segunda espera virar mais uma Coca, pelo preço da Coca.
  *
  * P9: `items` da entrada nova é validado como array antes de iterar —
  * uma entrada malformada (campo ausente/tipo errado, ex.: vindo de um
@@ -44,17 +61,13 @@ export const adicionarEspera = (lista, nova, { podeSomarEm = () => true } = {}) 
   const idx = fila.findIndex(e => e.comanda === nova.comanda);
   if (idx < 0) return [...fila, { ...nova, items: itensNovos.map(i => ({ ...i })) }];
   const existente = fila[idx];
-  const itens = [...existente.items];
-  for (const item of itensNovos) {
-    const j = itens.findIndex(i => mesmaLinha(i, item) && podeSomarEm(i));
-    if (j >= 0) itens[j] = { ...itens[j], qty: (itens[j].qty ?? 1) + (item.qty ?? 1) };
-    else        itens.push({ ...item });
-  }
+  const itens = juntarItens(existente.items, itensNovos, podeSomarEm);
   const fundida = {
     ...existente,
     mesa: existente.mesa || nova.mesa,
     apelido: existente.apelido || nova.apelido,
     items: itens,
+    ...(nova.daComanda ? { daComanda: nova.daComanda } : {}),
     ...(nova.levadaAoCaixa ? { levadaAoCaixa: true } : {}),
   };
   return fila.map((e, n) => (n === idx ? fundida : e));

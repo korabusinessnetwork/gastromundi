@@ -17,7 +17,7 @@ const FOLGA_PX = 8;
  */
 export default function MarcaDoPedidoDaMesa({ item, itens = [] }) {
   const daMesa = doPedidoDaMesa(item);
-  const { qtd, semAObservacao } = acrescentadoPelaPessoa(daMesa ? itens : [], item);
+  const { qtd, linhas, qtdSemEla } = acrescentadoPelaPessoa(daMesa ? itens : [], item);
   const frase = useRef(null);
   const antes = useRef(qtd);
   useEffect(() => {
@@ -30,12 +30,15 @@ export default function MarcaDoPedidoDaMesa({ item, itens = [] }) {
   }, [qtd]);
 
   if (!daMesa) return null;
+  // Desde a rodada 349 ela pode ter duas linhas do mesmo item, uma com a observação escrita e a outra sem.
+  const onde = linhas > 1 ? "outras linhas" : "outra linha";
+  const semEla = qtdSemEla === qtd ? "sem esta observação" : `${qtdSemEla} sem esta observação`;
   return (
     <p ref={frase} className="marca-do-pedido" aria-live="polite">
       <LuSmartphone aria-hidden="true" />
       <span>
         <strong>Pedido da mesa</strong>
-        {qtd > 0 && `. Você pôs mais ${qtd} em outra linha${semAObservacao ? ", sem esta observação" : ""}.`}
+        {qtd > 0 && `. Você pôs mais ${qtd} em ${onde}${qtdSemEla > 0 ? `, ${semEla}` : ""}.`}
       </span>
     </p>
   );

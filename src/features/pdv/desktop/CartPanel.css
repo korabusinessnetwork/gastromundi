@@ -134,17 +134,6 @@
   letter-spacing: var(--tracking-label);
 }
 
-.cart-panel__btn-obs {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 3px 3px;
-  border-radius: 6px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-}
-
 .cart-panel__qty-controles {
   display: flex;
   align-items: center;
@@ -205,64 +194,6 @@
   font-size: var(--fs-lg);
   line-height: var(--lh-lg);
   font-variant-numeric: tabular-nums;
-}
-
-.cart-panel__obs-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 8px;
-  padding: 5px 8px;
-}
-
-/* Texto da observação confirmada (era sz.fontSm + 1). */
-.cart-panel__obs-chip-texto {
-  font-size: var(--fs-sm);
-  line-height: 1.4;
-}
-
-.cart-panel__obs-remover {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 1px 2px;
-  /* T-08: alvo de toque do tamanho padrão do PDV. */
-  min-width: var(--tap-min);
-  min-height: var(--tap-min);
-  justify-content: center;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  border-radius: 4px;
-}
-
-.cart-panel__obs-draft {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.cart-panel__obs-input {
-  flex: 1;
-  padding: 7px 10px;
-  border-radius: 8px;
-  outline: none;
-  box-sizing: border-box;
-  font-family: inherit;
-  font-size: var(--fs-base);   /* role: input (era sz.fontSm + 1) */
-  line-height: var(--lh-base);
-}
-
-.cart-panel__obs-confirmar {
-  min-width: var(--tap-min);   /* alvo tátil mínimo — princípio nº 1 */
-  min-height: var(--tap-min);
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .cart-panel__rodape {
@@ -750,9 +681,6 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
   text-transform: uppercase;
 }
 
-.cart-panel__btn-obs { color: var(--gm-muted); }
-.cart-panel__btn-obs--ativo { color: var(--gm-accent); }
-
 .cart-panel__preco-unitario {
   color: var(--gm-muted);
   flex: 1;
@@ -762,32 +690,6 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
   font-weight: 800;
   color: var(--gm-text);
   flex-shrink: 0;
-}
-
-.cart-panel__obs-chip {
-  background: var(--gm-alow);
-  border: 1px solid color-mix(in srgb, var(--gm-accent) 27%, transparent);
-}
-
-.cart-panel__obs-chip-texto {
-  flex: 1;
-  color: var(--gm-accent);
-  font-weight: 600;
-}
-
-.cart-panel__obs-remover { color: var(--gm-muted); }
-
-/* No foco, a borda segue a regra global dos campos (src/styles/inputs.css),
-   como em todo o sistema; o inline de antes a escondia. */
-.cart-panel__obs-input {
-  border: 1px solid var(--gm-input-border);
-  background: var(--gm-input-bg);
-  color: var(--gm-text);
-}
-
-.cart-panel__obs-confirmar {
-  background: var(--gm-green);
-  color: #fff;
 }
 
 .cart-panel__rodape {
@@ -1011,24 +913,13 @@ body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
 .cart-panel__valor-inteiro { white-space: nowrap; }
 
 /* ── Toque (avaliação de design, passo 4) ─────────────────────────────
- * Observação, tirar observação e mostrar senha eram alvos de 16 a 22px.
- * O botão de observação ganha o texto "Obs.", porque o title de antes nunca
- * aparece numa tela de toque. */
-.cart-panel__btn-obs,
-.cart-panel__obs-remover,
+ * Mostrar senha era um alvo de 16 a 22px. Os da observação estão em
+ * src/features/comandas/componentes/ObservacoesDoItem.css (rodada 343). */
 .cart-panel__senha-olho {
   min-width: var(--tap-min);
   min-height: var(--tap-min);
   align-items: center;
   justify-content: center;
-}
-
-.cart-panel__btn-obs {
-  gap: 4px;
-  padding: 0 8px;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  color: var(--gm-muted);
 }
 
 .cart-panel__senha-olho {

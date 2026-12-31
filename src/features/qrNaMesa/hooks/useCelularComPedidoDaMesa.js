@@ -67,6 +67,8 @@ export function useCelularComPedidoDaMesa(tela) {
     // Com a janela de lançar aberta, ela ficaria pedindo a comanda de um pedido que já saiu.
     aoPerder: () => tela.setShowLancar(false),
     naoVai: (item) => travados.includes(item),
+    // Desde a rodada 343 o carrinho do celular tem o Obs. do computador.
+    escreveObs: true,
   });
   const { acao, conferindo } = useLancarConferindo(tela, pedido, (t) => t.lancComanda.trim());
 

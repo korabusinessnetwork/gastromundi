@@ -1,3 +1,64 @@
+## Rodada 350: no celular, o item montado de novo leva a observação junto, 2026-12-31
+- Decisão do dono (073, item 3). O item que trava porque a escolha acabou ganhou o Montar de novo, no carrinho, no lançamento e na espera: a
+  mesma folha da grade, e o novo na mesma linha, com a quantidade e as observações, pelo preço de agora.
+- Achado junto: o toque duplo no Tirar do pedido tirava também o item de baixo. Uma camada segura o segundo toque por 700 ms: 0 errado em 320
+  no Chrome, contra 46 em 120 sem ela.
+- Aprovada na primeira revisão, com quatro menores. A segurança achou dois baixos, que são dois dos quatro: o botão mudo no carrinho durante o
+  envio das esperas, e o item montado sem perguntar uma escolha que o celular ainda não conhecia. Os quatro fechados na integração.
+- Nasceu sobre a 348 e foi para a `main` antes dela, com quatro conflitos simples. Duas perguntas ao dono na pendência BB. Verificação na
+  integração: ver o PR.
+
+## Merge da rodada 349, 2026-12-31
+- Verificação da integração: lint, build e 5.910 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #374. Sem banco. Mesclado pela regra de rodada terminada em 31e2304b; deploy 8975691417. Um teste no iPhone com o dono (pendência BA).
+
+## Rodada 349: o toque no cardápio cria linha sem observação, e tirar a do cliente pergunta antes, 2026-12-31
+- Decisões do dono (073, itens 1 e 2). O toque no cardápio soma na linha sem observação, ou cria uma; o mais da linha continua somando nela.
+  Na linha do pedido da mesa, o xis vira a pergunta na própria etiqueta, com o Deixar no lugar do xis.
+- Dois ajustes da revisão, os dois do mesmo gesto: o segundo toque no "Tirar" levava o item do cliente, e a correção por tempo fazia a lista
+  andar sozinha e o clique cair na lixeira do vizinho. O relógio saiu: o espaço só fecha no toque fora da lista. Medido no Chrome, 0 erro em
+  371 casos. Revisão aprovada, com dois menores.
+- A segurança achou dois baixos: o aviso da alergia que calava quando já havia outro item igual com ela no carrinho, e um teste novo que
+  falhava sozinho. Os quatro pontos fechados na integração. Verificação na integração: ver o PR.
+
+## Merge da rodada 347, 2026-12-30
+- Verificação da integração: lint, build e 6.471 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #373. Sem banco. Mesclado pela regra de rodada terminada em 0cca76f0; deploy 8973503351. Duas perguntas e um teste no iPhone com o dono
+  (pendência AZ).
+
+## Rodada 347: o garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado, 2026-12-30
+- Decisões do dono (072, itens 2 e 4). "Mudar mesa" é a própria mesa, no topo da folha da comanda. A mesa digitada no lançamento, que sumia
+  calada numa comanda que já tem mesa, deixou de ter campo. A lista de comandas do celular passou a mostrar a mesa.
+- Um ajuste da revisão: a frase nova empurrava o teclado, e quem digitava 15 lançava na 12. Medido em 14 tamanhos de tela. Revisão aprovada,
+  com dois menores. A segurança achou um médio (o aviso de que a mesa digitada não valeu ficava atrás do fundo escurecido) e três baixos:
+  a mesa velha voltando durante o reenvio da fila (dois revisores, o mesmo ponto), a espera devolvendo o apelido apagado e o botão apertado
+  no iPhone.
+- Os sete fechados ou registrados na integração, com teste visto falhando antes. Duas perguntas ao dono na pendência AZ, quatro itens novos no
+  backlog (TD123 a TD126). Verificação na integração: ver o PR.
+
+## Merge da rodada 343, 2026-12-30
+- Verificação da integração: lint, build e 5.679 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #372. Sem banco. Mesclado pela regra de rodada terminada em 925ae6ff; deploy 8970651379. Três decisões e um teste em aparelho com o dono
+  (pendência AY).
+
+## Rodada 343: o garçom escreve a observação do item no celular, 2026-12-30
+- Decisão do dono (071, item 1). O "Obs." do computador, em cada linha do carrinho do celular, com um componente só para as duas telas.
+  Como pode ser alergia, o texto escrito e não confirmado nunca se perde calado: a Frente de Caixa o perdia em seis saídas.
+- Um ajuste da revisão (o carrinho que sai da tela sozinho e a lista de esperas que cortava a observação). Revisão aprovada, com um menor.
+  A segurança achou dois pontos: a observação escrita durante o "Salvando...", que sumia calada (três revisores, o mesmo ponto, e o defeito
+  era antigo), e o texto dela no relatório de erros, pelo rótulo do botão tocado.
+- Os dois fechados na integração: enquanto grava, o carrinho da Frente de Caixa não muda e o produto tocado avisa; e o relatório de erros
+  não leva mais rótulo de elemento nenhum. Verificação na integração: ver o PR.
+
+## Merge da rodada 342 e migration 20270521 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e 3.277 testes das pastas tocadas, verdes na máquina local; 4.630 conferências nos cenários de banco,
+  com a 20270521 e a 20270522 juntas; a suíte completa, verde no CI do PR #371. Mesclado com o ok do dono em 0fcb5c7f; deploy 8967236053.
+- Só lendo, antes: vigia em 0, `gravar_itens_comanda` e `cozinha_itens_da_comanda` iguais às do repositório, nenhuma transação longa, 15
+  comandas abertas, nenhuma com linha ilegível.
+- Aplicada às 19:09 UTC, de primeira, numa transação. Depois: os 12 corpos iguais aos do arquivo, nenhum executável por visitante, o gatilho
+  ligado, as 15 comandas idênticas, vigia em 0 com os 14 aceites. Só lendo, com o login do Caixa e com o de garçom simulado: a trava vale só
+  para o garçom e não barraria nenhuma comanda de hoje. Nenhum garçom ativo cadastrado: falta o teste do dono com um.
+
 ## Rodada 342, TD116 e TD118: o garçom transfere itens pelo celular, com a senha da gerência, 2026-12-30
 - Decisão do dono (070, item 2). A transferência inteira é uma função do banco, com a senha conferida no mesmo passo e o limite de tentativas
   do cancelamento. Pela API o banco aceitava do garçom tirar item sem senha: a trava nova recusa, e guarda na fila o que é do caixa. A

@@ -155,8 +155,9 @@ tocar em Atualizar, o aparelho com a versão antiga continua somando na linha do
 
 ## 8. Resíduos
 - **TD115, segunda parte**: reler as escolhas do pedido da mesa quando ele entra no carrinho (preço do item com escolha, escolha pausada e combo pausado depois disso).
-- **No celular não há onde escrever observação.** Quem precisa somar mais um "sem gelo" pede ao cliente para mandar outro pedido, ou ao caixa para lançar com "Obs.". Antes o "+" servia para
-  isso, por acaso. O manual diz o caminho; um campo de observação no celular é decisão do dono.
+- ~~**No celular não há onde escrever observação.** Quem precisa somar mais um "sem gelo" pede ao cliente para mandar outro pedido, ou ao caixa para lançar com "Obs.". Antes o "+" servia para
+  isso, por acaso. O manual diz o caminho; um campo de observação no celular é decisão do dono.~~
+  **Fechado na rodada 343**, por decisão do dono de 2026-12-30: o carrinho do celular tem o "Obs." do computador, e a frase dos critérios 34 a 36 passou a mandar escrever nele, com e sem internet (`specs/observacao-no-celular.md`).
 - **A transferência entre comandas ainda junta linhas da pessoa com observações diferentes**: o Pão "sem glúten" escrito no caixa, transferido para uma comanda que já tem Pão, perde a
   observação. É anterior à rodada e é da observação da própria pessoa, fora do pedido. Vale uma rodada, porque pode ser alergia.
   **Resolvido na rodada 342** (TD118): a transferência só junta linhas com as mesmas observações e o mesmo preço, por uma regra só, com a do banco (`specs/transferir-itens-pelo-celular.md`).

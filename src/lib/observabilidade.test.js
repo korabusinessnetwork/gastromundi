@@ -234,6 +234,34 @@ describe("scrubLGPD", () => {
     expect(ev).toEqual({ request: { url: "https://casa.kora.codes/app/mesas" }, transaction: "/app/pdv", exception: { values: [{ value: "Mesa 5 sem posição no mapa" }] } });
   });
 
+  // Rodada 343: a migalha de um toque leva o rótulo do botão tocado, e o rótulo pode trazer o que foi escrito.
+  it("tira do toque e da tecla o rótulo do botão, que pode trazer a alergia de um cliente", () => {
+    const saida = scrubLGPD({
+      breadcrumbs: [
+        { category: "ui.click", message: 'div.item > button.observacao-do-item__tirar[aria-label="Tirar observação Maria, alergia a camarão"][type="button"]' },
+        { category: "ui.input", message: 'input.busca[type="text"][name="Dona Marta"][title="mesa "do canto" [2]"]' },
+        { category: "ui.click", message: 'img.foto[alt="José\nda Silva"]' },
+        { category: "ui.click", message: "svg > path" },
+        { category: "console", message: 'rótulo [title="Entrada"] do gráfico' },
+      ],
+    });
+    expect(saida.breadcrumbs.map((b) => b.message)).toEqual([
+      'div.item > button.observacao-do-item__tirar[rótulo oculto]',
+      'input.busca[type="text"][rótulo oculto]',
+      "img.foto[rótulo oculto]",
+      "svg > path",
+      'rótulo [title="Entrada"] do gráfico',
+    ]);
+  });
+
+  it("a migalha de verdade, montada pelo Sentry a partir do botão, sai sem o texto", async () => {
+    const { htmlTreeAsString } = await import("@sentry/browser-utils");
+    const botao = { tagName: "BUTTON", className: "observacao-do-item__tirar", getAttribute: (a) => (a === "aria-label" ? "Tirar observação alergia a camarão" : null) };
+    const migalha = { category: "ui.click", message: htmlTreeAsString(botao) };
+    expect(migalha.message).toContain("camarão");
+    expect(JSON.stringify(scrubLGPD({ breadcrumbs: [migalha] }))).not.toMatch(/camar/);
+  });
+
   it("nunca lança e devolve null se algo der muito errado", () => {
     expect(scrubLGPD(undefined)).toBeNull();
     expect(scrubLGPD(null)).toBeNull();

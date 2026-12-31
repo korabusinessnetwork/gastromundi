@@ -11,7 +11,8 @@
 import {
   HORAS_DE_VALIDADE, PEDIDO_DA_MESA_FICA_NA_ABA, doPedidoDaMesa, foraDaValidade, itensDoGuardado, itensParaGuardar,
 } from "@/features/comandas/regras/esperasGuardadas";
-import { mesmaLinha } from "@/features/comandas/regras/linhaDoCarrinho";
+import { podeJuntarNaTransferencia } from "@/features/comandas/regras/juntarNaTransferencia";
+import { comOsCamposFechados } from "@/features/comandas/regras/observacaoDoItem";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
 const plural = (n, um, varios) => (n === 1 ? um : varios);
@@ -122,8 +123,9 @@ export function carrinhoDoGuardado(guardado, agora) {
 
 /**
  * O carrinho que a tela montou antes de saber de quem era, junto do que voltou
- * do aparelho. O mesmo item (mesmo produto e mesmas escolhas, a identidade do
- * carrinho) soma a quantidade; o resto entra depois. A hora é a da tela, a
+ * do aparelho. O mesmo item soma a quantidade, pela regra da transferência: com
+ * outro preço ou outra observação é outra linha (rodada 343), e a que ainda está
+ * sendo escrita conta. O resto entra depois. A hora é a da tela, a
  * mudança mais recente. As marcas do lançamento do que voltou ficam: a tela só
  * acrescentou item (ajuste da revisão da rodada 315). Não mexe nas entradas.
  *
@@ -132,13 +134,13 @@ export function carrinhoDoGuardado(guardado, agora) {
  * @returns {{ itens: object[], guardadoEm: number|null, lancandoNa?: string, levadoAoCaixa?: true }}
  */
 export function juntarCarrinhos(daTela, guardado) {
-  const tela = Array.isArray(daTela?.itens) ? daTela.itens : [];
+  const tela = Array.isArray(daTela?.itens) ? comOsCamposFechados(daTela.itens) : [];
   const lidos = Array.isArray(guardado?.itens) ? guardado.itens : [];
   if (tela.length === 0) return guardado;
   if (lidos.length === 0) return daTela;
   const itens = [...lidos];
   for (const item of tela) {
-    const j = itens.findIndex((i) => mesmaLinha(i, item));
+    const j = itens.findIndex((i) => podeJuntarNaTransferencia(item, i));
     if (j >= 0) itens[j] = { ...itens[j], qty: itens[j].qty + item.qty };
     else itens.push(item);
   }

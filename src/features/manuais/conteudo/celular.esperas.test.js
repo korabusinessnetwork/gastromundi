@@ -125,8 +125,17 @@ describe("manual do celular, o cardápio que muda com o pedido no celular", () =
     expect(t).toContain("quanto era");
     expect(t).toContain("“Tirar do pedido”");
     expect(t).toContain("acabou");
-    expect(t).toMatch(/monte de novo/i);
     expect(t).toContain("Sem internet");
+  });
+
+  // Rodada 350 (decisão do dono de 2026-12-30): a observação vai junto. O manual mandava tirar, montar pelo cardápio e escrever de novo.
+  it("a escolha que acabou é trocada no próprio item, com a quantidade e a observação, e quem não quer mais tira", () => {
+    const t = texto("celular-lancar-um-pedido", "Se o cardápio mudar com o pedido no celular");
+    expect(t).toContain("toque em “Montar de novo” nesse item, escolha outra opção e toque em “Trocar no pedido”");
+    expect(t).toContain("fica no mesmo lugar, com a mesma quantidade e a observação que você tinha escrito, pelo preço de agora");
+    expect(t).toContain("Se a mesa não quer mais, toque em “Tirar do pedido”");
+    expect(t).toContain("Com o botão parado, a linha do item diz por quê");
+    expect(JSON.stringify(MANUAIS)).not.toMatch(/monte de novo pelo cardápio|escreva de novo/);
   });
 
   it("diz que vale também para o pedido que está sendo montado, que a comanda não muda, e que no caixa é diferente", () => {
@@ -157,6 +166,9 @@ describe("manual do celular, o cardápio que muda com o pedido no celular", () =
     const t = texto("celular-pedidos-em-espera", "Enviar");
     expect(t).toContain("“Tirar do pedido”");
     expect(t).toContain("os outros pedidos vão");
+    // Rodada 350.
+    expect(t).toContain("“Montar de novo”");
+    expect(t).toContain("a quantidade e a observação vão junto");
     expect(t).toContain("Se o cardápio mudar com o pedido em espera");
   });
 
