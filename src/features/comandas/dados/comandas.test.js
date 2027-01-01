@@ -171,6 +171,18 @@ describe("o que só o caixa pode fazer espera na fila, em vez de ser descartado"
     expect(paradas()).toEqual(["de-outra-loja", "com-desconto"]);
   });
 
+  // Rodada 348: a que volta a valer sobe antes, e a lista do que foi lançado depois dela parte da comanda com ela já feita.
+  it("a solta muda o que foi lançado depois dela na mesma comanda, e não na outra", () => {
+    const [CERVEJA, BATATA, SUCO] = [["u1", 3], ["u2", 1], ["s1", 1]].map(([uid, qty]) => ({ uid, name: uid, price: 1, qty }));
+    const gravacao = (id, items, mais) => filaOffline.enfileirar({ tipo: "update_itens", id, __tenant: "loja-a", items, baseUids: ["u1", "u2"], base: [CERVEJA, BATATA], total: null, ...mais });
+    gravacao("c5", [{ ...CERVEJA, qty: 2 }], { retida: { motivo: MOTIVO_ESPERA_O_CAIXA } });
+    gravacao("c5", [CERVEJA, BATATA, SUCO]);
+    gravacao("c6", [CERVEJA, BATATA, SUCO]);
+    soltarOQueEsperaOCaixa("loja-a");
+    expect(filaOffline.listar().map(({ items, baseUids }) => [items.map(({ uid, qty }) => `${uid}×${qty}`).join(" "), baseUids.join(" ")]))
+      .toEqual([["u1×2", "u1 u2"], ["u1×2 s1×1", "u1"], ["u1×3 u2×1 s1×1", "u1 u2"]]);
+  });
+
   it("e qualquer outra recusa segue como veio", async () => {
     const outra = { code: "42501", message: "permission denied" };
     mockSupabase.current.rpc.mockResolvedValueOnce({ data: null, error: outra });

@@ -216,6 +216,14 @@ describe("o celular do garçom", () => {
       expect(com("5")).toEqual(["Cerveja×1"]);
     });
 
+    it("trocado o número depois da frase, o pedido vai para a outra sem perguntar de novo", async () => {
+      await lerQueFechou();
+      await clicar("Limpar");
+      fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "8" }));
+      await clicar("Adicionar à Comanda");
+      expect([com("8"), com("5")]).toEqual([["Cerveja×1"], []]);
+    });
+
     it("fechada a folha, o lançamento seguinte começa do zero", async () => {
       await lerQueFechou();
       abrirParaAna();
@@ -245,6 +253,8 @@ describe("o celular do garçom", () => {
     await clicar("Criar e Lançar");
     expect(com("59")).toEqual(["Batata×1"]);
     expect(screen.getByText("Em uso por Carla. Aguarde fechar a comanda.")).toBeInTheDocument();
+    // É do dia a dia do salão: o console, que o serviço de erros lê, não recebe.
+    expect(console.error).not.toHaveBeenCalled();
     expect(carrinho()).toContain("1 item");
     Object.assign(aberta("c59"), { editando_por: null, editando_nome: null, editando_desde: null });
     await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c59")) }); });

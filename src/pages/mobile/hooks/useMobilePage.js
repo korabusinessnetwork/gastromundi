@@ -908,7 +908,6 @@ export function useMobilePage() {
         undefined,
         avisada?.comanda === nomeComanda ? avisada : null
       );
-      setAvisada(null);
       if (cartItems.length > 0) tirarCarrinhoDoAparelho(dono, versao);
       // O celular ainda não conhecia a comanda, e a mesa digitada não vale (rodada 347). Quem diz é a folha dela, que abre em
       // seguida: o aviso do alto fica atrás do fundo escurecido. Quem ia sair lê antes.

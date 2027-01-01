@@ -306,6 +306,7 @@ describe("a que já está aberta de novo, e outro aparelho está usando", () => 
     await tocar();
     expect(disse(EM_USO)).toBe(true);
     expect([com("5"), noCarrinho(), aberta("c5b").editando_nome]).toEqual([["Suco×2"], 1, "Rui"]);
+    expect(console.error).not.toHaveBeenCalled();
     Object.assign(aberta("c5b"), { editando_por: null, editando_nome: null, editando_desde: null });
     await clicar(/Lançar pedido/i);
     expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
