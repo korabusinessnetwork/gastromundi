@@ -150,6 +150,8 @@ function comAGravacao(noBanco, { items, baseUids = [], base }) {
  */
 const daContaPaga = (op) => op.tipo === "delete" && (!Array.isArray(op.linhas) || ativas(op.linhas).length > 0);
 const contasPorSubir = (ops, id, tenantId) => (!tenantId || !Array.isArray(ops) ? [] : ops.filter(aindaVai(tenantId)).filter((op) => op.id === id && daContaPaga(op)));
+/** Se a conta desta comanda foi paga aqui e ainda não subiu: o banco ainda tem nela o que já foi pago. */
+export const temContaPorSubir = (ops, id, tenantId) => contasPorSubir(ops, id, tenantId).length > 0;
 
 /**
  * O que fica na comanda quando a conta paga sair dela, pela conta da excluir_comanda_conferida: de cada linha, as unidades que
@@ -218,4 +220,4 @@ export const comOQueFaltaSubir = (comandas, ops, tenantId) => comandas.map((coma
  * @returns {object[]}
  */
 export const comoATelaMostra = (comandas, ops, tenantId) => comOQueFaltaSubir(comandas, ops, tenantId)
-  .filter(({ id, items }) => ativas(items).length > 0 || contasPorSubir(ops, id, tenantId).length === 0);
+  .filter(({ id, items }) => ativas(items).length > 0 || !temContaPorSubir(ops, id, tenantId));

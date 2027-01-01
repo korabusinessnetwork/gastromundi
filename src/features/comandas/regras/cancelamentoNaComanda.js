@@ -40,6 +40,8 @@ export const ITENS_NAO_VIERAM_AO_CANCELAR =
   "Uma transferência de antes não aconteceu, e os itens dela não vieram para esta comanda. Nada foi cancelado. Confira e cancele de novo.";
 export const TRANSFERENCIA_AINDA_NAO_FOI =
   "Uma transferência desta comanda ainda está sendo enviada, e não dá para saber quais itens ficam nela. Nada foi cancelado, tente de novo em instantes.";
+export const CONTA_AINDA_NAO_FOI =
+  "A conta que já foi paga nesta comanda ainda está sendo enviada, e cancelar agora levaria também o que foi pago. Nada foi cancelado, tente de novo em instantes.";
 export const ITEM_MUDOU = "Este item já foi cancelado ou mudou em outro aparelho. A comanda foi atualizada, confira e tente de novo.";
 /** No celular a janela cancela a linha inteira: a senha dada para duas não leva a terceira que voltou sem ninguém ver. */
 export const textoDaQuantidadeQueMudou = (qtd) =>

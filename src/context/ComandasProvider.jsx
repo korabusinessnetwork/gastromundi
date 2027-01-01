@@ -13,13 +13,13 @@ import {
   garantirUidItens, mesclarItensComanda, totalItensAtivos, itensNaoCancelados, linhasConhecidas, oQueATelaConhecia,
 } from "@/features/comandas/regras/comandaItens";
 import {
-  COMANDA_JA_SAIU, ITENS_NAO_VIERAM_AO_CANCELAR, ITENS_VOLTARAM_AO_CANCELAR, TRANSFERENCIA_AINDA_NAO_FOI, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
+  COMANDA_JA_SAIU, CONTA_AINDA_NAO_FOI, ITENS_NAO_VIERAM_AO_CANCELAR, ITENS_VOLTARAM_AO_CANCELAR, TRANSFERENCIA_AINDA_NAO_FOI, recusaDoCancelamento, cancelarItensNaLista, cancelarTodosOsItens,
   SENHA_RECUSADA_AO_CANCELAR_COMANDA, SENHA_RECUSADA_AO_CANCELAR_ITEM, CANCELAR_SEM_INTERNET, ITEM_MUDOU, CANCELAMENTO_SEM_CONFIRMACAO,
 } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { aoNaoEntrarNoDestino, aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
-import { comOQueFaltaSubir, comoATelaMostra, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { comOQueFaltaSubir, comoATelaMostra, temContaPorSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
 import { mesaNovaNaFila } from "@/features/comandas/regras/mesaDaComanda";
 import { comOQueAFilaMudou, partiuDaContaPaga, transferenciaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
@@ -546,6 +546,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
 
   const cancelarComandaComSenha = async (comanda, { motivo, senha }) => {
     const id = comanda?.id;
+    // A janela mostra só o que sobrou, e o banco cancelaria também o que já foi pago.
+    if (temContaPorSubir(filaOffline.listar(), id, estabelecimentoDaqui?.())) return { error: { code: "conta_por_subir", message: CONTA_AINDA_NAO_FOI } };
     const espere = await antesDeCancelar(id);
     if (espere) return { error: espere };
     const { data, error } = await cancelarComandaNoBanco(id, { motivo, senha });

@@ -197,6 +197,22 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
     expect([com("5"), naTela("5")]).toEqual([[], []]);
   });
 
+  // A janela mostra só o que sobrou, e o banco cancelaria a comanda inteira: o arquivo diria que a gerente cancelou o que foi pago.
+  it("cancelar a comanda que sobrou espera a conta subir: a senha não cancela o que já foi pago", async () => {
+    Object.assign(aberta("c5"), { items: [CERVEJA, BATATA, AGUA], total: 73 });
+    await clienteSeguinte();
+    await lancar();
+    const cancelar = () => act(async () => app.current.cancelarComandaComSenha(app.current.pending.find((c) => c.id === "c5"), { motivo: "desistiu", senha: "1234" }));
+    expect((await cancelar()).error).toEqual({
+      code: "conta_por_subir",
+      message: "A conta que já foi paga nesta comanda ainda está sendo enviada, e cancelar agora levaria também o que foi pago. Nada foi cancelado, tente de novo em instantes.",
+    });
+    expect(banco.funcoes).not.toContain("cancelar_comanda");
+    await passarAFila();
+    await cancelar();
+    expect(banco.funcoes).toContain("cancelar_comanda");
+  });
+
   it("e se outro aparelho tira o que tinha sobrado, a comanda sai da tela", async () => {
     Object.assign(aberta("c5"), { items: [CERVEJA, BATATA, AGUA], total: 73 });
     await clienteSeguinte();
