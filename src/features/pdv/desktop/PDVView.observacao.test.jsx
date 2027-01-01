@@ -27,6 +27,7 @@ import PDVView from "./index";
 
 const CHOPE = { id: 1, name: "Chope", price: 13, category: "Bebidas", active: true };
 const PAO = { id: 2, name: "Pão", price: 8, category: "Bebidas", active: true };
+const BATATA = { id: 3, name: "Batata", price: 20, category: "Bebidas", active: true };
 
 const comanda = (numero) => ({ id: `ORDEM${numero}`, comanda: numero, mesa: "3", garcom: "Bruno", status: "open", items: [], total: 0, created_at: new Date().toISOString() });
 
@@ -49,7 +50,7 @@ beforeEach(async () => {
   updatePending = vi.fn(() => Promise.resolve({ error: null }));
   setAppMock(app = {
     caixaAberto: true, pending: [comanda("7"), comanda("8")],
-    products: [CHOPE, PAO], updatePending, addPending: vi.fn(() => Promise.resolve({ error: null })), removePending: vi.fn(() => Promise.resolve({ error: null })),
+    products: [CHOPE, PAO, BATATA], updatePending, addPending: vi.fn(() => Promise.resolve({ error: null })), removePending: vi.fn(() => Promise.resolve({ error: null })),
   });
   const { rerender } = render(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
   redesenhar = () => rerender(<MemoryRouter><PDVView notify={notify} /></MemoryRouter>);
@@ -108,6 +109,23 @@ describe("a observação escrita e não confirmada na Frente de Caixa", () => {
     expect(campo()).toHaveValue("sem ge");
     await user.type(campo(), "lo{Enter}");
     expect(screen.getByRole("button", { name: "Tirar observação sem gelo" })).toBeInTheDocument();
+  });
+
+  // Resíduo 2 da rodada 349: ela era gravada pela posição da linha, e a lista pode mudar antes de a tela se desenhar de novo.
+  it("a lista muda entre o desenho e a gravação: a observação fica no item dela, a escrita e a que sai", async () => {
+    await user.type(campo(), "sem gelo{Enter}");
+    await tocar(/^Batata/);
+    await tocar("Adicionar observação em Pão");
+    await user.type(campo(), "alergia a glúten");
+    const [tirarChope, confirmar] = [screen.getByRole("button", { name: "Tirar Chope" }), screen.getByRole("button", { name: "Confirmar" })];
+    // Os dois toques antes de um desenho: o Pão já é o primeiro quando a dele é gravada.
+    act(() => { fireEvent.click(tirarChope); fireEvent.click(confirmar); });
+    await tocar("Adicionar observação em Batata");
+    await user.type(campo(), "sem sal{Enter}");
+    const [tirarPao, tirarSemSal] = [screen.getByRole("button", { name: "Tirar Pão" }), screen.getByRole("button", { name: "Tirar observação sem sal" })];
+    act(() => { fireEvent.click(tirarPao); fireEvent.click(tirarSemSal); });
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Batata", 1, []]]]));
   });
 
   it("o texto colado vai sem código para a impressora, e o tamanho é o do celular", async () => {
@@ -282,9 +300,22 @@ describe("o carrinho sai da tela com o campo aberto", () => {
     await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["sem gelo", "alergia a limão"]], ["Pão", 1, undefined]]]));
   });
 
-  it("a comanda encerrada em outro aparelho leva o texto com ela: ele não aparece na próxima", async () => {
+  // Desde a rodada 348 o carrinho não some com a comanda que fechou em outro aparelho, e a observação fica com o item.
+  it("a comanda encerrada em outro aparelho não leva o texto: ele continua no item e vai com o pedido", async () => {
     await user.type(campo(), "alergia a limão");
     mudarApp({ pending: [comanda("8")] });
+    expect(screen.queryByPlaceholderText("Número da comanda")).not.toBeInTheDocument();
+    await act(async () => { await new Promise((r) => setTimeout(r, 850)); }); // o tempo de ler o aviso
+    await tocar("Lançar pedido");
+    await waitFor(() => expect(gravados()).toEqual([[["Chope", 1, ["alergia a limão"]], ["Pão", 1, undefined]]]));
+    expect(app.addPending.mock.calls.map(([aberta]) => aberta.comanda)).toEqual(["7"]);
+  });
+
+  it("e quem sai sem lançar não vê o texto na próxima comanda", async () => {
+    await user.type(campo(), "alergia a limão");
+    mudarApp({ pending: [comanda("8")] });
+    await tocar(/^Voltar/);
+    await tocar("Sair sem lançar");
     await abrirComanda("8");
     await tocar(/^Pão/);
     semCampo();

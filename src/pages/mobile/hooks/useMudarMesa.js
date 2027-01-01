@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { logAction } from "@/features/auditoria/dados/logger";
-import { mesaNovaNaFila, mudancaDaMesa, registroDaMesa, textoDaMesaMudada } from "@/features/comandas/regras/mesaDaComanda";
+import { mudancaDaMesa, registroDaMesa, textoDaMesaMudada } from "@/features/comandas/regras/mesaDaComanda";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
-import { filaOffline } from "@/lib/offline/filaApp";
+import { resumoErro } from "@/lib/observabilidade";
 
 const NAO_SALVOU = "Nada mudou na comanda. Toque em Salvar de novo.";
 /** O tempo de ler as duas frases: a mesa nova e o que falta a equipe saber. */
@@ -23,7 +23,7 @@ const MS_DO_RECADO = 10_000;
  * @param {string|null|undefined} quemEntrou o nome de quem está usando a comanda em outro aparelho
  * @param {(erro: object, padrao: string) => string} fraseDaFalha a frase da recusa, se ela já vem com a da tela
  */
-export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou, currentUser, aindaComQuemPediu, estabelecimentoDaqui, avisar, fecharDetalhe, fraseDaFalha }) {
+export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou, currentUser, aindaComQuemPediu, avisar, fecharDetalhe, fraseDaFalha }) {
   // A comanda de quando a janela abriu: é contra ela que se vê o que a pessoa mudou.
   const [janela, setJanela] = useState(null);
   const [aCaminho, setACaminho] = useState([]); // os ids das comandas com a gravação sem resposta
@@ -80,11 +80,6 @@ export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou
     }
     gravando.current.delete(comanda.id);
     const { error, offline = false } = resposta;
-    // Também com a tela já desmontada: a fila é do aparelho, e a mudança velha subiria do mesmo jeito.
-    if (!error && !offline) {
-      const naFila = mesaNovaNaFila(filaOffline.listar(), comanda.id, estabelecimentoDaqui?.(), mudou);
-      if (naFila.size > 0) filaOffline.atualizarVarios(naFila);
-    }
     const naJanela = agora.current.janela === comanda;
     // Paga em outro aparelho nesse meio tempo: a tela já disse que ela saiu da lista, e não há mesa nova para contar.
     const mudouDeFato = !error && (naJanela || Boolean(agora.current.comandaAberta(comanda.id)));
@@ -98,7 +93,7 @@ export function useMudarMesa({ updatePending, daFolha, comandaAberta, quemEntrou
       return "";
     }
     if (error) {
-      console.error("Erro ao mudar a mesa:", error);
+      console.error("Erro ao mudar a mesa:", resumoErro(error));
       if (naJanela) return fraseDaFalha(error, NAO_SALVOU);
       dizer(comanda.id, fraseDaFalha(error, `A mudança na ${rotuloNaFrase(comanda.comanda)} não foi salva. Tente de novo.`), true);
       return "";

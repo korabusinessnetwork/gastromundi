@@ -78,15 +78,20 @@ export const mesaDoLancamento = (comanda, { mesa, apelido }) => ({ mesa: comanda
 /**
  * A mesa e o apelido que vão com um pedido em espera. O que é da comanda vai à parte, em `daComanda`, e só serve para a que a
  * espera vier a abrir. Até ela ser enviada, alguém pode apagar o apelido, ou a comanda ser paga e reaberta para outro cliente,
- * e o que era dela não pode preencher a de agora.
+ * e o que era dela não pode preencher a de agora. O id vai junto: é por ele que o envio sabe se a aberta com o número ainda é
+ * esta (`mudouDeMao`).
  *
  * @param {object|undefined} comanda a aberta com o número digitado, se há
  */
 export const mesaDaEspera = (comanda, { mesa, apelido }) => ({
   mesa: comanda?.mesa ? "" : mesa.trim(),
   apelido: comanda?.apelido ? "" : apelido.trim(),
-  ...(comanda?.mesa || comanda?.apelido ? { daComanda: { mesa: comanda.mesa || "", apelido: comanda.apelido || "" } } : {}),
+  ...oQueEDela(comanda),
 });
+
+/** @param {object|null|undefined} comanda a aberta @returns {{ daComanda?: { id?: string, mesa: string, apelido: string } }} */
+export const oQueEDela = (comanda) => (comanda?.id || comanda?.mesa || comanda?.apelido
+  ? { daComanda: { ...(comanda.id ? { id: comanda.id } : {}), mesa: comanda.mesa || "", apelido: comanda.apelido || "" } } : {});
 
 /**
  * O pedido foi para uma comanda que outro aparelho abriu, e que já tinha outra mesa: a digitada não vale, e a tela diz
@@ -94,6 +99,21 @@ export const mesaDaEspera = (comanda, { mesa, apelido }) => ({
  */
 export const textoDaMesaQueJaTinha = (comanda, digitada) => (digitada.trim() && comanda.mesa && !mesmaMesa(comanda.mesa, digitada)
   ? `A ${rotuloNaFrase(comanda.comanda)} já estava na ${rotuloDaMesa(comanda.mesa)}, e a ${rotuloDaMesa(digitada.trim())} não valeu.` : "");
+
+/**
+ * A mesa e o apelido de uma comanda depois de uma operação da fila: o que a pessoa mudou em seguida, e ainda esperava subir,
+ * vale por cima do que a operação guardou. A comanda que fechou não recebe a mudança, mas é na mesa nova que o cliente está
+ * (terceiro ajuste da revisão da rodada 348).
+ *
+ * @param {{ id: string, mesa?: string|null, apelido?: string|null }} comanda como a operação a conhecia
+ * @param {object} op
+ * @param {object[]} ops a fila, na ordem
+ * @returns {{ mesa: string|null, apelido: string|null }}
+ */
+export const mesaDepoisDaOperacao = ({ id, mesa = null, apelido = null }, op, ops) => ops
+  .slice(ops.findIndex(({ uid }) => uid === op.uid) + 1)
+  .filter((o) => o.tipo === "update" && o.id === id && o.__tenant === op.__tenant)
+  .reduce((atual, { changes }) => ({ mesa: changes?.mesa ?? atual.mesa, apelido: changes?.apelido ?? atual.apelido }), { mesa, apelido });
 
 /** Onde cada operação da fila guarda a mesa. */
 const ONDE_NA_FILA = { insert: "payload", update: "changes", update_itens: "resto" };

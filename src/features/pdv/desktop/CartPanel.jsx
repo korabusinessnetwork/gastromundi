@@ -11,7 +11,7 @@ import DetalhesDoItem from "./DetalhesDoItem";
 import "./CartPanel.css";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { contarUnidades, ehLinha, itensCancelados, itensNaoCancelados, porQueNaoSoma, quantidadeCancelada, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
-import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { RECUSAS_DA_SENHA, linhaDaJanela } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { formatarReais } from "@/lib/dinheiro";
 import { plural } from "@/features/jarvas/regras/plural";
 import BotaoDeObservacao from "@/features/comandas/componentes/BotaoDeObservacao";
@@ -39,11 +39,16 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
   const temItens        = items.length > 0 || itensAcumulados.length > 0;
   const temItensNovos   = items.length > 0;
 
-  const [confirmando,    setConfirmando]    = useState(false);
+  // A pergunta do Finalizar guarda de qual comanda ela é: se a da tela muda por baixo (outro aparelho a fechou, e o número
+  // já é de outro cliente), a pergunta falava da outra conta, e some (rodada 348, ajuste 3 da revisão).
+  const [perguntaDe,     setPerguntaDe]     = useState(null);
+  const confirmando = perguntaDe !== null && perguntaDe === (comanda?.id ?? "");
+  const setConfirmando = (abrir) => setPerguntaDe(abrir ? comanda?.id ?? "" : null);
   // O campo da observação aberto: `{ chave, texto }`, ou null. A chave é a do item, e não o lugar dele:
   // a linha que entra no meio da lista (rodada 340) levaria o "alergia a limão" para o item de cima.
   const [campoObs,       setCampoObs]       = useState(null);
-  // popup de exclusão: { tipo: "carrinho"|"lancado", idx, qtyMax, qtySel, motivo, item }
+  // popup de exclusão: { tipo: "carrinho"|"lancado", de, item, indice, qtySel, motivo }. Guarda qual é a linha, e não o que ela
+  // tem: isso é lido da lista de agora (`alvo`). `de`: a comanda em que ele foi aberto.
   const [confirmExcluir, setConfirmExcluir] = useState(null);
   const [qtyInputStr,    setQtyInputStr]    = useState("");
   // senha para cancelamento de item lançado
@@ -64,7 +69,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     const i = items.findIndex((_, n) => chaveDo(n) === campoObs?.chave);
     if (i < 0) return;
     const comEla = comObservacao(items[i], campoObs.texto);
-    if (comEla !== items[i]) onChangeObs(i, comEla.obs);
+    if (comEla !== items[i]) onChangeObs(chaveDo(i), comEla.obs);
   };
   const confirmarObs = () => { guardarObs(); setCampoObs(null); };
   // Vazio, o campo fica onde está: fechado, a lista andaria embaixo do dedo.
@@ -94,21 +99,36 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     if (antes !== null && agora !== null) lista.current.scrollTop += agora - antes;
   }, [items]);
 
-  const abrirExcluir = (tipo, idx, item) => {
-    const qtyMax = item.qty ?? 1;
+  // A lista da comanda muda com a janela aberta (rodada 348): os itens de uma transferência que não aconteceu voltam, ou outro
+  // aparelho mexeu nela. O que a janela mostra é a linha de agora, e é essa que a senha cancela. Se a comanda da tela é outra,
+  // ela falava da que fechou, e some, como a pergunta do Finalizar.
+  const janela = confirmExcluir?.de === (comanda?.id ?? "") ? confirmExcluir : null;
+  const lancado = janela?.tipo === "lancado";
+  const alvo = lancado ? linhaDaJanela(itensAcumulados, janela) : janela;
+  const itemDaJanela = alvo?.linha ?? janela?.item;
+  const qtyMax = itemDaJanela ? contarUnidades([itemDaJanela]) : 1;
+  const qtySel = Math.min(janela?.qtySel ?? 1, qtyMax);
+  const escolherQtd = (n) => { setConfirmExcluir((prev) => ({ ...prev, qtySel: n })); setQtyInputStr(String(n)); };
+  // O texto do campo segue a conta quando ela muda sem ninguém digitar.
+  useEffect(() => {
+    setQtyInputStr(String(qtySel));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qtyMax]);
+
+  const abrirExcluir = (tipo, indice, item) => {
     // Item ainda não lançado, com uma unidade só: a lixeira tira direto, igual
     // ao botão de menos. A janela só abre quando há quantidade para escolher.
-    if (tipo === "carrinho" && qtyMax <= 1) { onChangeQty(idx, 0); return; }
-    setConfirmExcluir({ tipo, idx, qtyMax, qtySel: 1, motivo: "", item });
+    if (tipo === "carrinho" && contarUnidades([item]) <= 1) { onChangeQty(indice, 0); return; }
+    setConfirmExcluir({ tipo, de: comanda?.id ?? "", item, indice, qtySel: 1, motivo: "" });
     setQtyInputStr("1");
     setItemSenha(""); setItemSenhaErro(""); setItemSenhaVis(false); setItemErro("");
   };
 
   const confirmarExclusao = async () => {
-    if (!confirmExcluir) return;
-    const { tipo, idx, qtySel, motivo } = confirmExcluir;
-    if (tipo === "carrinho") {
-      onChangeQty(idx, (items[idx]?.qty ?? 0) - qtySel);
+    if (!janela) return;
+    const { motivo } = janela;
+    if (!lancado) {
+      onChangeQty(janela.indice, qtyMax - qtySel);
       setConfirmExcluir(null);
       return;
     }
@@ -119,7 +139,8 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     setItemErro("");
     let resultado;
     try {
-      resultado = await onRemoveAcumulado(idx, qtySel, motivo.trim(), itemSenha);
+      // Sem a linha na comanda não há posição nenhuma: a recusa volta com a frase, e a janela fecha.
+      resultado = await onRemoveAcumulado(alvo?.indice ?? -1, qtySel, motivo.trim(), itemSenha);
     } catch {
       resultado = { error: { message: "Não foi possível cancelar o item. Tente novamente." } };
     } finally {
@@ -128,8 +149,9 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
     const error = resultado?.error;
     if (error) {
       if (RECUSAS_DA_SENHA.includes(error.code)) { setItemSenhaErro(error.message); return; }
-      // A comanda mudou ou saiu em outro aparelho: a tela de fora avisa e
-      // mostra como ela está agora; esta janela já não aponta o item certo.
+      // A linha da janela já não está na comanda, ou a comanda saiu das abertas: a tela de fora avisa e mostra como
+      // está agora, e esta janela não tem mais do que falar. Os itens que voltaram de uma transferência não a fecham:
+      // ela continua na mesma linha, já com a quantidade de agora.
       if (error.code === "item_mudou" || error.code === "comanda_fechada") { setConfirmExcluir(null); return; }
       setItemErro(error.message || "Não foi possível cancelar o item. Tente novamente.");
       return;
@@ -298,7 +320,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   onConfirmar={confirmarObs}
                   onDesistir={() => setCampoObs(null)}
                   onSair={sairDoCampoObs}
-                  onTirar={(n) => onChangeObs(i, semObservacao(item, n).obs)}
+                  onTirar={(n) => onChangeObs(chaveDo(i), semObservacao(item, n).obs)}
                   travado={salvando}
                 />
 
@@ -369,7 +391,7 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
       </div>
 
       {/* ── Popup: Confirmar exclusão / cancelamento ──────────────── */}
-      {confirmExcluir && createPortal(
+      {janela && createPortal(
         <div
           {...fecharAoClicarFora(() => { setConfirmExcluir(null); setItemSenha(""); setItemSenhaErro(""); setItemErro(""); }, !cancelandoItem)}
           className="cart-panel__overlay cart-panel__overlay--acima"
@@ -382,25 +404,25 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
               </div>
               <div>
                 <div className="cart-panel__modal-titulo">
-                  {confirmExcluir.tipo === "lancado" ? "Cancelar item?" : "Remover item?"}
+                  {lancado ? "Cancelar item?" : "Remover item?"}
                 </div>
                 <div className="cart-panel__modal-nome-item">
-                  {confirmExcluir.item.name}
+                  {itemDaJanela.name}
                 </div>
-                <DetalhesDoItem item={confirmExcluir.item} />
+                <DetalhesDoItem item={itemDaJanela} />
               </div>
             </div>
 
             {/* Seletor de quantidade (só se qty > 1) */}
-            {confirmExcluir.qtyMax > 1 && (
+            {qtyMax > 1 && (
               <div className="cart-panel__stepper">
                 <div className="cart-panel__stepper-legenda">
-                  Quantos deseja {confirmExcluir.tipo === "lancado" ? "cancelar" : "remover"}? (total: {confirmExcluir.qtyMax})
+                  Quantos deseja {lancado ? "cancelar" : "remover"}? (total: {qtyMax})
                 </div>
                 <div className="cart-panel__stepper-linha">
                   <button aria-label="Diminuir"
-                    onClick={() => { setConfirmExcluir(prev => { const n = Math.max(1, prev.qtySel - 1); setQtyInputStr(String(n)); return { ...prev, qtySel: n }; }); }}
-                    disabled={confirmExcluir.qtySel <= 1}
+                    onClick={() => escolherQtd(Math.max(1, qtySel - 1))}
+                    disabled={qtySel <= 1}
                     className="cart-panel__stepper-btn"
                   >
                     <LuMinus size={15} />
@@ -408,65 +430,63 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
                   <input
                     type="number"
                     min={1}
-                    max={confirmExcluir.qtyMax}
+                    max={qtyMax}
                     value={qtyInputStr}
                     onChange={e => {
                       const raw = e.target.value;
                       if (raw !== "" && !/^\d+$/.test(raw)) return;
                       setQtyInputStr(raw);
                       const v = parseInt(raw, 10);
-                      if (!isNaN(v) && v >= 1 && v <= confirmExcluir.qtyMax) {
+                      if (!isNaN(v) && v >= 1 && v <= qtyMax) {
                         setConfirmExcluir(prev => ({ ...prev, qtySel: v }));
                       }
                     }}
                     onBlur={() => {
                       const v = parseInt(qtyInputStr, 10);
-                      const clamped = isNaN(v) ? 1 : Math.min(confirmExcluir.qtyMax, Math.max(1, v));
-                      setConfirmExcluir(prev => ({ ...prev, qtySel: clamped }));
-                      setQtyInputStr(String(clamped));
+                      escolherQtd(isNaN(v) ? 1 : Math.min(qtyMax, Math.max(1, v)));
                     }}
                     className="cart-panel__stepper-input"
                   />
                   <button aria-label="Aumentar"
-                    onClick={() => { setConfirmExcluir(prev => { const n = Math.min(prev.qtyMax, prev.qtySel + 1); setQtyInputStr(String(n)); return { ...prev, qtySel: n }; }); }}
-                    disabled={confirmExcluir.qtySel >= confirmExcluir.qtyMax}
+                    onClick={() => escolherQtd(Math.min(qtyMax, qtySel + 1))}
+                    disabled={qtySel >= qtyMax}
                     className="cart-panel__stepper-btn"
                   >
                     <LuPlus size={15} />
                   </button>
                 </div>
-                {confirmExcluir.qtySel === confirmExcluir.qtyMax && (
+                {qtySel === qtyMax && (
                   <div className="cart-panel__stepper-aviso">
-                    Todos os itens serão {confirmExcluir.tipo === "lancado" ? "cancelados" : "removidos"}
+                    Todos os itens serão {lancado ? "cancelados" : "removidos"}
                   </div>
                 )}
               </div>
             )}
 
             {/* Motivo — apenas para itens lançados */}
-            {confirmExcluir.tipo === "lancado" && (
+            {lancado && (
               <div className="cart-panel__campo">
                 <label className="cart-panel__label">
                   Motivo do cancelamento
                   <span className="cart-panel__obrigatorio">*</span>
                 </label>
                 <textarea
-                  autoFocus={confirmExcluir.qtyMax <= 1}
-                  value={confirmExcluir.motivo}
+                  autoFocus={qtyMax <= 1}
+                  value={janela.motivo}
                   onChange={e => setConfirmExcluir(prev => ({ ...prev, motivo: e.target.value }))}
                   placeholder="Ex: cliente desistiu, pedido errado..."
                   maxLength={200}
                   rows={3}
-                  className={`cart-panel__textarea${confirmExcluir.motivo ? " cart-panel__textarea--preenchido" : ""}`}
+                  className={`cart-panel__textarea${janela.motivo ? " cart-panel__textarea--preenchido" : ""}`}
                 />
                 <div className="cart-panel__contador">
-                  {confirmExcluir.motivo.length}/200
+                  {janela.motivo.length}/200
                 </div>
               </div>
             )}
 
             {/* Senha admin/gerente — apenas para itens lançados */}
-            {confirmExcluir.tipo === "lancado" && (
+            {lancado && (
               <div className="cart-panel__campo">
                 <label className="cart-panel__label">
                   <LuLock size={13} /> Senha do administrador / gerente
@@ -506,13 +526,13 @@ export default function CartPanel({ comanda, items, onChangeQty, onChangeObs, on
               </button>
               <button
                 onClick={confirmarExclusao}
-                disabled={confirmExcluir.tipo === "lancado" && (!confirmExcluir.motivo.trim() || !itemSenha || cancelandoItem)}
+                disabled={lancado && (!janela.motivo.trim() || !itemSenha || cancelandoItem)}
                 className="cart-panel__modal-botao cart-panel__modal-botao--primario"
               >
                 <LuTrash2 size={15} />
-                {confirmExcluir.tipo === "lancado"
-                  ? (cancelandoItem ? "Cancelando..." : confirmExcluir.qtyMax === 1 || confirmExcluir.qtySel === confirmExcluir.qtyMax ? "Cancelar tudo" : `Cancelar ${confirmExcluir.qtySel}`)
-                  : (confirmExcluir.qtyMax === 1 || confirmExcluir.qtySel === confirmExcluir.qtyMax ? "Remover tudo" : `Remover ${confirmExcluir.qtySel}`)}
+                {lancado
+                  ? (cancelandoItem ? "Cancelando..." : qtyMax === 1 || qtySel === qtyMax ? "Cancelar tudo" : `Cancelar ${qtySel}`)
+                  : (qtyMax === 1 || qtySel === qtyMax ? "Remover tudo" : `Remover ${qtySel}`)}
               </button>
             </div>
           </div>

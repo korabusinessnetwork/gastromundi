@@ -2,7 +2,7 @@ import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { createPortal } from "react-dom";
 import { LuArrowLeftRight } from "react-icons/lu";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
-import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
+import { escolhidos, linhasParaTransferir } from "@/features/comandas/regras/transferirItens";
 import DetalhesDoItem from "../DetalhesDoItem";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -13,6 +13,10 @@ export default function ModalTransferirItens({ tela }) {
     transMode, setTransMode, transNumero, setTransNumero, transNomeNova, setTransNomeNova,
     transNumeroErro, setTransNumeroErro, transferindo, handleTransferir, abertas,
   } = tela;
+  // As linhas de agora, com o que foi escolhido de cada uma. A lista pode mudar com a janela aberta, e por isso a escolha é da
+  // linha, e não do lugar dela, e nunca passa do que ela tem (rodada 348).
+  const linhas = linhasParaTransferir(selected?.items);
+  const vao = escolhidos(linhas, transQtds);
   return createPortal(
         <div
           {...fecharAoClicarFora(() => setShowTransferir(false))}
@@ -45,17 +49,13 @@ export default function ModalTransferirItens({ tela }) {
                 </div>
                 {/* Item cancelado não pode ser transferido: no destino ele se
                     funde com a linha ativa do mesmo produto (mesmoItemDeVenda)
-                    e volta a ser cobrável. O `idx` original é preservado porque
-                    `transQtds` é indexado por posição na lista de `selected`. */}
-                {(Array.isArray(selected?.items) ? selected.items : [])
-                  .map((item, idx) => ({ item, idx }))
-                  .filter(({ item }) => ehLinha(item) && !item.cancelado)
-                  .map(({ item, idx }) => {
-                  const qty    = numeroDoItem(item.qty, 1);
-                  const qSel   = transQtds[idx] ?? 0;
+                    e volta a ser cobrável (`linhasParaTransferir`). */}
+                {linhas.map(({ chave, item, tem: qty }) => {
+                  const qSel   = vao.find((v) => v.chave === chave)?.vai ?? 0;
                   const ativo  = qSel > 0;
+                  const levar  = (n) => setTransQtds(prev => ({ ...prev, [chave]: n }));
                   return (
-                    <div key={item.uid ?? idx} className={`pdv__transfer-item${ativo ? " pdv__transfer-item--ativo" : ""}`}>
+                    <div key={chave} className={`pdv__transfer-item${ativo ? " pdv__transfer-item--ativo" : ""}`}>
                       <div className="pdv__transfer-item-info">
                         <div className="pdv__transfer-item-nome">
                           {item.name}
@@ -66,7 +66,7 @@ export default function ModalTransferirItens({ tela }) {
                       {/* Qty selector */}
                       <div className="pdv__transfer-stepper">
                         <button
-                          onClick={() => setTransQtds(prev => ({ ...prev, [idx]: Math.max(0, (prev[idx] ?? 0) - 1) }))}
+                          onClick={() => levar(Math.max(0, qSel - 1))}
                           className="pdv__transfer-qty-btn"
                         >
                           <span className="pdv__transfer-qty-symbol">−</span>
@@ -75,13 +75,13 @@ export default function ModalTransferirItens({ tela }) {
                           {qSel}
                         </span>
                         <button
-                          onClick={() => setTransQtds(prev => ({ ...prev, [idx]: Math.min(qty, (prev[idx] ?? 0) + 1) }))}
+                          onClick={() => levar(Math.min(qty, qSel + 1))}
                           className="pdv__transfer-qty-btn"
                         >
                           <span className="pdv__transfer-qty-symbol">+</span>
                         </button>
                         <button
-                          onClick={() => setTransQtds(prev => ({ ...prev, [idx]: prev[idx] === qty ? 0 : qty }))}
+                          onClick={() => levar(qSel === qty ? 0 : qty)}
                           className={`pdv__transfer-todos-btn${ativo ? " pdv__transfer-todos-btn--ativo" : ""}`}
                         >
                           {ativo && qSel === qty ? "Todos ✓" : "Todos"}
@@ -221,7 +221,7 @@ export default function ModalTransferirItens({ tela }) {
 
             {/* Footer */}
             {(() => {
-              const algumSelecionado = Object.values(transQtds).some(q => q > 0);
+              const algumSelecionado = vao.length > 0;
 
               let pode = false;
               let nomeDestino = "";

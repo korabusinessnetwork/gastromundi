@@ -43,3 +43,20 @@ export function refazerGravacaoQueEsperou(op, banco) {
   const items = [...ficam, ...novas];
   return { items, baseUids: oQueATelaConhecia(agora), base: linhasConhecidas(agora), total: op.total == null ? null : totalItensAtivos(items) };
 }
+
+/**
+ * O que este aparelho gravou na comanda enquanto outra gravação esperava o caixa: partiu da comanda como o banco a tinha, sem ela.
+ * Quando a que esperava volta a valer, ela sobe antes, e esta traria de volta o que ela tirou (rodada 348). Muda como se a que
+ * esperava já estivesse feita, no que manda e no que conhecia.
+ *
+ * @param {{ items: object[], baseUids?: string[], base?: object[], total?: number|null }} op a feita depois
+ * @param {{ items: object[], baseUids?: string[], base?: object[] }} solta a que esperava
+ * @returns {{ items: object[], baseUids: string[], base: object[], total: number|null }|null} null quando ela já partiu da
+ *   comanda sem o que a outra tirou, ou quando não dá para saber qual linha é qual
+ */
+export function comASoltaJaFeita(op, solta) {
+  const levouInteira = (uid) => solta.baseUids?.includes(uid) && !solta.items?.some((i) => i?.uid === uid);
+  if (!op.baseUids?.some(levouInteira)) return null;
+  const [feita, base] = [op.items, op.base].map((lista) => refazerGravacaoQueEsperou(solta, lista));
+  return feita && base && { items: feita.items, baseUids: oQueATelaConhecia(base.items), base: linhasConhecidas(base.items), total: op.total == null ? null : totalItensAtivos(feita.items) };
+}

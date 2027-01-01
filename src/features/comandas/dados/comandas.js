@@ -5,18 +5,22 @@
 
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
-import { ehComandaDeDelivery } from "@/features/delivery/regras/espelhoDoDelivery";
+import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
-import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
-import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
+import { MOTIVO_ESPERA_O_CAIXA, clienteEsperaAConta, esperaOCaixa, faltaRefazer, semAMarcaDaConta, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
+import { comASoltaJaFeita, refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
+import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
+import { esperaOPassoAnterior } from "@/features/comandas/regras/transferenciaNaFila";
+import { destinoRecusou, esperar, semAComanda } from "@/features/comandas/dados/comandaQueSaiu";
+import { recusaPelaMensalidade } from "@/features/caixa/regras/esperaDaFila";
 import { assinaturaAtivaNoBanco } from "@/features/assinatura/dados/assinatura";
 import { separarCampos, COLUNAS_REPLAY_PENDING } from "@/lib/camposPermitidos";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { isErroDeRede } from "@/lib/offline/rede";
 
-const COLUNAS_COMANDA = "id,comanda,items,status,note,total,garcom,created_by,created_at,updated_at,mesa,apelido,cliente_id,cliente_nome";
-
 export { MOTIVO_ESPERA_O_CAIXA };
+export { buscarComandaAbertaPorNumero } from "@/features/comandas/dados/comandaPorNumero";
 
 /**
  * O banco não deixa o garçom apagar comanda nem tirar item já lançado (rodada 342, migration 20270521), e
@@ -37,12 +41,19 @@ const esperaQuemPode = (resposta) => {
  * Entrou no aparelho quem pode: o que esperava por ele volta a subir na próxima passada da fila.
  *
  * @param {string|null|undefined} tenant o estabelecimento de quem entrou: a operação de outro continua parada
+ * @returns {object[]} as soltas agora, para a tela, que mostrava as comandas sem elas
  */
 export function soltarOQueEsperaOCaixa(tenant) {
-  if (!tenant) return;
-  for (const op of filaOffline.listar()) {
-    if (esperaOCaixa(op) && op.__tenant === tenant) filaOffline.atualizarPorUid(op.uid, { retida: null });
+  if (!tenant) return [];
+  const soltas = filaOffline.listar().filter((op) => esperaOCaixa(op) && op.__tenant === tenant);
+  for (const solta of soltas) {
+    filaOffline.atualizarPorUid(solta.uid, { retida: null });
+    // Ela sobe antes do que foi lançado na comanda enquanto esperava, e isso partiu da lista sem ela.
+    const ops = filaOffline.listar();
+    const depois = ops.slice(ops.findIndex(({ uid }) => uid === solta.uid) + 1).filter((op) => op.tipo === "update_itens" && op.id === solta.id);
+    filaOffline.atualizarVarios(new Map(depois.map((op) => [op.uid, comASoltaJaFeita(op, solta) ?? {}])));
   }
+  return soltas.map((op) => ({ ...op, retida: null }));
 }
 
 export function listarComandas(colunas) {
@@ -62,8 +73,12 @@ export function regravarComanda(linha) {
   return supabase.from("pending").upsert(linha, { onConflict: "id", ignoreDuplicates: true });
 }
 
+/**
+ * A mudança numa comanda que já saiu das abertas volta sem erro e sem mudar nada (rodada 348): `count` diz quantas
+ * linhas mudaram, e zero é ela.
+ */
 export function atualizarComanda(id, campos) {
-  return supabase.from("pending").update(campos).eq("id", id);
+  return supabase.from("pending").update(campos, { count: "exact" }).eq("id", id);
 }
 
 /** Código do erro da exclusão que não tirou nenhuma linha do banco. */
@@ -108,14 +123,24 @@ const querSaberDaSobra = new Set();
 /**
  * Avisa quando uma exclusão que esperou na fila deixou a comanda aberta, com o que entrou nela depois.
  * Quem fez a exclusão já a tinha tirado da tela, e o tempo real não põe de volta comanda que a tela não tem.
+ * E quando o banco não aceita deste login o que a tela já mostrava feito: a comanda está como veio (rodada 348).
  *
- * @param {(aviso: { comanda: object, tenant: string|null }) => void} fn `tenant`: o da operação na fila
+ * @param {(aviso: { comanda: object, tenant: string|null, parada?: string }) => void} fn `tenant`: o da operação na fila.
+ *   `parada`: o uid da que vai esperar o caixa, e que não vale para a tela
  * @returns {() => void} para de avisar
  */
 export function aoSobrarComanda(fn) {
   querSaberDaSobra.add(fn);
   return () => { querSaberDaSobra.delete(fn); };
 }
+
+/** A operação que o banco não aceitou deste login vai esperar o caixa: a tela volta a mostrar a comanda como o banco a tem. */
+const comoEstaNoBanco = async ({ uid, id, __tenant = null }, resposta) => {
+  if (resposta.error?.motivoGuardada !== MOTIVO_ESPERA_O_CAIXA) return resposta;
+  const { data: comanda } = await supabase.from("pending").select(COLUNAS_COMANDA).eq("id", id).maybeSingle();
+  if (comanda) for (const fn of querSaberDaSobra) fn({ comanda, tenant: __tenant, parada: uid });
+  return resposta;
+};
 
 /**
  * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`). Ela pode ter esperado horas: a
@@ -132,30 +157,89 @@ export async function excluirComanda(op) {
   const naFila = () => filaOffline.listar();
   // Sem a trava entre abas do navegador, outra aba pode ter mandado esta operação e tirado da fila no meio desta
   // passada. Não há mais o que apagar: a comanda que está lá agora é a do cliente seguinte (ajuste 3 da revisão).
+  // Nem a que esvaziaria a origem de uma transferência que não aconteceu (rodada 348). E a conta cobrada depois de uma
+  // transferência, da comanda que perde os itens ou da que os recebe, sai depois dela, e do que foi lançado nesse meio tempo: na
+  // frente, o que já foi pago voltaria para a comanda.
   if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
-  if (!Array.isArray(op.linhas)) return apagarComanda(op.id);
+  if (esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
+  if (!Array.isArray(op.linhas)) return comoEstaNoBanco(op, await apagarComanda(op.id));
   const resposta = await excluirComandaConferida(op.id, { linhas: op.linhas, chave: op.uid });
+  // Antes de avisar: do que sobrou, a tela não tira a conta outra vez.
+  if (!resposta.error) filaOffline.atualizarPorUid(op.uid, { subiu: true });
   if (resposta.sobrou) {
     // Com outra exclusão da mesma comanda atrás desta, o que sobrou já foi cobrado também.
     const agora = naFila();
     const cobradaDeNovo = agora.slice(agora.findIndex(({ uid }) => uid === op.uid) + 1).some((o) => o.tipo === "delete" && o.id === op.id);
     if (!cobradaDeNovo) for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: op.__tenant ?? null });
   }
-  return resposta;
+  return comoEstaNoBanco(op, resposta);
 }
 
 /**
  * TD013, gravação atômica dos itens: o Postgres lê, mescla e grava numa
  * transação só, com a linha travada (migration 20261202). `baseUids` são os
  * uids do snapshot de onde a tela derivou `items`.
+ *
+ * `data` nulo, sem erro, não é gravado: o banco não achou a comanda, que já saiu das abertas (rodada 348). Quem chama
+ * confere o que houve (`dados/comandaQueSaiu.js`).
  */
 export async function gravarItensComanda({ id, items, baseUids, total }) {
+  const vao = semAMarcaDaConta(items, filaOffline.listar(), id);
+  const mudou = Array.isArray(vao) && vao.some((i, n) => i !== items[n]);
   return esperaQuemPode(await supabase.rpc("gravar_itens_comanda", {
     p_id: id,
-    p_items: items,
+    p_items: vao,
     p_base_uids: baseUids,
-    p_total: total,
+    p_total: mudou && total != null ? totalItensAtivos(vao) : total,
   }));
+}
+
+/** A recusa que tira a operação da fila: não é a rede, nem a mensalidade, nem algo que espera uma pessoa. */
+const recusadaDeVez = (error) => Boolean(error) && !isErroDeRede(error) && !error.manterNaFila && !error.guardarNaFila
+  && !error.pararNaMensalidade && !recusaPelaMensalidade(error);
+const ESPERA_O_PASSO = "uma gravação de antes desta comanda ainda não teve resposta";
+
+/**
+ * A operação que o banco aceitou fica anotada nela mesma (`subiu`). Ela só sai da fila no fim da passada, e até lá não vai de
+ * novo, não segura as de trás e não conta mais na tela: o que outro aparelho mudar depois dela é o que vale.
+ */
+const anotarSeSubiu = ({ uid }, resposta) => {
+  if (!resposta.error) filaOffline.atualizarPorUid(uid, { subiu: true });
+  return resposta;
+};
+
+const querSaberDoQueGravou = new Set();
+/**
+ * Avisa o que o banco gravou quando uma operação de itens da fila sobe. Nem sempre é o que ela pedia: ele mescla o que outro
+ * aparelho fez, e a tela ficava com o pedido até outra coisa mexer na comanda (rodada 348).
+ *
+ * @param {(aviso: { id: string, items: object[], total: number|null, tenant: string|null }) => void} fn
+ * @returns {() => void} para de avisar
+ */
+export function aoGravarDaFila(fn) {
+  querSaberDoQueGravou.add(fn);
+  return () => { querSaberDoQueGravou.delete(fn); };
+}
+
+/**
+ * O reenvio dos itens. A operação é lida da fila na hora, e não da lista do começo da passada: uma transferência que não
+ * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma comanda sobem na ordem, e
+ * os passos de uma transferência também (`esperaOPassoAnterior`).
+ *
+ * @param {object} daPassada a operação `update_itens` da fila
+ */
+export async function reenviarItensComanda(daPassada) {
+  const ops = filaOffline.listar();
+  const naFila = ops.find(({ uid }) => uid === daPassada.uid);
+  const { transferencia } = daPassada;
+  if (naFila?.subiu || (transferencia && !naFila)) return { error: null };
+  if (naFila && esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
+  const op = naFila ?? daPassada;
+  const { gravado, ...resposta } = await enviarItensDaFila(op);
+  if (transferencia?.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(op, resposta);
+  anotarSeSubiu(op, resposta);
+  if (gravado) for (const fn of querSaberDoQueGravou) fn({ id: op.id, ...gravado, tenant: op.__tenant ?? null });
+  return comoEstaNoBanco(op, resposta);
 }
 
 /**
@@ -166,31 +250,58 @@ export async function gravarItensComanda({ id, items, baseUids, total }) {
  * é refeita sobre a comanda de agora, para tirar só o que ela tirou. A refeita fica na fila antes de ir ao banco, e
  * uma vez só por espera: se a resposta se perde, a mesma lista vai de novo, e nada sai duas vezes.
  *
+ * A comanda que outro aparelho já fechou não recebe nada, e o pedido não sai da fila calado (rodada 348): `semAComanda`.
+ *
  * @param {object} op a operação `update_itens` da fila
+ * @returns {Promise<{ error: object|null, gravado?: { items: object[], total: number|null } }>} `gravado`: a comanda como ficou
  */
-export async function reenviarItensComanda(op) {
-  const esperas = Number(op.guardadaPorMotivo?.[MOTIVO_ESPERA_O_CAIXA]) || 0;
+async function enviarItensDaFila(op) {
   let gravacao = op;
-  if (esperas > (op.refeitaNaEspera ?? 0)) {
+  if (faltaRefazer(op)) {
     const { data, error } = await lerItensDaComanda(op.id);
     if (error) return { error };
     const refeita = refazerGravacaoQueEsperou(op, data?.items);
     if (refeita) {
       gravacao = { ...op, ...refeita };
-      filaOffline.atualizarPorUid(op.uid, { ...refeita, refeitaNaEspera: esperas });
+      filaOffline.atualizarPorUid(op.uid, { ...refeita, refeitaNaEspera: vezesQueEsperou(op) });
     }
   }
   const { items, baseUids = [], total = null } = gravacao;
   const res = await gravarItensComanda({ id: op.id, items, baseUids, total });
   let error = res?.error ?? null;
+  let achou = res?.data != null;
   // Banco sem a função (migration 20261202 não aplicada): grava como antes.
   if (error?.code === "PGRST202" || error?.code === "42883") {
-    ({ error } = await atualizarComanda(op.id, { items, ...(total == null ? {} : { total }) }));
+    let count;
+    ({ error, count } = await atualizarComanda(op.id, { items, ...(total == null ? {} : { total }) }));
+    achou = count !== 0;
   }
   if (error) return { error };
+  if (!achou) return semAComanda(gravacao);
+  const { items: ficaram, total: ficou = null } = res?.data ?? {};
+  const gravado = Array.isArray(ficaram) ? { items: ficaram, total: ficou } : null;
   const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
-  if (Object.keys(campos).length === 0) return { error: null };
-  return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+  if (Object.keys(campos).length === 0) return { error: null, gravado };
+  const { error: naoMudou = null } = await atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+  return { error: naoMudou, gravado };
+}
+
+/**
+ * A mudança de mesa, de nome ou de cliente feita sem internet, no reenvio da fila. A das versões antigas do app levava
+ * também a lista inteira de itens, e na comanda que já fechou ela não pode sair calada (rodada 348). A fila mora no
+ * navegador, que deixa qualquer um editá-la: os campos são filtrados outra vez na saída. O cliente vinculado depois de uma
+ * conta paga aqui espera por ela (`clienteEsperaAConta`).
+ *
+ * @param {object} op a operação `update` da fila
+ */
+export async function reenviarMudancaDaComanda(op) {
+  if (op.subiu) return { error: null };
+  const ops = filaOffline.listar();
+  const antes = ops.slice(0, Math.max(0, ops.findIndex(({ uid }) => uid === op.uid)));
+  if (clienteEsperaAConta(op.changes, antes, op.id, op.__tenant)) return esperar(ESPERA_O_PASSO);
+  const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
+  const { error, count } = await atualizarComanda(op.id, campos);
+  return anotarSeSubiu(op, error || count !== 0 ? { error: error ?? null } : await semAComanda(op));
 }
 
 /**
@@ -198,10 +309,11 @@ export async function reenviarItensComanda(op) {
  * a passada de cada minuto (rodada 342, ajuste 3). Cada uma sai da fila quando o banco responde. A que falhar, por
  * qualquer motivo, fica com as seguintes para o reenvio de sempre, que é quem decide o destino da recusa. Antes da
  * primeira, a mesma pergunta que ele faz: com a mensalidade em atraso, o banco devolve a gravação sem erro e sem gravar.
+ * A da comanda que já fechou fica guardada para o aviso, e não segura as outras (rodada 348).
  *
  * @param {object[]} ops
  * @param {{ continuar?: () => boolean }} [quem] `continuar`: quem começou ainda está aqui, com o login dele
- * @returns {Promise<boolean>} todas chegaram ao banco
+ * @returns {Promise<boolean>} nenhuma ficou por mandar
  */
 export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
   const { data: emDia, error: semResposta } = await assinaturaAtivaNoBanco();
@@ -210,6 +322,7 @@ export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
     if (!continuar()) return false;
     // Como está na fila agora: a mesa pode ter mudado com o envio em curso (rodada 347).
     const { error } = await reenviarOpDaComanda(filaOffline.listar().find((atual) => atual.uid === op.uid) ?? op);
+    if (error?.motivoGuardada === COMANDA_FECHADA) continue;
     if (error) return false;
     filaOffline.removerPorUid(new Set([op.uid]));
   }
@@ -219,7 +332,7 @@ export async function enviarOpsDaComanda(ops, { continuar = () => true } = {}) {
 const reenviarOpDaComanda = (op) => {
   if (op.tipo === "insert") return regravarComanda(op.payload);
   if (op.tipo === "update_itens") return reenviarItensComanda(op);
-  return atualizarComanda(op.id, separarCampos(op.changes, COLUNAS_REPLAY_PENDING).campos);
+  return reenviarMudancaDaComanda(op);
 };
 
 /**
@@ -347,24 +460,4 @@ export function liberarTravaDaComanda(id, usuario) {
  */
 export function assinarComandas(aoMudar) {
   return assinarMudancas("pending-realtime", { table: "pending" }, aoMudar);
-}
-
-/**
- * A comanda aberta com este número, se existir (rodada 1.3 da revisão, D-09).
- * O PDV confere antes de gravar a comanda que acabou de abrir: outro aparelho
- * pode ter aberto o mesmo número no meio tempo.
- *
- * O espelho do pedido do delivery (`ehComandaDeDelivery`) não conta: ele se
- * chama "Delivery <n>" ou "Retirada <n>", e a comanda digitada no salão com
- * esse nome mandava os itens para ele, que o banco não deixa mudar (20270513).
- * Por isso a leitura traz as abertas com o número e pula o espelho aqui, em vez
- * de pedir uma só (integração das rodadas 330 a 336, resíduo 6 da rodada 335).
- *
- * @returns {Promise<{ data: object|null, error: object|null }>}
- */
-export async function buscarComandaAbertaPorNumero(numero) {
-  const { data, error } = await supabase.from("pending").select(COLUNAS_COMANDA)
-    .eq("comanda", String(numero)).neq("status", "closed");
-  if (error) return { data: null, error };
-  return { data: (Array.isArray(data) ? data : []).find((c) => !ehComandaDeDelivery(c)) ?? null, error: null };
 }

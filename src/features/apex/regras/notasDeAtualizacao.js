@@ -20,6 +20,23 @@ export const TIPOS_DE_NOTA = {
 
 export const NOTAS_DE_ATUALIZACAO = [
   {
+    data: "2027-01-01",
+    titulo: "O pedido lançado numa comanda que outro aparelho já fechou não se perde mais",
+    itens: [
+      { tipo: "corrigido", texto: "Se outro aparelho fechar a comanda enquanto você lança, o sistema avisa e o pedido continua no carrinho. Antes ele dizia que tinha enviado, e o pedido se perdia." },
+      { tipo: "novo", texto: "Pedido feito sem internet numa comanda que já tinha sido fechada: agora aparece um aviso, no celular e no computador, para lançar de novo ou descartar." },
+      { tipo: "novo", texto: "Se a comanda da tela já for de outro cliente, a Frente de Caixa diz de quem ela é e leva o pedido para a comanda certa, sem digitar de novo." },
+      { tipo: "melhoria", texto: "No celular do garçom, o pedido em espera de uma comanda que fechou espera você decidir, e não vai mais junto com os outros." },
+      { tipo: "corrigido", texto: "Transferência feita sem internet para uma comanda que já tinha sido fechada: os itens continuam onde estavam, e o sistema avisa." },
+      { tipo: "corrigido", texto: "Com a internet oscilando, lançar numa comanda logo depois de transferir itens dela não traz mais os itens de volta para a conta." },
+      { tipo: "corrigido", texto: "Cancelar um item com a senha cancela sempre o item que a janela mostra, mesmo se a comanda mudar enquanto ela está aberta." },
+      { tipo: "melhoria", texto: "A mudança de mesa feita na Frente de Caixa também fica no histórico de ações." },
+      { tipo: "corrigido", texto: "No celular do garçom, o pedido em espera de uma comanda que já é de outro cliente para e pergunta antes de ir, e um segundo toque por impaciência não põe mais o pedido na conta de outra pessoa." },
+      { tipo: "corrigido", texto: "O cliente vinculado a uma comanda logo depois de a internet voltar não se perde mais." },
+      { tipo: "interno", texto: "As correções da nota fiscal foram juntadas com as novidades de hoje. Nelas, o caixa confere ao abrir se o estabelecimento emite nota, e sem internet não pergunta o CPF a quem não emite." },
+    ],
+  },
+  {
     data: "2026-12-31",
     titulo: "Um Chope sem gelo e um normal no mesmo pedido, e a observação do cliente não sai sem querer",
     itens: [

@@ -32,6 +32,8 @@ import { gruposParaPonte, produtosParaPonte } from "@/features/ponte/regras/cata
 import { memoriaDaPonte } from "@/features/ponte/regras/memoriaDaPonte";
 import { estabelecimentoDoToken } from "@/lib/tokenSessao";
 import { lerTokenAuthLocal, tokenLocalDoEstabelecimento } from "@/utils/session";
+import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { resumoErro } from "@/lib/observabilidade";
 
 const INTERVALO_MS = 5000;
 const SNAPSHOT_MIN_MS = 60 * 1000; // catálogo reenviado no máximo a cada 60s
@@ -460,7 +462,8 @@ export function usePonteLocal({ ativo, products, pending, addPending, updatePend
             : await estadoRef.current.addPending(encaixe.order);
           if (erroGravar) {
             // Não confirma — a ponte segura o pedido e tentamos de novo.
-            console.error("[ponte] falha ao gravar pedido do Palm:", erroGravar);
+            // A comanda que outro aparelho fechou é do dia a dia, e a frase dela tem o nome de um cliente (rodada 348).
+            if (erroGravar.code !== COMANDA_FECHADA) console.error("[ponte] falha ao gravar pedido do Palm:", resumoErro(erroGravar));
             continue;
           }
 

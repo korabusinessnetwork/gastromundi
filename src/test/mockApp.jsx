@@ -107,6 +107,9 @@ function criarValorDoMock(overrides) {
     adquirirTrava: vi.fn(() => Promise.resolve({ ok: true })),
     liberarTrava: vi.fn(() => Promise.resolve({ error: null })),
     renovarTrava: vi.fn(() => Promise.resolve({ ok: true })),
+    // Rodada 348: por que a comanda da tela sumiu da lista. Por padrão, porque fechou mesmo.
+    conferirSeFechou: vi.fn(() => Promise.resolve({ fechou: true, aberta: null })),
+    porNaLista: vi.fn(),
     addProduct: vi.fn(),
     updateProduct: vi.fn(),
     removeProduct: vi.fn(),

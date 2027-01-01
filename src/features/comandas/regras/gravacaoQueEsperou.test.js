@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { refazerGravacaoQueEsperou } from "./gravacaoQueEsperou";
+import { comASoltaJaFeita, refazerGravacaoQueEsperou } from "./gravacaoQueEsperou";
 import { linhasConhecidas, oQueATelaConhecia } from "./comandaItens";
 
 // Rodada 342, ajuste 3 (R-1). O caixa transfere sem internet e sai, e um garçom entra no aparelho: a gravação da
@@ -74,5 +74,27 @@ describe("a gravação que esperou o caixa, refeita sobre a comanda de agora", (
     expect(refeita(gravacao([CERVEJA, semUid], [CERVEJA]), [CERVEJA])).toBeNull();
     expect(refeita(gravacao([CERVEJA, BATATA], [CERVEJA]), [CERVEJA, semUid])).toBeNull();
     expect(refeita(gravacao([CERVEJA], []), undefined)).toBeNull();
+  });
+});
+
+// Rodada 348, ajuste das revisões finais (seção 21 do spec). O garçom lançou sem internet, na comanda como o banco a tem, com a
+// transferência do caixa parada. Ela volta a valer e sobe antes: a lista dele traria de volta o que ela tirou.
+describe("o que foi lançado enquanto ela esperava, quando ela volta a valer", () => {
+  const solta = gravacao([CERVEJA, BATATA], [{ ...CERVEJA, qty: 2 }]);
+  const como = (r) => r && [resumo(r), r.baseUids, r.base.map(({ uid, qty }) => `${uid}×${qty}`), r.total];
+
+  it("passa a partir da comanda já sem o que ela tirou", () => {
+    expect(como(comASoltaJaFeita(gravacao([CERVEJA, BATATA], [CERVEJA, BATATA, PICANHA]), solta))).toEqual(["Cerveja×2 | Picanha×1", ["u1"], ["u1×2"], 152.2]);
+    expect(comASoltaJaFeita(gravacao([CERVEJA, BATATA], [CERVEJA, BATATA, PICANHA], { total: null }), solta).total).toBeNull();
+    // O que outro aparelho somou na linha que ela levou inteira continua lá, e continua conhecido.
+    const maisUma = { ...BATATA, qty: 2 };
+    expect(como(comASoltaJaFeita(gravacao([CERVEJA, maisUma], [CERVEJA, maisUma, PICANHA]), solta))).toEqual(["Cerveja×2 | Batata×1 | Picanha×1", ["u1", "u2"], ["u1×2", "u2×1"], 172.2]);
+  });
+
+  it("a que já partiu dela feita não muda, nem a que não diz o que conhecia", () => {
+    const semABatata = { ...CERVEJA, qty: 2 };
+    expect(comASoltaJaFeita(gravacao([semABatata], [semABatata, PICANHA]), solta)).toBeNull();
+    expect(comASoltaJaFeita(gravacao([CERVEJA, BATATA], [CERVEJA, BATATA, PICANHA], { base: undefined }), solta)).toBeNull();
+    expect(comASoltaJaFeita(gravacao([], [PICANHA], { baseUids: undefined }), solta)).toBeNull();
   });
 });

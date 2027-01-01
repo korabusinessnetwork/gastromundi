@@ -57,6 +57,12 @@ describe("guarda de envio do computador (rodada 334, TD086)", () => {
     expect(pedidosPorEnviar(ops, { tenant: "t1", cargo: "caixa" })).toBe(3);
   });
 
+  // Rodada 348: o pedido que chegou depois de a comanda fechar espera uma pessoa resolver no aviso.
+  it("nem o que está guardado porque a comanda já tinha fechado", () => {
+    const guardado = { tipo: "update_itens", id: "c5", __tenant: "t1", retida: { motivo: "comanda_fechada" } };
+    expect(pedidosPorEnviar([guardado], { tenant: "t1", cargo: "caixa" })).toBe(0);
+  });
+
   // Integração da rodada 342: a comanda que o banco recusou ao garçom espera um caixa entrar neste aparelho.
   it("a comanda que espera o caixa também não conta: continuar no sistema não a faria subir", () => {
     const parada = { tipo: "delete", id: "c5", __tenant: "t1", retida: { motivo: MOTIVO_ESPERA_O_CAIXA } };

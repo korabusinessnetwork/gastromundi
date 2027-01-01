@@ -1,3 +1,21 @@
+## Rodada 348: o pedido lançado numa comanda que outro aparelho já fechou não some calado, 2027-01-01
+- TD121, defeito antigo achado na revisão da 342. O banco não acha a comanda e devolve nulo, e o app dizia que tinha lançado. Agora ele
+  pergunta de quem é a comanda, o pedido não sai da tela, e o que subiu tarde da fila fica guardado, com aviso.
+- A rodada mais longa até aqui: cinco revisões seguidas acharam defeito de dinheiro, quase sempre criado pelo ajuste anterior, e a sexta
+  aprovou. O que fez diferença no fim foi o sorteio ao acaso ligado a um Postgres com as funções de verdade. O banco de mentira dos
+  testes não imitava a trava, o eco do tempo real nem as marcas da transferência, e por isso a suíte passava com a conta errada. Ele
+  agora imita os três.
+- A regra que ficou: a tela é a comanda do banco com a fila deste aparelho por cima, pela mesma conta que o banco fará.
+- A segurança, no fim: nada crítico, alto nem médio. Sete baixos, quatro fechados na integração com teste visto falhando antes (um deles de
+  dinheiro, provado num Postgres), e três no backlog.
+- Junta na `main` depois das rodadas 347, 349 e 350, que nasceram depois dela. Fecha também a TD123 e a TD128. Oito itens novos no backlog
+  (TD129 a TD136) e uma decisão do dono na pendência BC. Verificação na integração: ver o PR.
+
+## Merge da rodada 350, 2026-12-31
+- Verificação da integração: lint, build e 6.880 testes das pastas tocadas, na máquina local (dois repetidos sozinhos: um editado durante a
+  passada, outro por tempo); a suíte completa, verde no CI do PR #375. Sem banco. Mesclado pela regra de rodada terminada em 140561b3;
+  deploy 8977324768. Duas perguntas ao dono na pendência BB.
+
 ## Rodada 350: no celular, o item montado de novo leva a observação junto, 2026-12-31
 - Decisão do dono (073, item 3). O item que trava porque a escolha acabou ganhou o Montar de novo, no carrinho, no lançamento e na espera: a
   mesma folha da grade, e o novo na mesma linha, com a quantidade e as observações, pelo preço de agora.
