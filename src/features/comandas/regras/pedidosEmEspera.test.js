@@ -41,6 +41,21 @@ describe("adicionarEspera", () => {
     expect(adicionarEspera(fila, { comanda: "7", items: [item("b", 5)] })[0].daComanda).toEqual({ mesa: "8", apelido: "" });
   });
 
+  // Ajuste das revisões finais da rodada 348: a de antes é de uma comanda que já fechou, e a nova, da que está com o número agora.
+  // Juntas, elas continuam sendo da primeira: o envio para e pergunta, em vez de pôr as duas na conta do outro cliente.
+  it("a espera de uma comanda não passa a ser da seguinte com o mesmo número", () => {
+    const [juntas] = adicionarEspera(
+      [{ comanda: "7", items: [item("a", 10)], daComanda: { id: "c7", mesa: "5", apelido: "" } }],
+      { comanda: "7", items: [item("b", 5)], daComanda: { id: "c7b", mesa: "8", apelido: "Ana" } },
+    );
+    expect(juntas.daComanda).toEqual({ id: "c7", mesa: "5", apelido: "" });
+    // Da mesma comanda, vale a mesa de agora; e a que não sabia qual era passa a saber.
+    for (const antes of [{ id: "c7b", mesa: "5", apelido: "" }, { mesa: "5", apelido: "" }]) {
+      expect(adicionarEspera([{ comanda: "7", items: [], daComanda: antes }], { comanda: "7", items: [item("b", 5)], daComanda: { id: "c7b", mesa: "8", apelido: "Ana" } })[0].daComanda)
+        .toEqual({ id: "c7b", mesa: "8", apelido: "Ana" });
+    }
+  });
+
   it("adiciona comanda nova no fim da fila", () => {
     const fila = adicionarEspera([], criarEspera({ comanda: "1", items: [item("a", 10)] }));
     expect(fila).toHaveLength(1);

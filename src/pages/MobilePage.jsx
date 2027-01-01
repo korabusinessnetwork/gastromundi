@@ -27,6 +27,7 @@ import {
   removerEspera, itensParaMostrar, totalEspera, resumoEsperas
 } from "@/features/comandas/regras/pedidosEmEspera";
 import { avisoDaEsperaLevada, textoDaListaGuardada } from "@/features/comandas/regras/esperasGuardadas";
+import { fraseDaParada, textoDePorNaComanda, vaiNoLote } from "@/features/comandas/regras/esperaParada";
 import { avisoDoCardapioMudado } from "@/features/comandas/regras/pedidoConferido";
 import { observacoesDoItem } from "@/features/comandas/regras/observacaoDoItem";
 import { nomeTrava } from "@/features/comandas/regras/comandaLock";
@@ -306,7 +307,11 @@ export default function MobilePage() {
     nome: esp.comanda,
     itensTexto: itensParaMostrar(esp.items).map(textoItemEspera).join(", "),
     total: totalEspera(esp),
-    erro: esp.erro,
+    erro: vaiNoLote(esp) ? esp.erro : fraseDaParada(esp),
+    parada: vaiNoLote(esp) ? null : {
+      botao: textoDePorNaComanda(esp), deOutro: Boolean(esp.aberta),
+      andamento: tela.esperaParada.andamento?.comanda === esp.comanda ? tela.esperaParada.andamento.texto : null,
+    },
     aviso: avisoDaEsperaLevada(esp),
     mudancas: esp.mudancas,
   }));
@@ -334,8 +339,8 @@ export default function MobilePage() {
       ? existeLanc
         ? "Abrir Comanda"
         : "Criar Comanda"
-      : esperas.length > 0
-      ? `Revisar e lançar todos (${esperas.length + 1})`
+      : esperas.some(vaiNoLote)
+      ? `Revisar e lançar todos (${esperas.filter(vaiNoLote).length + 1})`
       : existeLanc
       ? "Adicionar à Comanda"
       : "Criar e Lançar";
@@ -582,6 +587,9 @@ export default function MobilePage() {
         onEnviarTodos={enviarEsperas}
         onTirar={tirarDaEspera}
         onMontar={montarDeNovo.daEspera}
+        onPor={tela.esperaParada.porNaComanda}
+        onTrocar={tela.esperaParada.trocar}
+        verTroca={tela.esperaParada.verTroca}
         enviando={salvando}
         conferindo={conferindoEsperas}
         guardado={{ ok: esperasGuardadas, texto: textoDaListaGuardada(esperasGuardadas) }}
@@ -612,17 +620,15 @@ export default function MobilePage() {
           // estar defasado de lançamentos de outro dispositivo.
           const o = orderDetalhe;
           if (!o) return { error: null };
-          const anteriores = Array.isArray(o.items) ? o.items : [];
-          const alvo = anteriores[indice];
-          const pedido = pedidoDoItem(anteriores, indice);
-          if (!pedido || alvo?.cancelado) return { error: null }; // nada a cancelar
+          const alvo = Array.isArray(o.items) ? o.items[indice] : null;
           // TD036: o banco confere a senha e cancela no mesmo passo, guarda
-          // quem autorizou e devolve a lista, que a folha mostra já.
-          const resultado = await cancelarItensComSenha(o, [pedido], { motivo, senha });
+          // quem autorizou e devolve a lista, que a folha mostra já. Sem a linha
+          // na comanda, a recusa vem de `cancelarItensComSenha`, com a frase.
+          const resultado = await cancelarItensComSenha(o, [pedidoDoItem(o.items, indice)], { motivo, senha });
           if (resultado.error) {
-            // Outro aparelho mexeu no item ou fechou a comanda: o aviso sai
-            // aqui, porque o pop-up fecha. As outras recusas o pop-up mostra.
-            if (["item_mudou", "comanda_fechada"].includes(resultado.error.code)) setToast(resultado.error.message);
+            // Outro aparelho fechou a comanda: a folha fecha, e o aviso sai
+            // aqui. As outras recusas quem mostra é a folha.
+            if (resultado.error.code === "comanda_fechada") setToast(resultado.error.message);
             return { error: resultado.error };
           }
           logAction(currentUser?.username, "item:cancelar", {

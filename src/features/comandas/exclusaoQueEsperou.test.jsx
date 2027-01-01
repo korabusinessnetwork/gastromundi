@@ -298,17 +298,23 @@ describe("o que espera o caixa não para a lista do garçom", () => {
 // Ajuste 2 da revisão: a mesma comanda cobrada duas vezes sem internet. A segunda exclusão subia com as
 // linhas da primeira, o banco respondia "já aconteceu", e a Picanha paga ficava aberta para cobrar de novo.
 describe("duas exclusões da mesma comanda na fila", () => {
-  it("cada uma leva o que ela conhecia, e a comanda paga pela segunda vez sai", async () => {
+  // Desde o ajuste das revisões finais da rodada 348, a tela do caixa que entra já mostra só a Picanha: com a Cerveja, que foi
+  // paga, ele a cobraria outra vez. A fila de quem atualizou o app no meio ainda pode ter a segunda com as duas linhas.
+  it.each([
+    ["só o que a tela mostra agora", undefined],
+    ["as duas linhas, da versão de antes do app", { linhas: [CERVEJA, PICANHA] }],
+  ])("cada uma leva o que ela conhecia, e a comanda paga pela segunda vez sai: %s", async (_oQue, opcoes) => {
     banco.online = true;
     await trocarPara(GARCOM);
     await act(async () => { await app.current.updatePending("c5", { items: [CERVEJA, PICANHA], total: 168 }, { baseItems: [CERVEJA] }); });
     // O caixa entra, e a internet cai antes de a exclusão subir. Ele cobra a 5 de novo, com a Picanha.
     banco.semRedeNaExclusao = true;
     await trocarPara(CAIXA);
-    expect(naTela().items).toHaveLength(2);
+    expect(naTela()).toMatchObject({ items: [PICANHA], total: 120 });
     await rede(false);
-    await act(async () => { await app.current.removePending("c5"); });
+    await act(async () => { await app.current.removePending("c5", opcoes); });
     expect(naFila()).toEqual(["delete", "delete"]);
+    expect(filaOffline.listar()[1].linhas.map(({ name }) => name)).toEqual(opcoes ? ["Cerveja", "Picanha"] : ["Picanha"]);
 
     banco.semRedeNaExclusao = false;
     await rede(true);

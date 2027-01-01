@@ -259,6 +259,12 @@ export const supabaseFalso = {
       banco.gravacoes.push({ tabela: "pending", operacao: "delete", linha: null, tenant: eu?.tenant ?? null, quem: eu?.sub ?? null });
       return { data: { saiu: true, comanda: null }, error: null };
     }
+    // Rodada 348: a gravação de itens devolve a lista gravada, ou nulo quando a comanda não está aberta.
+    if (nome === "gravar_itens_comanda") {
+      const abertas = [...(banco.tabelas[eu?.tenant]?.pending ?? []), ...banco.gravacoes.filter((g) => g.tabela === "pending" && g.tenant === eu?.tenant).map((g) => g.linha)];
+      const achou = abertas.some((c) => c?.id === args.p_id);
+      return { data: achou ? { items: args.p_items, total: args.p_total, houve_mescla: false } : null, error: null };
+    }
     if (nome === "sincronizar_status_assinatura") return { data: "ativo", error: null };
     return { data: null, error: null };
   }),

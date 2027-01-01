@@ -130,6 +130,15 @@ describe("MobilePage, excluir item da comanda", () => {
     expect(screen.getByRole("dialog", { name: "Excluir item" })).toBeInTheDocument();
   });
 
+  // Uma quantidade que não é número, que só a API grava, trava a conta inteira: ela tem de poder sair daqui.
+  it("a quantidade que não dá para ler não é quantidade que mudou: o toque vai ao banco", async () => {
+    montar([{ ...CERVEJA, qty: "três" }, BATATA]);
+    abrirDetalheDaComandaSete();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir Cerveja" }));
+    await confirmarExclusao();
+    expect(cancelarItensComSenha.mock.calls[0][1]).toEqual([{ uid: "i1", qty: expect.anything() }]);
+  });
+
   it("item que mudou em outro aparelho: o pop-up fecha e o aviso diz o que houve", async () => {
     cancelarItensComSenha = vi.fn(() => Promise.resolve({
       error: { code: "item_mudou", message: "Este item já foi cancelado ou mudou em outro aparelho. A comanda foi atualizada, confira e tente de novo." },

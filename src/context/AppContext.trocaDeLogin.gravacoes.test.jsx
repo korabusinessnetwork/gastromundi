@@ -200,7 +200,7 @@ describe("o pedido do A não entra nas comandas do B (segundo ajuste da revisão
   it("a comanda que outro aparelho do A já tinha aberto recebe os itens quando o A volta, e não some no login do B", async () => {
     const app = await montar();
     await entrar(app, "gerente-a");
-    banco.tabelas[A].pending.push({ id: "comanda-do-palm", comanda: "55", mesa: "", items: [{ uid: "ja-tinha", name: "Suco do A", price: 10, qty: 1 }], status: "open", total: 10 });
+    banco.tabelas[A].pending.push({ id: "comanda-do-palm", tenant_id: A, comanda: "55", mesa: "", items: [{ uid: "ja-tinha", name: "Suco do A", price: 10, qty: 1 }], status: "open", total: 10 });
     const lancar = await PELA_TELA["do celular"](app, "55");
     // A leitura simulada devolve a primeira linha: só a comanda 55 interessa aqui.
     banco.tabelas[A].pending = banco.tabelas[A].pending.filter((c) => c.comanda === "55");

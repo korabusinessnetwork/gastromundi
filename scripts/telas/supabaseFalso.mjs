@@ -442,6 +442,11 @@ async function responder(route) {
       })));
     }
     if (funcao === "gestao_ativa_no_cadastro") return json(route, 200, true);
+    // Rodada 348: a comanda aberta devolve a lista gravada. O nulo é a que já fechou, e o app não o lê mais como gravado.
+    if (funcao === "gravar_itens_comanda") {
+      const { p_id: id, p_items: items, p_total: total } = JSON.parse(req.postData() || "{}");
+      return json(route, 200, tabelas.pending.some((c) => c.id === id) ? { items, total, houve_mescla: false } : null);
+    }
     return json(route, 200, null);
   }
 

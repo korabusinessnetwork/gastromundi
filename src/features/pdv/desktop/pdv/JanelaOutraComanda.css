@@ -1,0 +1,24 @@
+/* Rodada 348: a janela de lançar em outra comanda. A caixa, o campo e os botões são os das outras perguntas da Frente de
+   Caixa (PDVView.css); aqui só o que é dela. */
+.outra-comanda__icone {
+  border-color: color-mix(in srgb, var(--gm-accent) 27%, transparent);
+  background: color-mix(in srgb, var(--gm-accent) 9%, transparent);
+  color: var(--gm-accent);
+}
+
+.outra-comanda__numero {
+  min-height: 52px;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+}
+
+/* O nome de uma comanda pode ser comprido: o botão quebra a linha em vez de sair da janela. */
+.outra-comanda__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}

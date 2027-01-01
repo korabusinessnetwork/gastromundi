@@ -385,8 +385,8 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   Só preenche a que está vazia. Se só o banco sabia que ela estava em outra mesa, a folha da comanda diz qual ficou e que a digitada
   não valeu, e quem ia sair lê isso antes. O pedido em espera não leva de volta a mesa nem o apelido que eram da comanda: eles só
   valem para a comanda que a espera vier a abrir.
-- **A mudança feita pelo celular, com internet, fica no histórico de ações** (`comanda:mudar_mesa`), com a mesa de antes e a nova,
-  sem o apelido, que é nome de cliente. A feita sem internet não deixa registro, como o lançamento.
+- **A mudança feita com internet, pelo celular ou pela Frente de Caixa, fica no histórico de ações** (`comanda:mudar_mesa`), com a
+  mesa de antes e a nova, sem o apelido, que é nome de cliente. A feita sem internet não deixa registro, como o lançamento.
 - **Os Manuais abrem também no aviso Caixa fechado do celular**, com o mesmo filtro por cargo. Com o caixa fechado, o fim do artigo
   não oferece a tela do celular, que o aviso cobre; a do computador continua abrindo.
 - **O garçom não tira item já lançado sem a senha** (a parte dele na TD040): o banco recusa baixar quantidade ou preço, tirar
@@ -397,6 +397,37 @@ a comanda: alguém da equipe confere e lança**, sempre, sem opção de ir diret
   caixa, gerente ou administrador entrar ali, e até lá aparece aberta. Só sai o que o aparelho conhecia ao cobrar: o que foi
   lançado depois continua na comanda, para ser cobrado, sem o cliente nem o pedido de conta de quem já pagou. Até lá, o
   indicador do aparelho diz que há registros esperando.
+- **O pedido lançado numa comanda que outro aparelho já fechou não se perde** (rodada 348). O banco não recusa: ele não acha a
+  comanda e não grava. Com internet, a tela diz que a comanda foi fechada, o pedido continua no carrinho, e lançar de novo a abre.
+  Se ela já foi aberta de novo com o mesmo número, a tela diz de quem é antes de o pedido entrar nela. Mudar a mesa também diz que
+  nada foi gravado.
+- **Quando o número já é de outro cliente**, a Frente de Caixa mostra no alto do pedido de quem é a comanda, com o botão "Lançar em
+  outra comanda": a pessoa diz o número, e o pedido vai junto, com as observações. No celular, o pedido em espera de uma comanda que
+  fechou fica fora do "Enviar todos" até a pessoa pôr na comanda, trocar a comanda ou tirar da lista. Posto na que está aberta, ele
+  leva só os itens: a mesa e o nome do cliente de antes não vão junto. Trocada a comanda, vão a mesa e o nome que a pessoa escreveu
+  para aquele pedido, e não os da comanda de antes. Nas duas telas, o toque seguinte só vale para a comanda que a frase disse: se ela
+  mudou de mão nesse meio tempo, a frase muda e espera outro toque. O pedido em espera de uma comanda que mudou de mão também para na
+  lista e pergunta.
+- **O pedido feito sem internet que chega depois de a comanda fechar** fica guardado no aparelho, com um aviso no celular e no
+  computador: a comanda, os itens que faltaram, a hora e quem lançou. Antes, o app confere no arquivo se ele já tinha entrado.
+  "Lançar de novo" diz se vai abrir a comanda outra vez ou pôr o pedido na que está aberta com o mesmo número, e de quem ela é.
+  "Descartar" pergunta antes e fica no histórico de ações. Se o papel da cozinha já saiu, o aviso diz. Nada é lançado nem descartado
+  sozinho, porque o cliente pode já ter ido embora e o número pode estar com outro. Quem vê o aviso é quem entrar naquele aparelho, do
+  mesmo estabelecimento.
+- **A transferência feita sem internet para uma comanda que fechou não acontece.** Os itens continuam na comanda de onde iam sair, e o
+  aparelho mostra "Uma transferência não aconteceu". Se eles já tinham saído dela, o caixa ou a gerência põe de volta ou lança na
+  outra. Tirar da conta continua sendo só pelo cancelamento, com senha. O garçom que entrar naquele aparelho lê o quadro e chama o
+  caixa.
+- **A tela mostra a comanda como ela vai ficar.** Enquanto uma mudança feita sem internet espera na fila, as comandas aparecem já com
+  ela feita, neste aparelho, também depois que a internet volta. Quando ela sobe, a tela fica com o que o banco gravou. Com um garçom no
+  aparelho, a que só o caixa pode gravar espera, e as comandas aparecem como estão no banco até um caixa entrar. O que um aparelho faz nos itens de uma comanda chega ao banco na ordem
+  em que foi feito: com um pedido ainda guardado, o seguinte espera por ele, e cobrar, cancelar ou transferir também.
+- **A conta recebida sem internet não volta.** Até ela subir, no máximo um minuto depois de a internet voltar, o número já está livre
+  neste aparelho, e a comanda do cliente seguinte nasce nova. O que outro aparelho lançou na paga depois da conta aparece sozinho, para
+  ser cobrado, também quando ele soma na mesma linha, e o cliente vinculado a partir daí é o do cliente seguinte. Cancelar a comanda
+  inteira espera a conta subir.
+- **A senha cancela o que a janela mostra.** Se a comanda muda com a janela de cancelar aberta, ela mostra a linha como está agora. A
+  linha que saiu da comanda não é cancelada, e a janela fecha com a frase.
 - **O pedido lançado no celular sobe antes de os itens mudarem de comanda.** Enquanto ele não sobe, "Transferir itens" espera
   e diz por quê. A comanda que ainda não sabe se a transferência aconteceu não recebe pedido.
 - **A conta é somada de um jeito só**, na tela e no banco: item sem preço vale zero, sem quantidade vale um. Se um preço ou

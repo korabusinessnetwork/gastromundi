@@ -55,6 +55,9 @@ export function mesclarItensComanda({ base, propostos, banco }) {
 
 const linhas = (items) => (Array.isArray(items) ? items : []).filter(ehLinha);
 
+/** As chaves das transferências e da conta paga que já mudaram a quantidade desta linha, e que quem a manda já viu. */
+export const marcasDaLinha = ({ transferencias }) => (Array.isArray(transferencias) ? transferencias : []);
+
 /**
  * O que a tela conhecia da comanda, para o banco mesclar (`p_base_uids` de gravar_itens_comanda): o uid de
  * cada linha e, de cada transferência que ela já mostrava, "uid#chave". Com isto o banco sabe se a linha
@@ -68,7 +71,7 @@ export function oQueATelaConhecia(items) {
   const comUid = linhas(items).filter(({ uid }) => uid);
   return [
     ...comUid.map(({ uid }) => uid),
-    ...comUid.flatMap(({ uid, transferencias }) => (Array.isArray(transferencias) ? transferencias : []).map((chave) => `${uid}#${chave}`)),
+    ...comUid.flatMap((i) => marcasDaLinha(i).map((chave) => `${i.uid}#${chave}`)),
   ];
 }
 

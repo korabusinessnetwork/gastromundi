@@ -158,10 +158,11 @@ describe("a mesa na folha de lançar", () => {
 
   // Integração da rodada 347: a mesa e o apelido copiados da comanda só servem para a que a espera vier a abrir. Preenchendo a que
   // já existe, o apelido apagado voltava, e a comanda reaberta para outro cliente ganhava a mesa e o nome de quem já foi embora.
+  // Desde o ajuste das revisões finais da rodada 348, a reaberta também não ganha os itens: o envio para, e a tela pergunta.
   it.each([
-    ["o apelido que alguém apagou não volta", { ...SETE, apelido: "" }],
-    ["a comanda reaberta para outro cliente não ganha a mesa nem o nome do anterior", { ...comanda("7"), id: "OUTRA" }],
-  ])("a espera não preenche a comanda com o que era dela: %s", async (_qual, agora) => {
+    ["o apelido que alguém apagou não volta", { ...SETE, apelido: "" }, [["ORDEM7", ["items", "total"]]], []],
+    ["a comanda reaberta para outro cliente não ganha a mesa nem o nome do anterior", { ...comanda("7"), id: "OUTRA" }, [], ["Pôr na Comanda 7"]],
+  ])("a espera não preenche a comanda com o que era dela: %s", async (_qual, agora, gravou, pergunta) => {
     await montar();
     await abrirLancamento();
     digitarComanda("7");
@@ -169,7 +170,8 @@ describe("a mesa na folha de lançar", () => {
     await redesenhar({ pending: [agora, OITO] });
     await clicar(/1 pedido em espera/);
     await clicar(/Enviar todos/);
-    expect(updatePending.mock.calls.map(([id, mudou]) => [id, Object.keys(mudou).sort()])).toEqual([[agora.id, ["items", "total"]]]);
+    expect(updatePending.mock.calls.map(([id, mudou]) => [id, Object.keys(mudou).sort()])).toEqual(gravou);
+    expect(screen.queryAllByRole("button", { name: /^Pôr na Comanda/ }).map((b) => b.textContent)).toEqual(pergunta);
   });
 
   it("o que a pessoa escreveu na espera continua preenchendo o que está vazio", async () => {

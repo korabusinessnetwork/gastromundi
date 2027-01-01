@@ -39,10 +39,13 @@ import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
+import AvisoPedidosGuardados from "@/features/comandas/componentes/AvisoPedidosGuardados";
+import AvisoDasTransferencias from "@/features/comandas/componentes/AvisoDasTransferencias";
 import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe, LOGIN_ENCERRADO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaFila";
 import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
 import AvisoInternetVoltou from "@/components/shared/AvisoInternetVoltou";
+import PilhaDeAvisos from "./PilhaDeAvisos";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import PonteLocalBridge from "@/components/shared/PonteLocalBridge";
@@ -103,7 +106,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O offline (rede, fila, notas pendentes) mora no OfflineProvider desde a
   // tarefa 2.9. Daqui sai só a DRENAGEM, que reenvia todos os assuntos.
   const {
-    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila,
+    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila, opsGuardadas,
   } = useOffline();
   const cargaOffline = useOfflineCarga();
   // A configuração (pagamento, TEF, taxa, ponte, alertas) mora no
@@ -569,11 +572,17 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         aviso={textoDaEspera(esperaDaFila) ?? (cargaSessao.loginSumiu ? LOGIN_ENCERRADO_NESTE_APARELHO : null)}
         visivel={!!currentUser}
       />
-      {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
-      {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
-      {/* Rodada 235: só depois de a fila subir. Antes, recarregar tiraria da tela o que ainda não chegou ao banco. */}
-      {currentUser && cargaSessao.internetVoltou && !telaPorSubir() && partesComFalha.length === 0 && (
-        <AvisoInternetVoltou aoRecarregar={() => window.location.reload()} aoDispensar={cargaSessao.dispensarInternetVoltou} />
+      {currentUser && (
+        <PilhaDeAvisos ativa={opsGuardadas > 0}>
+          <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />
+          {/* Rodada 235: só depois de a fila subir. Antes, recarregar tiraria da tela o que ainda não chegou ao banco. */}
+          {cargaSessao.internetVoltou && !telaPorSubir() && partesComFalha.length === 0 && (
+            <AvisoInternetVoltou aoRecarregar={() => window.location.reload()} aoDispensar={cargaSessao.dispensarInternetVoltou} />
+          )}
+          <AvisoVendasGuardadas aoLiberar={drenarAgora} />
+          <AvisoPedidosGuardados aoMudar={cargaOffline.definirPendencias} />
+          <AvisoDasTransferencias aoMudar={cargaOffline.definirPendencias} />
+        </PilhaDeAvisos>
       )}
       <PonteLocalBridge estabelecimento={tenantIdRef.current} />
       <ImpressaoLancamentosBridge estabelecimento={tenantIdRef.current} />

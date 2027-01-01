@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   recusaDoCancelamento,
+  linhaDaJanela,
   pedidoDoItem,
   pedidosDoGrupo,
+  textoDaQuantidadeQueMudou,
   cancelarItensNaLista,
   cancelarTodosOsItens,
   CANCELAR_SEM_INTERNET,
@@ -63,6 +65,44 @@ describe("pedidoDoItem: o item da comanda que a janela manda cancelar", () => {
 
   it("posição que não existe não vira pedido", () => {
     expect(pedidoDoItem([CERVEJA], 4, 1)).toBeNull();
+  });
+});
+
+// Rodada 348, terceiro ajuste da revisão. Pelas janelas de verdade, em src/features/comandas/aLinhaDaJanela.test.jsx.
+describe("linhaDaJanela: a linha que a janela mostra, na lista de agora", () => {
+  const onde = (items, item, indice) => linhaDaJanela(items, { item, indice })?.indice ?? null;
+
+  it("com uid, é ele que diz, esteja ela onde estiver, e com o que ela tem agora", () => {
+    expect(linhaDaJanela([{ ...CERVEJA, qty: 1 }, { ...BATATA, qty: 4 }], { item: BATATA, indice: 0 })).toEqual({ linha: { ...BATATA, qty: 4 }, indice: 1 });
+    expect(onde([CERVEJA], BATATA, 0)).toBeNull();
+  });
+
+  it("a cancelada não serve, nem quando a ativa de mesmo uid vem depois dela", () => {
+    expect(onde([{ ...CERVEJA, cancelado: true }], CERVEJA, 0)).toBeNull();
+    expect(onde([{ ...CERVEJA, cancelado: true }, CERVEJA], CERVEJA, 0)).toBe(1);
+  });
+
+  it("a antiga, sem uid: a do mesmo lugar se a tela a mostraria igual, e senão a única antiga igual", () => {
+    const comObs = { ...VELHA, obs: ["sem gás"] };
+    expect(onde([VELHA, BATATA], VELHA, 0)).toBe(0);
+    expect(onde([BATATA, VELHA], VELHA, 0)).toBe(1);
+    // No lugar dela há outra, que só difere na observação que a tela mostra.
+    expect(onde([comObs, VELHA], VELHA, 0)).toBe(1);
+    // Duas iguais fora do lugar: não dá para dizer qual é.
+    expect(onde([BATATA, VELHA, VELHA], VELHA, 0)).toBeNull();
+    // Ela ganhou uid ao ser gravada, no mesmo lugar. Fora dele, a de uid pode ser um lançamento novo.
+    expect(onde([{ ...VELHA, uid: "n1" }], VELHA, 0)).toBe(0);
+    expect(onde([BATATA, { ...VELHA, uid: "n1" }], VELHA, 0)).toBeNull();
+  });
+
+  it("lista ausente ou estragada não tem a linha", () => {
+    for (const items of [null, undefined, "x", [], [null, 3, []]]) expect(onde(items, CERVEJA, 0)).toBeNull();
+  });
+
+  it("a frase da quantidade que mudou diz quantas são agora", () => {
+    expect(textoDaQuantidadeQueMudou(3)).toContain("agora são 3. Nada foi cancelado. Confira e toque de novo.");
+    expect(textoDaQuantidadeQueMudou(1)).toContain("agora é 1.");
+    expect(textoDaQuantidadeQueMudou(0.35)).toContain("agora são 0,35.");
   });
 });
 

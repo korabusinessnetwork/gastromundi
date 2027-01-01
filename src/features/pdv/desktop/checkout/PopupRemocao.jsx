@@ -46,7 +46,7 @@ export default function PopupRemocao({ tela }) {
                   </div>
                   <div className="checkout-view__remocao-stepper">
                     <button aria-label="Diminuir"
-                      onClick={() => setRemocao(r => ({ ...r, qtySel: Math.max(1, r.qtySel - 1) }))}
+                      onClick={() => setRemocao(r => ({ ...r, qtySel: Math.max(1, remocao.qtySel - 1) }))}
                       className={`checkout-view__stepper-btn remocao__passo${remocao.qtySel <= 1 ? " checkout-view__stepper-btn--limite" : ""}`}
                     ><LuMinus size={16} /></button>
                     <input
@@ -54,12 +54,12 @@ export default function PopupRemocao({ tela }) {
                       value={remocao.qtySel}
                       onChange={e => {
                         const v = parseInt(e.target.value, 10);
-                        setRemocao(r => ({ ...r, qtySel: Math.min(r.qtyMax, Math.max(1, isNaN(v) ? 1 : v)) }));
+                        setRemocao(r => ({ ...r, qtySel: Math.min(remocao.qtyMax, Math.max(1, isNaN(v) ? 1 : v)) }));
                       }}
                       className="checkout-view__remocao-qty-input remocao__campo"
                     />
                     <button aria-label="Aumentar"
-                      onClick={() => setRemocao(r => ({ ...r, qtySel: Math.min(r.qtyMax, r.qtySel + 1) }))}
+                      onClick={() => setRemocao(r => ({ ...r, qtySel: Math.min(remocao.qtyMax, remocao.qtySel + 1) }))}
                       className={`checkout-view__stepper-btn remocao__passo${remocao.qtySel >= remocao.qtyMax ? " checkout-view__stepper-btn--limite" : ""}`}
                     ><LuPlus size={16} /></button>
                     <span className="checkout-view__remocao-qty-de pag-janela__apagado">de {remocao.qtyMax}</span>

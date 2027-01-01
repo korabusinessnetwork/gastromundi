@@ -13,6 +13,7 @@ import ClienteComandaModal from "./ClienteComandaModal";
 import MesaMapView   from "./MesaMapView";
 import MesaReservasView from "./MesaReservasView";
 import ModalCupomNfce from "@/features/fiscal/desktop/ModalCupomNfce";
+import { situacaoDaEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 import SaldoModal from "./pdv/SaldoModal";
 import { usePdvComPedidoDaMesa } from "@/features/qrNaMesa/hooks/usePdvComPedidoDaMesa";
 import PedidoDaMesaNoPdv from "@/features/qrNaMesa/desktop/PedidoDaMesaNoPdv";
@@ -26,6 +27,8 @@ import ModalCancelarComanda from "./pdv/ModalCancelarComanda";
 import ModalTransferirItens from "./pdv/ModalTransferirItens";
 import ConfirmarCancelarPedido from "./pdv/ConfirmarCancelarPedido";
 import ConfirmarVoltar from "./pdv/ConfirmarVoltar";
+import FaixaDeOutroCliente from "./pdv/FaixaDeOutroCliente";
+import JanelaOutraComanda from "./pdv/JanelaOutraComanda";
 import { useAtalhosDeTecla } from "@/features/pdv/hooks/useAtalhosDeTecla";
 import ModalEscolherMesa from "./pdv/ModalEscolherMesa";
 import PrimeirosPassos from "@/features/configuracoes/desktop/PrimeirosPassos";
@@ -63,6 +66,13 @@ export default function PDVView({ notify }) {
   // Abrir chama o banco. No celular o cartão é o único caminho à vista, então ele
   // segue a regra do aviso do Palm: sem internet, não oferece e diz por quê.
   const { redeOnline, abriuSemInternet } = useOffline();
+  // Decisão 054: sem resposta do banco, o caixa vale a última situação da nota
+  // que leu. Lida aqui, com internet, a venda que cai sem internet logo depois
+  // não pergunta o CPF a quem não emite nota (integração com a main de 01/01).
+  useEffect(() => {
+    if (redeOnline === false) return;
+    try { Promise.resolve(situacaoDaEmissaoFiscal()).catch(() => {}); } catch { /* sem leitura: vale a regra de sempre */ }
+  }, [redeOnline]);
   const { faltamVendas } = useCaixa();
   const semInternetNoCelular = tela.isCel && (redeOnline === false || !!abriuSemInternet);
   const abreCaixaDaqui = !semInternetNoCelular && (guia.caixaPorAbrir || (tela.isCel && podeAbrirOCaixa(tela.currentUser)));
@@ -351,6 +361,8 @@ export default function PDVView({ notify }) {
         </div>
       )}
 
+      {mode === "pedido" && <FaixaDeOutroCliente tela={tela} />}
+
       {/* ── Body ────────────────────────────────────────────────── */}
       <div className={`pdv__body${isMob && mode === "pedido" ? " pdv__body--abas" : ""}`}>
 
@@ -461,6 +473,7 @@ export default function PDVView({ notify }) {
       {/* ── Popup: Confirmar cancelamento ───────────────────────── */}
       {confirmCancelar && <ConfirmarCancelarPedido tela={tela} />}
       {tela.confirmVoltar && <ConfirmarVoltar tela={tela} />}
+      {tela.outra && <JanelaOutraComanda tela={tela} />}
 
       {/* ── Popup: Mesa ──────────────────────────────────────────── */}
       {showMesa && mesaPendingOrder && <ModalEscolherMesa tela={tela} />}
