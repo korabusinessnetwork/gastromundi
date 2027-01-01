@@ -62,7 +62,7 @@ export function fecharEmOutroAparelho(id, { status, avisar = false } = {}) {
 
 function arquivar(comanda, id = comanda.id) {
   banco.comandas = banco.comandas.filter((c) => c.id !== comanda.id);
-  banco.arquivo.push({ id, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia(comanda) });
+  banco.arquivo.push({ id, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: new Date().toISOString(), dados: copia(comanda) });
 }
 
 const GMC09 = { code: "GMC09", message: "O garçom não tira nem diminui item já lançado. Use a lixeira do item ou “Transferir itens”, com a senha do administrador ou do gerente." };
@@ -113,7 +113,7 @@ const FUNCOES = {
     const saiu = comanda.items.flatMap((i) => (sabia(i) > 0 ? [{ ...i, qty: Math.min(i.qty, sabia(i)) }] : []));
     // Nenhum item ativo sai: ninguém pagou nada, e a comanda fica como está.
     if (ativos(saiu).length === 0) return { saiu: false, comanda: copia(comanda) };
-    banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: "2026-12-30T18:02:00.000Z", dados: copia({ ...comanda, items: saiu }) });
+    banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: new Date().toISOString(), dados: copia({ ...comanda, items: saiu }) });
     comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
     comanda.items = fica;
     comanda.total = total(fica);
