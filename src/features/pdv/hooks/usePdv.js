@@ -51,7 +51,7 @@ const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para 
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
 const ESPERE_PARA_POR = "O pedido está sendo lançado. Espere terminar para pôr mais itens.";
 /** Com a mensalidade em atraso, ou a comanda em uso, "tente de novo" seria falso: a recusa já traz a frase (rodada 348). */
-const fraseDaFalha = (error, padrao) => ([MENSALIDADE_ATRASADA, AINDA_NAO_DA].includes(error?.code) ? error.message : padrao);
+const fraseDaFalha = (error, padrao) => (error?.code === MENSALIDADE_ATRASADA ? error.message : padrao);
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
@@ -349,7 +349,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     desistirDaOutra();
     fecharPerguntaDeSair();
   };
-  const { seguirSemAComanda, tirarAvisoDaFechada, ninguemLeuAinda } = useComandaQueFechou({
+  const { seguirSemAComanda, tirarAvisoDaFechada, avisarQueNaoFoi, ninguemLeuAinda } = useComandaQueFechou({
     selected, setSelected, setMode, pending, abertas, sumiu, carrinhoAgora, cobradaAqui, conferirSeFechou, handleBack, notify,
     ocupada: salvando || transferindo || cancelandoComanda || salvandoMesa || salvandoCliente,
     comandaSoDaTela: (...args) => comandaSoDaTela(...args), fecharJanelas: () => fecharJanelasDaComanda(),
@@ -592,7 +592,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       return { lancou: true, naFila };
     } catch (err) {
       if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return NAO_LANCOU; }
-      if (err?.code !== AINDA_NAO_DA) console.error("Erro ao lançar pedido:", resumoErro(err));
+      if (err?.code === AINDA_NAO_DA) { avisarQueNaoFoi(err.message); return NAO_LANCOU; }
+      console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.(fraseDaFalha(err, "Erro ao lançar o pedido, nada foi salvo. Tente novamente."), "err");
       return NAO_LANCOU;
     } finally {
@@ -660,7 +661,8 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return; }
       // Mantém o carrinho e NÃO entra no checkout: cobrar itens que não
       // foram gravados geraria divergência entre a conta e a comanda.
-      if (err?.code !== AINDA_NAO_DA) console.error("handleFinalizar error:", resumoErro(err));
+      if (err?.code === AINDA_NAO_DA) { avisarQueNaoFoi(err.message); return; }
+      console.error("handleFinalizar error:", resumoErro(err));
       notify?.(fraseDaFalha(err, "Não foi possível salvar os itens antes de fechar a conta. Tente novamente."), "err");
     } finally {
       lancamentoEmAndamento.current = false;

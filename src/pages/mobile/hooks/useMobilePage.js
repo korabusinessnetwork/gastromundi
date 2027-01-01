@@ -644,6 +644,18 @@ export function useMobilePage() {
     jaEDeOutra: (espera) => mudouDeMao(espera, emQual(espera.comanda, undefined, espera.daComanda?.id)),
   });
 
+  /**
+   * Um pedido não se junta ao que está esperando a pessoa decidir: a folha diz, e ele fica à vista na lista, com a frase e os
+   * botões, também quando a comanda dele só mudou de mão e ninguém tentou enviar ainda.
+   */
+  const jaHaUmParado = (nomeComanda) => {
+    if (!esperaParada.haParadaDe(nomeComanda)) return false;
+    const { message: erro, ...recusa } = recusaDeOutra(nomeComanda, emQual(nomeComanda));
+    setEsperas((prev) => prev.map((e) => (e.comanda === nomeComanda && vaiNoLote(e) ? { ...e, erro, ...marcaDaFalha(recusa) } : e)));
+    setLancErro(JA_HA_UMA_PARADA(nomeComanda));
+    return true;
+  };
+
   const abrirModalLancar = () => {
     // Todo lançamento novo começa do zero: comanda, mesa e nome sempre em
     // branco ao abrir a sheet, independente do lançamento anterior ter sido
@@ -756,6 +768,8 @@ export function useMobilePage() {
       if (error) throw error;
       if (offline) naFila = true;
       if (itensCarrinho.length > 0) abertasSemItens.current.add(nomeComanda);
+      // Aberta por quem leu a frase: se os itens falharem, ela não é mudança de mão no toque seguinte.
+      setAvisada((a) => (a?.comanda === nomeComanda ? { ...a, id: order.id } : a));
       // Rodada 220 (E-10): o usuário vem na frente, como no computador. Sem ele,
       // o banco gravava a ação como autor e "[object Object]" como a ação.
       logAction(currentUser?.username, "comanda:abrir", {
@@ -860,7 +874,7 @@ export function useMobilePage() {
     // manda para a folha de esperas (o garçom revisa e envia todos juntos).
     // A parada, de uma comanda que fechou, não segura os outros (rodada 348).
     if (cartItems.length > 0 && esperas.some(vaiNoLote)) {
-      if (esperaParada.haParadaDe(nomeComanda)) { setLancErro(JA_HA_UMA_PARADA(nomeComanda)); return; }
+      if (jaHaUmParado(nomeComanda)) return;
       // Veio do "Lançar e sair": o pedido vai para a lista junto com as
       // esperas, e o envio de todos, sem erro, conclui a saída.
       if (sairDepoisDeLancar.current) sairDepoisDeEnviar.current = true;
@@ -968,7 +982,7 @@ export function useMobilePage() {
       setLancErro(TIRE_PARA_LANCAR);
       return;
     }
-    if (esperaParada.haParadaDe(nomeComanda)) { setLancErro(JA_HA_UMA_PARADA(nomeComanda)); return; }
+    if (jaHaUmParado(nomeComanda)) return;
     // Rodada 314: o carrinho vira espera e sai do aparelho antes, pela camada de
     // dados, para a espera ocupar o lugar dele (a espera vem antes na cota).
     tirarCarrinhoDoAparelho(donoDoCarrinho, versaoDoCarrinho);

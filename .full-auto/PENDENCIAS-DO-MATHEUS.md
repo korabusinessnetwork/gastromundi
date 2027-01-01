@@ -3,9 +3,19 @@
 Atualizado na Onda 6 (2026-12-16). As pendências resolvidas das ondas anteriores estão em
 `historico/2026-12-13-onda-5/PENDENCIAS-DO-MATHEUS.md`.
 
+## BC. O pedido lançado numa comanda que outro aparelho já fechou (rodada 348, 2027-01-01)
+
+1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares e nos caixas.
+2. **Decidir, sem pressa: o pedido do Wi-Fi do caixa quando o número já é de outro cliente.** Hoje ele entra na comanda aberta com aquele
+   número, sem perguntar (sua decisão de 2026-07-29, para a conta não se partir em duas). Se a comanda foi paga e reaberta para outro, o
+   pedido da mesa 3 pode cair na conta da mesa 8. Recomendo comparar a mesa: iguais, juntar como hoje; diferentes, mostrar o quadro "Um
+   pedido não entrou na comanda" no computador, para uma pessoa decidir.
+3. **Testar com dois aparelhos**: com uma comanda aberta no celular do garçom, cobrar essa comanda no caixa e tocar em Lançar no celular.
+   A tela tem de dizer que a comanda foi fechada, com o pedido ainda no carrinho.
+
 ## BB. O item montado de novo no celular (rodada 350, decisão 073, 2026-12-31)
 
-1. Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares.
+1. **[no ar em 2026-12-31]** Sem banco: o merge publica. Depois, tocar em Atualizar nos celulares.
 2. **Produto com várias escolhas** (sabor, borda, adicionais): o Montar de novo abre sem nada marcado, e o garçom refaz também as escolhas
    que continuam valendo. As de antes ficam escritas em cima. Marcar sozinho as que ainda valem? Recomendo sim, numa rodada curta.
 3. **Na Frente de Caixa**, trocar o sabor de um item também perde a observação, porque é preciso tirar e pôr de novo. Levar o mesmo botão para

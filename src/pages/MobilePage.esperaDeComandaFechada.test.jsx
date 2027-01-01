@@ -614,6 +614,22 @@ describe("a espera de uma comanda que mudou de mão antes do envio", () => {
     await clicar("Fechar");
     await clicar(/pedido em espera/);
     expect(linha("Comanda 5").textContent).toContain("1× Cerveja");
+    // Integração (seção 23): a frase manda resolver o pedido parado, e a linha dele não tinha frase nem botão.
+    expect(within(linha("Comanda 5")).getByText(PERGUNTA)).toBeInTheDocument();
+    expect(botoes("Comanda 5")).toEqual(expect.arrayContaining(["Pôr na Comanda 5", "Trocar a comanda"]));
+    expect(enviarTodos()).toBeNull();
+    expect(quem("5")).toEqual([["", null, "Suco"]]);
+  });
+
+  it("e pelo Revisar e lançar todos, também", async () => {
+    await porEmEspera("5");
+    await mudarDeMao();
+    await montar("5");
+    await clicar(/Revisar e lançar todos/);
+    expect(screen.getByRole("alert").textContent).toContain("Já há um pedido da Comanda 5 parado na lista de espera.");
+    await clicar("Fechar");
+    await clicar(/pedido em espera/);
+    expect(botoes("Comanda 5")).toEqual(expect.arrayContaining(["Pôr na Comanda 5", "Trocar a comanda"]));
   });
 
   it("trocada para uma comanda aberta, e essa muda de mão antes do envio: para também", async () => {

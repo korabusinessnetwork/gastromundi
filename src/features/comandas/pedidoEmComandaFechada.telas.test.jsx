@@ -216,6 +216,18 @@ describe("o celular do garçom", () => {
       expect(com("5")).toEqual(["Cerveja×1"]);
     });
 
+    // Integração (seção 23): a comanda que este celular acabou de abrir era tomada por mudança de mão, com o nome da própria pessoa.
+    it("a que este celular acabou de abrir é dela: se os itens falharam, o toque seguinte lança", async () => {
+      await lerQueFechou();
+      banco.falhas.gravar_itens_comanda = { code: "40P01", message: "deadlock detected" };
+      await clicar("Criar e Lançar");
+      expect(screen.getByText("Erro ao lançar. Tente de novo.")).toBeInTheDocument();
+      expect(com("5")).toEqual([""]);
+      ler();
+      await clicar("Adicionar à Comanda");
+      expect(com("5")).toEqual(["Cerveja×1"]);
+    });
+
     it("trocado o número depois da frase, o pedido vai para a outra sem perguntar de novo", async () => {
       await lerQueFechou();
       await clicar("Limpar");

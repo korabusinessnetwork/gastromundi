@@ -5,6 +5,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
+import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
 import { MOTIVO_ESPERA_O_CAIXA, clienteEsperaAConta, esperaOCaixa, faltaRefazer, semAMarcaDaConta, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
 import { comASoltaJaFeita, refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
@@ -183,11 +184,13 @@ export async function excluirComanda(op) {
  * confere o que houve (`dados/comandaQueSaiu.js`).
  */
 export async function gravarItensComanda({ id, items, baseUids, total }) {
+  const vao = semAMarcaDaConta(items, filaOffline.listar(), id);
+  const mudou = Array.isArray(vao) && vao.some((i, n) => i !== items[n]);
   return esperaQuemPode(await supabase.rpc("gravar_itens_comanda", {
     p_id: id,
-    p_items: semAMarcaDaConta(items, filaOffline.listar(), id),
+    p_items: vao,
     p_base_uids: baseUids,
-    p_total: total,
+    p_total: mudou && total != null ? totalItensAtivos(vao) : total,
   }));
 }
 

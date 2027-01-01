@@ -220,6 +220,39 @@ it("a conta que para à espera do caixa: a lista que outro aparelho leu antes de
   expect(resumo(aberta("c5"))).toBe("Cerveja×2 | Suco×1 | Café×1");
 });
 
+// Integração (seção 23). A quantidade que a tela manda já vem sem a conta. Com ela parada à espera do caixa, o banco ficava com a maior
+// das duas, e depois tirava a conta outra vez: as Cervejas que vieram da 6 não estavam em conta nenhuma.
+it.each([["a conta ainda não subiu", false], ["a conta subiu, e a resposta se perdeu", true]])("%s, e um garçom entra antes da passada: o que foi transferido para a linha que sobrou não some", async (_qual, perde) => {
+  Object.assign(aberta("c6"), { items: [{ ...CERVEJA, uid: "u6", qty: 2 }], total: 32 });
+  await avisar("c6");
+  banco.online = false;
+  await act(async () => { await app.current.removePending("c5"); });
+  // Outro computador soma duas Cervejas na linha da 5, que tinha quatro.
+  Object.assign(aberta("c5"), { items: [{ ...CERVEJA, qty: 6 }, BATATA], total: 116 });
+  banco.online = true;
+  if (perde) {
+    banco.perder.excluir_comanda_conferida = true;
+    await passarAFila();
+    banco.online = true;
+  }
+  await act(async () => { app.current.porNaLista((await buscarComandaAbertaPorNumero("5")).data); });
+  expect(resumo(daTela("c5"))).toBe("Cerveja×2");
+  // O link cai de novo, e o caixa passa as duas da 6 para a mesma linha.
+  banco.online = false;
+  const itens = [{ linha: daTela("c6").items[0], qty: 2, naDestino: "u1" }];
+  const marcas = marcasDaTransferencia({ chave: "t6", de: daTela("c6"), para: daTela("c5"), itens });
+  await gravar("c5", [{ ...daTela("c5").items[0], qty: 4 }], { jaLancados: true, transferencia: marcas.destino });
+  await gravar("c6", [], { naFila: true, transferencia: marcas.origem });
+  banco.online = true;
+  await entrar(GARCOM);
+  expect(naFila()).toContainEqual(["c5", "espera_o_caixa"]);
+  await entrar(CAIXA);
+  await passarAFila();
+  expect(naFila()).toEqual([]);
+  expect(lado("c5")).toEqual(igual("Cerveja×4", 64));
+  expect(resumo(aberta("c6"))).toBe("");
+});
+
 it("o que o banco gravou para outro estabelecimento não muda a comanda desta tela", async () => {
   banco.eco = null;
   await act(async () => { await reenviarItensComanda({ uid: "x", tipo: "update_itens", id: "c5", items: [SUCO], baseUids: ["u1", "u2"], total: 9, __tenant: "outro" }); });

@@ -378,11 +378,11 @@ describe("a conta paga que ainda está na fila", () => {
     expect(fica(comanda(linha("cerveja", 4, { transferencias: ["outra"] })), conta)).toBe("cerveja×1 = 10");
   });
 
-  it("a marca da conta que ainda está na fila não vai para o banco; a da que subiu, a de outra comanda e as do celular, sim", () => {
+  it("a marca da conta que ainda está na fila não vai para o banco, e as unidades que ela vai tirar voltam para a linha; a da que subiu, a de outra comanda e as do celular, sim", () => {
     const conta = paga([CERVEJA]);
     const marcada = linha("cerveja", 2, { transferencias: ["do-celular", conta.uid] });
     const vai = (ops, id = "c12") => semAMarcaDaConta([marcada, SUCO, null], ops, id);
-    for (const mais of [{}, { retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }]) expect(vai([null, { ...conta, ...mais }])).toEqual([{ ...marcada, transferencias: ["do-celular"] }, SUCO, null]);
+    for (const mais of [{}, { retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }]) expect(vai([null, { ...conta, ...mais }])).toEqual([{ ...marcada, qty: 2 + CERVEJA.qty, transferencias: ["do-celular"] }, SUCO, null]);
     expect([vai([{ ...conta, subiu: true }]), vai([conta], "c15"), vai([])]).toEqual(Array(3).fill([marcada, SUCO, null]));
     expect(semAMarcaDaConta(undefined, [conta], "c12")).toBeUndefined();
   });

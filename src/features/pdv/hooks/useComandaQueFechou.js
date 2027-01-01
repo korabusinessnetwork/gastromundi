@@ -31,6 +31,12 @@ export function useComandaQueFechou({
     notify?.("", "ok", { chave: AVISO_DA_FECHADA });
   };
 
+  /** O pedido não entrou por algo que passa (a comanda em uso, a internet): a frase é comprida, fica até ser lida e sai como a outra. */
+  const avisarQueNaoFoi = (frase) => {
+    avisou.current = true;
+    notify?.(frase, "err", { fixo: true, chave: AVISO_DA_FECHADA });
+  };
+
   /**
    * @param {{ comanda: string, mesa?: string, apelido?: string }} qual a que fechou
    * @param {{ message: string, aberta?: object|null, nadaTransferido?: boolean }} motivo `message`: para quem não tem
@@ -77,5 +83,5 @@ export function useComandaQueFechou({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pending, selected, sumiu, ocupada]);
 
-  return { seguirSemAComanda, tirarAvisoDaFechada, ninguemLeuAinda };
+  return { seguirSemAComanda, tirarAvisoDaFechada, avisarQueNaoFoi, ninguemLeuAinda };
 }

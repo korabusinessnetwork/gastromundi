@@ -312,6 +312,21 @@ describe("a que já está aberta de novo, e outro aparelho está usando", () => 
     expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
   });
 
+  // Integração (seção 23): a frase tem 119 letras e sumia em dois segundos e meio, e a tela não dizia mais que o pedido não foi.
+  it("a frase fica na tela até ser lida, e sai quando o pedido entra", async () => {
+    await comACincoDaAna();
+    ler();
+    Object.assign(aberta("c5b"), RUI());
+    await clicar(/Lançar pedido/i);
+    const [, tipo, opcoes] = notify.mock.calls.find(([t]) => t === EM_USO);
+    expect([tipo, opcoes]).toEqual(["err", { fixo: true, chave: expect.any(String) }]);
+    Object.assign(aberta("c5b"), { editando_por: null, editando_nome: null, editando_desde: null });
+    notify.mockClear();
+    await clicar(/Lançar pedido/i);
+    expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    expect(notify).toHaveBeenCalledWith("", "ok", { chave: opcoes.chave });
+  });
+
   it("e a comanda nova em que outro aparelho chegou antes, também", async () => {
     await entrarNaComanda("12");
     fireEvent.change(screen.getByPlaceholderText(/Ex: 5, Varanda/), { target: { value: "1" } });
