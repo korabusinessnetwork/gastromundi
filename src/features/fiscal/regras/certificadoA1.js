@@ -169,7 +169,7 @@ export function abrirPfxA1(forge, pfxBase64, senha) {
  * @param {object} forge - node-forge
  * @param {string} pfxBase64
  * @param {string} senha
- * @returns {{ok:true, cnpj:string, titular:string, validoDe:string, validoAte:string}
+ * @returns {{ok:true, cnpj:string, titular:string, validoDe:string, validoAte:string, cadeia:object[]}
  *          | {ok:false, motivo:"arquivo_invalido"|"senha_errada"|"sem_chave"|"chave_nao_combina"|"sem_cnpj", mensagem:string}}
  */
 export function lerDadosDoCertificado(forge, pfxBase64, senha) {
@@ -188,6 +188,9 @@ export function lerDadosDoCertificado(forge, pfxBase64, senha) {
     titular: nome.titular,
     validoDe: cert.validity.notBefore.toISOString(),
     validoAte: cert.validity.notAfter.toISOString(),
+    // Certificados do arquivo, titular primeiro, para conferir a certificadora
+    // (conferirCertificadora). Não vai para a tela nem para o banco.
+    cadeia: aberto.cadeia,
   };
 }
 

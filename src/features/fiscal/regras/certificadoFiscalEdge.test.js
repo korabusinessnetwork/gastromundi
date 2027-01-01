@@ -54,6 +54,12 @@ function clienteFalso() {
 
 vi.mock("https://esm.sh/node-forge@1.3.1", () => ({ default: forge }));
 vi.mock("https://esm.sh/@supabase/supabase-js@2", () => ({ createClient: () => clienteFalso() }));
+// A raiz de teste faz o papel da AC Raiz da ICP-Brasil (conferirCertificadora).
+// O vetor é preenchido abaixo, antes de a função ser carregada.
+vi.mock("./icpBrasilRaizes.js", () => ({
+  RAIZES_ICP_BRASIL_PEM: (globalThis.__raizesDeTeste ??= []),
+  INTERMEDIARIAS_ICP_BRASIL_PEM: [],
+}));
 
 let handler;
 let tls = [];
@@ -63,22 +69,46 @@ const fetchFalso = vi.fn(async (url) => {
   return respostaSefaz();
 });
 
+function lidoDeDer(c) {
+  return forge.pki.certificateFromPem(forge.pki.certificateToPem(c));
+}
+
+function emitir(cn, chavePublica, emissor, chaveDoEmissor, ac, serial) {
+  const c = forge.pki.createCertificate();
+  c.publicKey = chavePublica;
+  c.serialNumber = serial;
+  c.validity.notBefore = new Date("2026-01-01T00:00:00Z");
+  c.validity.notAfter = new Date("2099-01-01T00:00:00Z");
+  c.setSubject([{ name: "commonName", value: cn }]);
+  c.setIssuer(emissor ? emissor.subject.attributes : [{ name: "commonName", value: cn }]);
+  c.setExtensions(ac ? [{ name: "basicConstraints", cA: true }, { name: "keyUsage", keyCertSign: true }] : [{ name: "basicConstraints", cA: false }]);
+  c.sign(chaveDoEmissor, forge.md.sha256.create());
+  return lidoDeDer(c);
+}
+
+const kRaiz = forge.pki.rsa.generateKeyPair(1024);
+const RAIZ = emitir("AC RAIZ TESTE", kRaiz.publicKey, null, kRaiz.privateKey, true, "0A");
+
+function empacotar(chave, certs) {
+  const p12 = forge.pkcs12.toPkcs12Asn1(chave, certs, "1234", { algorithm: "3des" });
+  return forge.util.encode64(forge.asn1.toDer(p12).getBytes());
+}
+
 function gerarPfx() {
   const chaves = forge.pki.rsa.generateKeyPair(1024);
-  const cert = forge.pki.createCertificate();
-  cert.publicKey = chaves.publicKey;
-  cert.serialNumber = "01";
-  cert.validity.notBefore = new Date("2026-01-01T00:00:00Z");
-  cert.validity.notAfter = new Date("2099-01-01T00:00:00Z");
-  cert.setSubject([{ name: "commonName", value: "CASA COFFEE COLAB LTDA:11222333000181" }]);
-  cert.setIssuer([{ name: "commonName", value: "AC TESTE" }]);
-  cert.sign(chaves.privateKey, forge.md.sha256.create());
-  const p12 = forge.pkcs12.toPkcs12Asn1(chaves.privateKey, [cert], "1234", { algorithm: "3des" });
-  return forge.util.encode64(forge.asn1.toDer(p12).getBytes());
+  const cert = emitir("CASA COFFEE COLAB LTDA:11222333000181", chaves.publicKey, RAIZ, kRaiz.privateKey, false, "01");
+  return empacotar(chaves.privateKey, [cert, RAIZ]);
+}
+
+function gerarPfxAutoassinado() {
+  const chaves = forge.pki.rsa.generateKeyPair(1024);
+  const cert = emitir("QUALQUER:11222333000181", chaves.publicKey, null, chaves.privateKey, false, "02");
+  return empacotar(chaves.privateKey, [cert]);
 }
 const PFX = gerarPfx();
 
 beforeAll(async () => {
+  (globalThis.__raizesDeTeste ??= []).push(forge.pki.certificateToPem(RAIZ));
   globalThis.Deno = {
     serve: (h) => { handler = h; },
     env: { get: (n) => ({ SUPABASE_URL: "http://supabase.teste.invalid", SUPABASE_ANON_KEY: "anon", SUPABASE_SERVICE_ROLE_KEY: "servico" })[n] },
@@ -199,5 +229,23 @@ describe("certificado-fiscal, registro de quem mexeu (S-11)", () => {
   it("o teste de conexão não grava registro", async () => {
     await chamar({ acao: "testar_conexao" });
     expect(logs()).toHaveLength(0);
+  });
+});
+
+describe("certificado-fiscal, só certificadora oficial ocupa o CNPJ", () => {
+  it("certificado autoassinado com o CNPJ do estabelecimento é recusado e não é gravado", async () => {
+    estado.ficha = null;
+    const r = await chamar({ acao: "salvar", pfxBase64: gerarPfxAutoassinado(), senha: "1234" });
+    expect(r.status).toBe(422);
+    expect(r.corpo.motivo).toBe("nao_oficial");
+    expect(r.corpo.error).toMatch(/certificadora oficial/);
+    expect(estado.rpcs.map((x) => x.nome)).not.toContain("fiscal_gravar_certificado");
+  });
+
+  it("certificado da certificadora oficial é gravado", async () => {
+    estado.ficha = null;
+    const r = await chamar({ acao: "salvar", pfxBase64: PFX, senha: "1234" });
+    expect(r.status).toBe(200);
+    expect(estado.rpcs.map((x) => x.nome)).toContain("fiscal_gravar_certificado");
   });
 });

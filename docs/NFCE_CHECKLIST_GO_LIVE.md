@@ -138,8 +138,14 @@ no servidor**: as variáveis `NFCE_CERT_A1_BASE64`, `NFCE_CERT_A1_SENHA` e
 Como funciona a trava: a função `certificado-fiscal` abre o `.pfx`, tira o CNPJ do
 certificado (campo 2.16.76.1.3.3 da ICP-Brasil, ou o CN "RAZAO:CNPJ") e só guarda
 se for o CNPJ do estabelecimento de quem está logado e se o certificado estiver na
-validade. As funções de nota conferem de novo antes de cada assinatura. Um CNPJ só
-pode estar em um estabelecimento. O arquivo, a senha e o CSC ficam no Vault e só o
+validade. Também confere que o certificado foi emitido por uma certificadora oficial:
+a cadeia dele precisa chegar a uma AC Raiz da ICP-Brasil, da lista em
+`src/features/fiscal/regras/icpBrasilRaizes.js` (certificados públicos do repositório
+oficial da AC Raiz). Com a lista vazia, nenhum certificado é aceito, então ela tem de
+estar preenchida antes do primeiro envio. Se o arquivo vier só com o certificado da
+empresa, a tela pede para exportar de novo com o caminho de certificação. As funções
+de nota conferem de novo antes de cada assinatura. Um CNPJ só pode estar em um
+estabelecimento. O arquivo, a senha e o CSC ficam no Vault e só o
 `service_role` lê.
 
 ---
