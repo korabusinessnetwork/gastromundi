@@ -19,7 +19,7 @@ import {
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { aoNaoEntrarNoDestino, aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
-import { comOQueFaltaSubir, comoATelaMostra, temContaPorSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { clienteEsperaAConta, comOQueFaltaSubir, comoATelaMostra, temContaPorSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
 import { mesaNovaNaFila } from "@/features/comandas/regras/mesaDaComanda";
 import { comOQueAFilaMudou, partiuDaContaPaga, transferenciaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
@@ -374,6 +374,8 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     let error;
     let mandouAntes = false;
     if (naFila || quemPediuSaiu()) return paraAFila();
+    // O cliente vinculado agora, se fosse na frente da conta paga aqui, sairia do banco com o de quem pagou.
+    if (!semFila && clienteEsperaAConta(changes, filaOffline.listar(), id, estabelecimentoDaqui?.())) return paraAFila();
     // A tela mostra as linhas já sem o que foi pago aqui, e o banco ainda não: a quantidade daqui só vale depois da conta.
     if (!semFila && podeMesclar && partiuDaContaPaga(filaOffline.listar(), id, estabelecimentoDaqui?.(), oQueATelaConhecia(baseItems))) return paraAFila();
     // Os pedidos de uma comanda chegam ao banco na ordem em que foram feitos (rodada 348). A

@@ -750,7 +750,7 @@ Duas revisões independentes leram o ajuste da seção 20 já junto com a `main`
 ### O que mudou
 **1. A que esperou o caixa vale pela diferença, na tela como já valia no reenvio.** `comOQueFaltaSubir` usa a mesma conta do reenvio (`refazerGravacaoQueEsperou`) enquanto ela não foi refeita.
 
-**2. A conta paga que está na fila sai da comanda que o banco devolve.** É a conta da `excluir_comanda_conferida`, linha por linha e unidade por unidade, na ordem do que foi feito aqui. Se não sobra nada a cobrar, a comanda não entra na tela por caminho nenhum (`comoATelaMostra`: o tempo real, a abertura, a releitura, a busca), e a busca pelo número segue procurando outra. A do cliente seguinte nasce nova, com a mesa e o nome dele.
+**2. A conta paga que está na fila sai da comanda que o banco devolve.** É a conta da `excluir_comanda_conferida`, linha por linha e unidade por unidade, na ordem do que foi feito aqui. Se não sobra nada a cobrar, a comanda não entra na tela (`comoATelaMostra`: o tempo real, a abertura, a releitura, a busca e, desde a seção 22, a transferência pelo celular), e a busca pelo número segue procurando outra. A do cliente seguinte nasce nova, com a mesa e o nome dele.
 - **O que outro aparelho lançou depois da conta aparece para ser cobrado, e só isso.** O cliente vinculado sai junto com a conta, como o banco faz: o CPF na nota e o fiado do seguinte não vão para quem pagou e foi embora.
 - **O lançamento que parte do que sobrou de uma linha vai depois da conta.** Na frente, a conta tiraria também as unidades que ninguém pagou (`partiuDaContaPaga`, e `esperaOPassoAnterior` no reenvio).
 - **A exclusão é anotada como feita (`subiu`) antes de a tela saber do que sobrou**, e a resposta mesclada do banco passa pela mesma conta.
@@ -784,7 +784,7 @@ Duas revisões independentes leram o ajuste da seção 20 já junto com a `main`
 
 - 90. O caixa que lança antes de a transferência que esperou por ele subir não traz de volta a Cerveja cancelada, nem tira a que outro computador pôs. Prova: `tela e banco`, "...o caixa que lança antes de ela subir não estraga a conta" (dois casos); `comandasDaFila.test.js`, "a gravação que esperou o caixa, por cima do que o banco mandou".
 - 91. Com a 5 paga sem internet e o link de volta, o cliente seguinte paga só o dele, direto em Finalizar ou lançando antes, e a passada tira só a paga. A página recarregada e a comanda que nasceu e foi paga sem internet não a trazem de volta. Prova: `conta paga`, "direto em Finalizar...", "Lançar pedido: a comanda dele nasce...", "a página aberta de novo..." e "a que nasceu e foi paga...".
-- 92. O que entrou depois da conta é cobrado, e só isso: a linha nova, as unidades somadas na mesma linha, com a internet caindo no meio, e sem o cliente de quem pagou. Prova: `conta paga`, "o que outro aparelho lançou...", "outro computador somou duas Cervejas...", "a internet cai com o lançamento a caminho...", "e sem o cliente...", "com a passada ainda no meio..." e "receber o que sobrou..."; `comandasDaFila.test.js`, "a conta paga que ainda está na fila".
+- 92. O que entrou depois da conta é cobrado, e só isso: a linha nova, as unidades somadas na mesma linha, com a internet caindo no meio, e sem o cliente de quem pagou. Prova: `conta paga`, "o que outro aparelho lançou...", "outro computador somou duas Cervejas..." (que até a seção 22 passava sem provar: o banco de mentira não fazia o desconto do de verdade, e no de verdade as duas sumiam), "a internet cai com o lançamento a caminho...", "e sem o cliente...", "com a passada ainda no meio..." e "receber o que sobrou..."; `comandasDaFila.test.js`, "a conta paga que ainda está na fila".
 - 93. Quem pergunta de quem é o número não ouve o nome de quem já pagou, e cancelar a que sobrou espera a conta subir. Prova: `conta paga`, "quem pergunta de quem é..." e "cancelar a comanda que sobrou...".
 - 94. O segundo toque no instante da frase não lança nada, e o toque depois de ler lança. Prova: `telas`, "o segundo toque dado no instante em que a frase aparece" (quatro casos).
 - 95. A comanda que muda de mão entre a frase e o toque muda a frase, e espera outro. Prova: `telas`, "a comanda muda de mão entre a frase e o segundo toque" (cinco casos, com o número trocado depois da frase).
@@ -800,7 +800,7 @@ Duas revisões independentes leram o ajuste da seção 20 já junto com a `main`
 
 ### Resíduos novos
 28. **Duas transferências sem internet que mexem na mesma linha, com um garçom entrando no aparelho antes de elas subirem.** A 5 tem 3 Cervejas e a Batata. O caixa leva 1 Cerveja e a Batata para a 7, e depois traz 2 Cervejas da 6 para a 5, que na tela dele fica com 4. O garçom entra: a primeira para, e a segunda sobe com as 4. O caixa volta, a primeira tira 1, e a 5 fica com 3. Uma Cerveja some. Provado no Postgres, e igual na `main` (`140561b3`) e no código que as revisões leram. Não foi feito por ser anterior e raro. Recomendação: o inverso de `comASoltaJaFeita`, em `comoEstaNoBanco`. Quando uma gravação para à espera do caixa, as de trás que partiram dela já feita mudam como se ela não estivesse.
-29. **Por até um minuto, os outros aparelhos ainda veem aberta a comanda paga sem internet**, junto da nova com o mesmo número. É como era com qualquer conta paga sem internet, e só este aparelho sabe que ela foi paga. O pedido que outro celular puser nela não se perde: a passada tira o que foi pago, e a comanda continua aberta só com ele, com a mesa e o nome de quem pagou.
+29. **Por até um minuto, os outros aparelhos ainda veem aberta a comanda paga sem internet**, junto da nova com o mesmo número. É como era com qualquer conta paga sem internet, e só este aparelho sabe que ela foi paga. O pedido que outro celular puser nela não se perde: a passada tira o que foi pago, e a comanda continua aberta só com ele, com a mesa e o nome de quem pagou. Mas o item já pago que outro aparelho transferir dela nesse minuto vai para a outra comanda, e é cobrado de novo, sem aviso (visto no sorteio da seção 22, e igual na base). Só se fecha com o banco sabendo da conta antes de a fila subir, que é o que falta a quem está sem internet.
 
 ### Por que é intuitivo
 - **Comanda paga é comanda paga.** O cartão volta vazio para o cliente seguinte, com internet ou sem, e a conta que aparece é só a dele.
@@ -821,6 +821,8 @@ Um roteiro à parte, que não ficou no código, sorteia 14 passos por vez no pro
 | Sem limite nenhum: transferência em parte com garçom, duas na mesma linha, cancelar a linha que já foi, outro aparelho transferindo e cobrando | 1.000 | 229 | 80 |
 
 As 80 da última linha são casos que já existiam: o resíduo 27 (a transferência em parte que um garçom mandou), o 28, o 11 (outro aparelho cobrando ou transferindo a comanda de onde sairia), e o item cancelado na comanda de onde sairia quando ele já estava também na outra, à espera do caixa: a pessoa cancelou um dos dois, e o outro continua na conta. O segundo e o terceiro grupos são o mesmo sorteio sem eles, e ali não sobra nenhuma. Com outros aparelhos mexendo, as 19 são as mesmas 19 de antes, com os mesmos valores. Duas sequências erram só no código novo, e são o resíduo 27: antes a tela escondia que o banco tinha ficado com a Cerveja, e o lançamento seguinte a apagava por acaso.
+
+**O que este sorteio não via:** o outro aparelho só lançava linhas novas. Somando na mesma linha, o código deste ajuste errava calado em 148 de 250 sequências. A conta refeita, com a correção, está na seção 22.
 
 O primeiro grupo rodou no código do primeiro commit deste ajuste, e mais 1.000 sequências no código final, também sem nenhuma. Os outros rodaram no código final, fora o último, que só não tem a espera ao cancelar.
 
@@ -853,3 +855,85 @@ As skills `security-review` e `security-audit` (modo guia) foram o método, sobr
 **Backlog:** TD128 resolvida (os resíduos 12 e 23). Itens novos, os resíduos 27 e 28.
 
 **Notas de atualização:** "A conta recebida sem internet não aparece mais para o cliente seguinte que usar o mesmo número de comanda.", "No celular, um segundo toque por impaciência não põe mais o pedido na comanda de outro cliente.", "O pedido em espera de uma comanda que já é de outro cliente para e pergunta antes de ir." e "O histórico de ações não guarda mais o nome do cliente no pedido lançado de novo ou descartado."
+
+## 22. Segundo ajuste da revisão
+O revisor independente leu o ajuste da seção 21 (`85dea556`) com sondas ligadas a um Postgres, e pediu um ponto obrigatório e dois menores. Os três confirmados, com teste que falhava antes, e corrigidos. Nenhuma discordância. Ao provar o obrigatório, a leitura da função do banco mostrou dois vizinhos dele, corrigidos junto.
+
+### Os pontos, como vieram
+1. **(dinheiro, criado pela seção 21)** As unidades que outro aparelho somou na mesma linha de uma comanda paga sem internet sumiam da conta, sem aviso. A 5 tem 3 Cervejas e é cobrada sem internet. Outro aparelho transfere 2 da 6 para ela, e o banco fica com 5. O link volta, o cartão 5 é usado de novo para um Suco, e no fim a 5 só tem o Suco. Era o caso que o critério 92 dizia cobrir.
+2. **(menor)** O cliente vinculado ao que sobrou de uma conta paga, com ela ainda na fila, não aparecia na tela, e o banco o apagava quando a conta subia.
+3. **(menor)** Transferir pelo celular tudo o que tinha sobrado deixava na lista uma Comanda 5 vazia, com a mesa e o nome de quem pagou.
+
+### O que mudou
+**1. A linha que sobra em parte leva a marca da conta.** O banco guarda o que cada conta paga tirou de cada linha, e desconta isso de toda lista que não traz a marca dela: é como ele protege a comanda da lista velha de outro aparelho. A tela já mostrava 2 Cervejas, a gravação ia com 2 e sem a marca, e o banco tirava as 3 da conta outra vez. Agora a linha leva a marca, que é a chave da própria exclusão (`semOQueFoiPago`).
+
+**Os dois vizinhos**, provados no Postgres com a correção acima sozinha:
+- **A marca não pode chegar antes da conta (dinheiro).** O caixa lança em cima do que sobrou e sai, e um garçom entra antes da passada. A conta para à espera do caixa, e o lançamento sobe na frente dela, com a marca. O aparelho que lesse a comanda nesse meio tempo, e gravasse depois de a conta sair, trazia as 3 Cervejas pagas de volta: o banco tomava a lista velha por nova. Seria criado pela correção. A marca da conta que ainda está na fila não vai para o banco (`semAMarcaDaConta`, na única função que grava os itens).
+- **A conta sobe, e a resposta se perde (dinheiro, criado pela seção 21).** O banco já a tirou, e a exclusão continua na fila até a passada seguinte. A tela descontava a conta outra vez das que sobraram: de 4 Cervejas mostrava 1, e o lançamento seguinte gravava 1. A linha que já vem do banco com a marca desta conta está sem ela, e fica como veio.
+
+**2. O cliente vinculado agora vai depois da conta.** Com a conta por subir, o vínculo entra na fila atrás dela, a tela o mostra na hora, e ele fica quando ela sobe. Nem o lançamento feito em seguida, que manda na hora o que está na fila, o põe na frente. O vínculo de antes da conta continua indo antes, e sai com ela. A mesa vai direto, como ia: a conta não mexe nela.
+
+**3. A comanda que ficou sem nada a cobrar sai da lista também pela transferência do celular**, com a resposta na hora ou perdida, e a folha dela se fecha.
+
+**O banco de mentira** faz o que o de verdade faz com as marcas: a conta grava a dela e a põe na linha que fica, a gravação desconta a que a linha não traz, a mesma exclusão mandada duas vezes não tira mais nada, e a lista do garçom não diminui nenhuma linha. Só com isso, antes de qualquer correção, o teste do critério 92 passou a falhar, com a conta que a revisão descreveu.
+
+### Critérios novos
+`conta paga` e `tela e banco`, como na seção 21.
+
+- 105. As unidades que outro aparelho somou na linha de uma conta já paga não somem quando alguém lança em cima: somadas por outro computador ou transferidas pelo celular. Prova: `conta paga`, "...lançar em cima não as faz sumir" (dois casos); `comandasDaFila.test.js`, "a linha que fica em parte leva a marca da conta...".
+- 106. Transferir uma parte do que sobrou, ou tudo, deixa cada unidade numa conta só. Prova: `conta paga`, "transferir 1 das duas..." e "transferir 2 das duas...".
+- 107. Com a resposta da conta perdida, o que sobrou continua na tela e na conta. Prova: `conta paga`, "a conta sobe e a resposta se perde..."; `comandasDaFila.test.js`, "a linha que o banco já devolve com a marca...".
+- 108. Com a conta parada à espera do caixa, a lista que outro aparelho leu não traz de volta o que foi pago. Prova: `tela e banco`, "a conta que para à espera do caixa..."; `comandasDaFila.test.js`, "a marca da conta que ainda está na fila não vai para o banco...".
+- 109. O cliente vinculado ao que sobrou aparece na hora e fica, também com lançamentos logo depois dele. Prova: `conta paga`, "vincular o cliente seguinte ao que sobrou...", "e também com a conta demorando a subir..." e "a mesa nova do que sobrou..."; `comandaQueSaiu.test.js`, "o cliente vinculado a uma comanda com a conta paga na fila" (dois casos).
+- 110. Transferir pelo celular tudo o que sobrou tira a comanda da lista. Prova: `conta paga`, "o celular transfere tudo o que sobrou nela..." (dois casos).
+
+Todos os de `conta paga` com o tempo real chegando antes e depois da resposta.
+
+### Resíduos novos
+30. **Uma gravação de itens que esperava na fila passa por cima do que outro computador somou na mesma linha depois dela.** A 5 tem 3 Cervejas. Este aparelho lança um Suco sem internet, e outro computador, na Frente de Caixa, transfere 2 Cervejas para a mesma linha, que fica com 5. O link volta, e a gravação do Suco leva a linha com 3: as 2 somem, sem aviso. Com uma conta paga atrás dela na fila é igual. Só acontece com a soma da Frente de Caixa, que não deixa marca: a transferência do celular deixa, e o banco acerta. É anterior, igual na base. Fecha quando a transferência da Frente de Caixa usar a função do banco (resíduo 3 da rodada 342), como o 6, o 11 e o 27.
+31. **O cliente vinculado com a conta parada à espera do caixa.** Com um garçom no aparelho, a comanda aparece como está no banco, e o vínculo vai direto. Quando o caixa entra e a conta sai, o banco leva o cliente com ela, e é preciso vincular de novo. É como era. Segurar o vínculo atrás da conta parada faria este aparelho deixar de reler as comandas, às vezes por horas, e esconderia o que os outros fazem.
+
+O resíduo 29 ganhou a frase do item pago que outro aparelho transfere da comanda antes de a conta subir.
+
+### Por que é intuitivo
+- **O que foi servido está na conta que a pessoa lê**, e a conta que ela lê é a que o banco tem.
+- **Vincular o cliente funciona sempre do mesmo jeito:** o nome aparece na hora e não some depois.
+- **Comanda sem nada a cobrar não fica na lista**, e o cartão volta livre para o cliente seguinte.
+
+Nenhuma tela mudou de forma, e nenhuma frase é nova.
+
+### Sorteio ao acaso, além dos testes
+O mesmo roteiro da seção 21, num Postgres descartável próprio com as migrations do projeto, apagado no fim. Agora o outro aparelho soma na mesma linha da comanda que acabou de ser paga (pela gravação do outro computador e pela transferência do celular), e a resposta da exclusão se perde. `Base` é `568c234b`, e `Antes`, o código da seção 21:
+
+| O que podia acontecer | Sequências | Base | Antes | Agora |
+|---|---|---|---|---|
+| O modo em que a revisão achou o ponto 1: o cartão usado de novo, e outro computador somando na linha | 250 | 204 | 148 | 6 |
+| O mesmo, com cancelamento, transferência para comanda nova e a internet oscilando | 250 | 184 | 102 | 8 |
+| O mesmo, com um garçom entrando no meio e a transferência do caixa parando | 250 | 130 | 109 | 9 |
+| Com a transferência do celular no lugar da soma, e a resposta da exclusão se perdendo | 250 | 161 | 33 | 9 |
+| Sequências novas, os quatro juntos, sem os resíduos conhecidos | 2.000 | 957 | 860 | 1 |
+
+**As que sobram são resíduos.** Os mesmos sorteios, só sem a soma por cima de uma gravação que esperava na fila (30) e sem outro aparelho transferindo item já pago (29), não erram nenhuma vez no primeiro, no segundo e no quarto grupos. No terceiro erram 8, todas com uma transferência em parte e um garçom entrando (27), e todas já erradas na base. A da última linha é o 11, com os mesmos valores na base.
+
+### Revisão de segurança
+A skill `security-audit` (modo guia) foi o método, sobre o que este ajuste muda, com as categorias da `security-review`: entrada, permissão, isolamento, dado exposto. O comando `security-review` não foi rodado: ele lê a branch inteira contra a `main`, mais de um milhão de letras, e não só este ajuste.
+- **Tirar item da conta sem senha:** nada novo. A marca só diz ao banco que o aparelho já viu a conta, e quem a põe na linha de verdade é a `excluir_comanda_conferida`. Uma marca inventada pela API já era possível antes, e a trava do garçom (GMC09) continua valendo: ele não diminui nada.
+- **A marca não vaza nem antecipa nada:** é a chave aleatória da exclusão, só vai para a comanda do mesmo estabelecimento, e só depois que a conta saiu.
+- **Isolamento entre estabelecimentos:** o cliente só espera pela conta com o carimbo do mesmo estabelecimento, e a marca só é comparada na mesma comanda.
+- **Dado de cliente:** o cliente de quem pagou não fica na comanda, e o do seguinte não se perde com ele. O nome do novo pode passar até um minuto na fila do aparelho, onde o vínculo feito sem internet já ficava. Nada vai para o console, o histórico ou o serviço de erros.
+- **A fila mora no navegador:** quem a edita só estraga a própria tela, e o vínculo é filtrado outra vez na saída, como antes.
+- Nenhuma vulnerabilidade alta ou média no que este ajuste muda.
+
+### Verificação do ajuste
+- **Testes novos vistos falhando antes**, contra `85dea556`, rodado numa cópia à parte: 21 falham, 19 dos 25 novos e os dois do critério 92, que já existiam e só passavam pelo banco de mentira. Falham pelo motivo certo ("Suco×1" no lugar de "Cerveja×2 | Suco×1", a tela sem o Bruno, a Comanda 5 vazia). Dos outros seis, o da conta parada à espera do caixa falha com a correção do ponto 1 sozinha, e os demais protegem o que não podia mudar.
+- **25 testes a mais.** Nenhum foi reescrito por a regra mudar, e nenhum foi enfraquecido.
+- **Cada trava nova tirada de propósito reprova a suíte:** 19 de 19.
+- **Lint** sem erro nem aviso, **build** limpo, **sem migration** e sem cenário de banco. **Suíte** inteira verde no código final, 16.712 testes em 956 arquivos, no limite de tempo de sempre.
+- **O relógio:** os testes de `src/features/comandas` passam também com a data 45 dias adiante.
+
+### Para o integrador, deste ajuste
+**`docs/03_REGRAS_DE_NEGOCIO/PDV.md`:** no texto da seção 21 sobre a conta recebida sem internet, depois de "aparece sozinho, para ser cobrado", juntar: "também quando ele soma na mesma linha, e o cliente vinculado a partir daí é o do cliente seguinte".
+
+**Backlog:** itens novos, os resíduos 30 e 31.
+
+**Notas de atualização:** as da seção 21 já contam o que muda para quem usa. Os defeitos daqui nunca chegaram à produção, fora o do cliente vinculado: "O cliente vinculado a uma comanda logo depois de a internet voltar não se perde mais."

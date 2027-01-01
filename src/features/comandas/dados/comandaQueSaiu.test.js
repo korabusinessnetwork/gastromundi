@@ -106,6 +106,35 @@ describe("a operação que não achou a comanda", () => {
   });
 });
 
+// Ajuste das revisões finais (seção 22 do spec). A exclusão leva do banco o cliente de quem pagou.
+describe("o cliente vinculado a uma comanda com a conta paga na fila", () => {
+  const SUCO = { uid: "s1", id: 9, name: "Suco", price: 9, qty: 1 };
+  const naFila = (op) => { filaOffline.enfileirar({ id: "c5", __tenant: TENANT_DE_TESTE, ...op }); return filaOffline.listar().at(-1); };
+  const vincular = (nome) => naFila({ tipo: "update", changes: { cliente_id: nome.toLowerCase(), cliente_nome: nome } });
+  const pagar = (mais = {}) => naFila({ tipo: "delete", linhas: [{ uid: "p1", name: "Picanha", price: 120, qty: 1 }], ...mais });
+  beforeEach(() => { Object.assign(banco.comandas[0], { items: [PICANHA, SUCO], total: 129 }); });
+
+  it("o do cliente seguinte espera a conta subir, e o de quem pagou vai na frente e sai com ela", async () => {
+    const [daAna, conta, doRui] = [vincular("Ana"), pagar(), vincular("Rui")];
+    expect((await reenviarMudancaDaComanda(doRui)).error).toMatchObject({ manterNaFila: true });
+    expect(banco.comandas[0].cliente_nome).toBeUndefined();
+    expect(await reenviarMudancaDaComanda(daAna)).toEqual({ error: null });
+    expect(banco.comandas[0].cliente_nome).toBe("Ana");
+    await excluirComanda(conta);
+    expect(banco.comandas[0]).toMatchObject({ items: [{ uid: "s1" }], cliente_nome: null });
+    expect(await reenviarMudancaDaComanda(doRui)).toEqual({ error: null });
+    expect(banco.comandas[0].cliente_nome).toBe("Rui");
+  });
+
+  // Parada, ela pode ficar horas ali. O que espera na fila sem estar parado impede o aparelho de reler as comandas.
+  it("a conta parada à espera do caixa não o segura, nem a de outro estabelecimento", async () => {
+    pagar({ retida: { motivo: "espera_o_caixa" } });
+    pagar({ __tenant: "outro" });
+    expect(await reenviarMudancaDaComanda(vincular("Rui"))).toEqual({ error: null });
+    expect(banco.comandas[0].cliente_nome).toBe("Rui");
+  });
+});
+
 // Ajuste 3 da revisão. De ponta a ponta em transferenciaQueNaoAconteceu.test.jsx.
 describe("a transferência feita sem internet, no reenvio", () => {
   const passada = () => drenarFila({

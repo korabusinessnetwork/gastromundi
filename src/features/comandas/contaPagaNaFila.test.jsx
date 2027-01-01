@@ -28,11 +28,12 @@ import { lerQuemEstaCom } from "@/features/comandas/dados/comandaQueSaiu";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { useContextoCompleto } from "@/test/contextoCompleto";
-import { aberta, banco, reiniciarBanco } from "@/test/bancoDasComandas";
+import { SEM_REDE, aberta, banco, reiniciarBanco } from "@/test/bancoDasComandas";
 
 const CAIXA = { id: 2, name: "Carla", username: "carla", role: "caixa", auth_id: "auth-carla", permissions: null };
 const ONTEM = "2026-12-29T20:00:00.000Z";
 const CERVEJA = { uid: "u1", id: 1, name: "Cerveja", price: 16, qty: 3, launched_at: ONTEM };
+const CINCO = { ...CERVEJA, qty: 5 };
 const BATATA = { uid: "u2", id: 2, name: "Batata", price: 20, qty: 1, launched_at: ONTEM };
 const AGUA = { uid: "a1", id: 4, name: "Água", price: 5, qty: 1, launched_at: "2026-12-30T20:00:00.000Z" };
 
@@ -91,6 +92,11 @@ const clienteSeguinte = async () => {
   await respirar();
 };
 const lancar = () => clicar(/Lançar pedido/i);
+/** Outro aparelho mexe na 5 depois de paga. */
+const mudarNoBanco = (items, mais = {}) => Object.assign(aberta("c5"), { items: structuredClone(items), total: items.reduce((s, i) => s + i.price * i.qty, 0), ...mais });
+/** O que sobrou dela, na lista das abertas. */
+const trazerParaATela = () => act(async () => { app.current.porNaLista((await buscarComandaAbertaPorNumero("5")).data); });
+const oCliente = () => app.current.pending.find((c) => c.id === "c5")?.cliente_nome;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -162,14 +168,108 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
   });
 
   // A quantidade que a tela mostra é a de depois da conta: gravada na frente dela, as duas sumiam quando ela tirasse as três dela.
-  it("outro computador somou duas Cervejas na mesma linha: lançar em cima não as faz sumir", async () => {
-    Object.assign(aberta("c5"), { items: [{ ...CERVEJA, qty: 5 }, BATATA], total: 100 });
+  // E sem a marca da conta na linha, o banco tomava a lista por velha e tirava as três outra vez.
+  it.each([
+    ["outro computador somou duas Cervejas na mesma linha", [CINCO, BATATA], {}],
+    ["o celular transferiu duas Cervejas da 6 para a mesma linha", [{ ...CINCO, transferencias: ["do-celular"] }, BATATA], { itens_transferidos: [{ uid: "u1", chave: "do-celular", qtd: 2 }] }],
+  ])("%s: lançar em cima não as faz sumir", async (_quem, items, mais) => {
+    mudarNoBanco(items, mais);
     await clienteSeguinte();
     await lancar();
     expect(naTela("5").map(([,, itens]) => itens)).toEqual(["Cerveja×2 | Suco×1"]);
     await passarAFila();
     expect(com("5").map(([,, itens, total]) => [itens, total])).toEqual([["Cerveja×2 | Suco×1", 41]]);
     expect(naTela("5").map(([,, itens, total]) => [itens, total])).toEqual([["Cerveja×2 | Suco×1", 41]]);
+  });
+
+  it.each([
+    [1, "Cerveja×1", ["Cerveja×1"]],
+    [2, "Cerveja×2", []],
+  ])("transferir %i das duas Cervejas que sobraram para a 6: cada uma fica numa conta só", async (quantas, naSeis, naCinco) => {
+    mudarNoBanco([CINCO, BATATA]);
+    await trazerParaATela();
+    await escolher("5", /Comanda 5/);
+    await clicar("Transferir");
+    for (let i = 0; i < quantas; i++) fireEvent.click(document.querySelectorAll(".pdv__transfer-qty-btn")[1]);
+    fireEvent.click(screen.getByRole("button", { name: /Comanda 6/ }));
+    await clicar(/Transferindo para/);
+    await passarAFila();
+    const itens = (lista) => lista.map(([,, i]) => i);
+    expect([itens(com("5")), itens(com("6"))]).toEqual([naCinco, [naSeis]]);
+    expect([itens(naTela("5")), itens(naTela("6"))]).toEqual([naCinco, [naSeis]]);
+    expect(filaOffline.listar()).toEqual([]);
+  });
+
+  // A conta já saiu do banco, e a exclusão continua na fila até a próxima passada: a tela a tirava das que sobraram outra vez.
+  it("a conta sobe e a resposta se perde: as quatro Cervejas que outro computador somou continuam na tela, e na conta", async () => {
+    mudarNoBanco([{ ...CERVEJA, qty: 7 }, BATATA]);
+    banco.perder.excluir_comanda_conferida = true;
+    await passarAFila();
+    banco.online = true;
+    expect(com("5").map(([,, itens]) => itens)).toEqual(["Cerveja×4"]);
+    await clienteSeguinte();
+    await lancar();
+    expect(naTela("5").map(([,, itens, total]) => [itens, total])).toEqual([["Cerveja×4 | Suco×1", 73]]);
+    await passarAFila();
+    expect([com("5"), naTela("5")].map(([[,, itens, total]]) => [itens, total])).toEqual([["Cerveja×4 | Suco×1", 73], ["Cerveja×4 | Suco×1", 73]]);
+  });
+
+  // A exclusão leva do banco o cliente de quem pagou. O vínculo feito antes de ela subir ia junto, e a tela nem o mostrava.
+  it("vincular o cliente seguinte ao que sobrou: ele aparece na hora, e fica quando a conta sobe", async () => {
+    mudarNoBanco([CERVEJA, BATATA, AGUA], { cliente_id: "cli-ana", cliente_nome: "Ana Paula" });
+    await trazerParaATela();
+    await act(async () => { await app.current.updatePending("c5", { cliente_id: "cli-bruno", cliente_nome: "Bruno" }); });
+    await respirar();
+    expect(oCliente()).toBe("Bruno");
+    await passarAFila();
+    expect([oCliente(), aberta("c5").cliente_id, resumo(aberta("c5")), filaOffline.listar()]).toEqual(["Bruno", "cli-bruno", "Água×1", []]);
+  });
+
+  // O lançamento feito com outro na fila manda na hora o que está nela, sem a conta, que só sobe na passada.
+  it("e também com a conta demorando a subir, e dois lançamentos depois dele, o primeiro sem internet", async () => {
+    mudarNoBanco([CERVEJA, BATATA, AGUA]);
+    await trazerParaATela();
+    banco.respostas.excluir_comanda_conferida = () => ({ data: null, error: SEM_REDE });
+    await act(async () => { await app.current.updatePending("c5", { cliente_id: "cli-bruno", cliente_nome: "Bruno" }); });
+    for (const [uid, online] of [["k1", false], ["k2", true]]) {
+      banco.online = online;
+      await act(async () => {
+        const { items } = app.current.pending.find((c) => c.id === "c5");
+        await app.current.updatePending("c5", { items: [...items, { ...AGUA, uid }], total: 0 }, { baseItems: items });
+      });
+    }
+    await respirar();
+    expect([oCliente(), aberta("c5").cliente_nome]).toEqual(["Bruno", undefined]);
+    delete banco.respostas.excluir_comanda_conferida;
+    await passarAFila();
+    expect([oCliente(), aberta("c5").cliente_id, resumo(aberta("c5")), filaOffline.listar()]).toEqual(["Bruno", "cli-bruno", "Água×1 | Água×1 | Água×1", []]);
+  });
+
+  // A mesa de quem só paga a conta continua indo na hora: a exclusão não mexe nela.
+  it("a mesa nova do que sobrou vai direto para o banco", async () => {
+    mudarNoBanco([CERVEJA, BATATA, AGUA]);
+    await trazerParaATela();
+    await act(async () => { await app.current.updatePending("c5", { mesa: "8" }); });
+    expect([aberta("c5").mesa, filaOffline.listar().some(({ tipo }) => tipo === "update")]).toEqual(["8", false]);
+  });
+
+  it.each([
+    ["", null],
+    [", também quando a resposta se perde", SEM_REDE],
+  ])("o celular transfere tudo o que sobrou nela%s: ela sai da tela, em vez de ficar vazia com a mesa e o nome de quem pagou", async (_como, error) => {
+    mudarNoBanco([CERVEJA, BATATA, AGUA]);
+    await trazerParaATela();
+    banco.respostas.transferir_itens_comanda = () => {
+      mudarNoBanco([CERVEJA, BATATA], { itens_transferidos: [{ uid: "a1", chave: "k1", qtd: -1 }] });
+      Object.assign(aberta("c6"), { items: [{ ...AGUA, uid: "a6" }], total: 5, itens_transferidos: [{ uid: "a6", chave: "k1", qtd: 1 }] });
+      if (quando === "antes") for (const id of ["c5", "c6"]) banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta(id)) });
+      return { data: error ? null : { transferido: true, ja_feita: false, autorizado_por: null, origem: structuredClone(aberta("c5")), destino: structuredClone(aberta("c6")) }, error };
+    };
+    let r;
+    await act(async () => { r = await app.current.transferirItens(app.current.pending.find((c) => c.id === "c5"), { itens: [{ uid: "a1", qty: 1 }], destino: { id: "c6" }, chave: "k1" }); });
+    expect([naTela("5"), naTela("6").map(([,, itens]) => itens)]).toEqual([[], ["Água×1"]]);
+    // A folha dela, no celular, se fecha: não há mais o que mostrar.
+    expect(r).toMatchObject({ error: null, origemSaiu: true });
   });
 
   it("com a passada ainda no meio, a tela mostra o que sobrou, sem tirar da conta outra vez", async () => {

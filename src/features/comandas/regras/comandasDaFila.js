@@ -1,4 +1,4 @@
-import { ehLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { ehLinha, marcasDaLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { ativas, naoEntrou, quantos } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 
@@ -154,10 +154,26 @@ const contasPorSubir = (ops, id, tenantId) => (!tenantId || !Array.isArray(ops) 
 export const temContaPorSubir = (ops, id, tenantId) => contasPorSubir(ops, id, tenantId).length > 0;
 
 /**
+ * Se esta mudança troca o cliente vinculado a uma comanda com a conta paga por subir. Ao sair, a conta leva do banco o cliente de
+ * quem pagou, e levaria o novo junto: ele vai depois dela. A conta parada à espera do caixa não segura nada, como nas outras.
+ *
+ * @param {object} mudancas
+ * @param {object[]} ops operações da fila offline
+ * @param {string} id
+ * @param {string|null|undefined} tenantId
+ */
+export const clienteEsperaAConta = (mudancas, ops, id, tenantId) => ["cliente_id", "cliente_nome"].some((campo) => campo in (mudancas ?? {}))
+  && temContaPorSubir(ops, id, tenantId);
+
+/**
  * O que fica na comanda quando a conta paga sair dela, pela conta da excluir_comanda_conferida: de cada linha, as unidades que
  * passam das que este aparelho conhecia. A linha antiga, sem uid, é conhecida pelo nome e pelo preço, e pode ter ganhado um.
+ *
+ * A que fica em parte leva a marca da conta, o uid da exclusão, como o banco a põe. A gravar_itens_comanda desconta da lista que
+ * chega toda conta cuja marca a linha não traz: sem ela, as unidades que ninguém pagou sumiam. E a que já vem do banco com a
+ * marca está sem a conta: ela subiu, e a resposta se perdeu.
  */
-function semOQueFoiPago(items, { linhas }) {
+function semOQueFoiPago(items, { linhas, uid }) {
   if (!Array.isArray(linhas)) return [];
   const antiga = ({ name, price }) => JSON.stringify([name, price]);
   const chave = (quem, { cancelado }) => `${quem}${cancelado ? " cancelada" : ""}`;
@@ -165,14 +181,30 @@ function semOQueFoiPago(items, { linhas }) {
   const pagas = new Map();
   for (const l of linhas.filter(ehLinha)) pagas.set(chave(l.uid || antiga(l), l), (pagas.get(chave(l.uid || antiga(l), l)) ?? 0) + quantos(l));
   return items.flatMap((i) => {
-    if (!ehLinha(i)) return [i];
+    if (!ehLinha(i) || marcasDaLinha(i).includes(uid)) return [i];
     const qual = chave(uids.has(i.uid) ? i.uid : antiga(i), i);
     const levou = Math.min(quantos(i), pagas.get(qual) ?? 0);
     if (levou <= 0) return [i];
     pagas.set(qual, pagas.get(qual) - levou);
     const qty = Math.round((quantos(i) - levou) * 1000) / 1000;
-    return qty > 0 ? [{ ...i, qty }] : [];
+    return qty > 0 ? [{ ...i, qty, transferencias: [...marcasDaLinha(i), uid] }] : [];
   });
+}
+
+/**
+ * As linhas que vão para o banco, sem a marca da conta paga que ainda não saiu dele. É o que acontece quando um garçom entra no
+ * aparelho: a conta para à espera do caixa, e o que foi lançado depois dela sobe antes. Gravada antes da hora, a marca faria o
+ * banco tomar por nova a lista que outro aparelho leu nesse meio tempo, e o que já foi pago voltaria para a comanda.
+ *
+ * @param {object[]} items
+ * @param {object[]} ops operações da fila offline
+ * @param {string} id
+ */
+export function semAMarcaDaConta(items, ops, id) {
+  const contas = ops.filter((op) => op?.tipo === "delete" && op.id === id && !op.subiu).map(({ uid }) => uid);
+  if (contas.length === 0 || !Array.isArray(items)) return items;
+  const falta = (marca) => contas.includes(marca);
+  return items.map((i) => (ehLinha(i) && marcasDaLinha(i).some(falta) ? { ...i, transferencias: marcasDaLinha(i).filter((m) => !falta(m)) } : i));
 }
 
 const unidades = (items) => ativas(items).reduce((soma, i) => soma + quantos(i), 0);

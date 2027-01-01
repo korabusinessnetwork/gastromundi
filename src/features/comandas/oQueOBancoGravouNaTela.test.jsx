@@ -21,13 +21,13 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 }));
 
 import { AppProvider } from "@/context/AppContext";
-import { reenviarItensComanda } from "@/features/comandas/dados/comandas";
+import { buscarComandaAbertaPorNumero, reenviarItensComanda } from "@/features/comandas/dados/comandas";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
 import { filaOffline } from "@/lib/offline/filaApp";
 import { guardarTokenDeTeste, tokenDe, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
 import { useContextoCompleto } from "@/test/contextoCompleto";
-import { SEM_REDE, aberta, banco, reiniciarBanco } from "@/test/bancoDasComandas";
+import { SEM_REDE, aberta, banco, reiniciarBanco, supabase } from "@/test/bancoDasComandas";
 
 const CAIXA = { id: 2, name: "Carla", username: "carla", role: "caixa", auth_id: "auth-carla", permissions: null };
 const GARCOM = { id: 3, name: "Gabi", username: "gabi", role: "garcom", auth_id: "auth-gabi", permissions: null };
@@ -194,6 +194,30 @@ it.each([["", false], [", também a que a versão antiga do app guardou", true]]
   expect(lado("c5")).toEqual(igual("Cerveja×4 | Batata×1", 84));
   await entrar(CAIXA);
   expect([naFila(), daTela("c5"), aberta("c5")]).toEqual([[], undefined, undefined]);
+});
+
+// Segundo ajuste (seção 22). O Suco parte das duas Cervejas que sobraram, já com a marca da conta. Com um garçom no aparelho, a conta
+// para e ele sobe antes: a marca gravada antes da hora faria o banco tomar por nova a lista que outro aparelho leu nesse meio tempo.
+it("a conta que para à espera do caixa: a lista que outro aparelho leu antes de ela sair não traz de volta o que foi pago", async () => {
+  banco.online = false;
+  await act(async () => { await app.current.removePending("c5"); });
+  Object.assign(aberta("c5"), { items: [{ ...CERVEJA, qty: 6 }, BATATA], total: 116 });
+  banco.online = true;
+  await act(async () => { app.current.porNaLista((await buscarComandaAbertaPorNumero("5")).data); });
+  banco.falhas.assinatura_atual_ativa = SEM_REDE;
+  await lancarSuco("c5");
+  expect(resumo(daTela("c5"))).toBe("Cerveja×2 | Suco×1");
+  await entrar(GARCOM);
+  expect(naFila()).toEqual([["c5", "espera_o_caixa"]]);
+  // O banco fica com a maior quantidade, e nenhuma marca da conta que não saiu.
+  expect(resumo(aberta("c5"))).toBe("Cerveja×6 | Suco×1 | Batata×1");
+  const lida = structuredClone(aberta("c5").items);
+  expect(lida.flatMap((i) => i.transferencias ?? [])).toEqual([]);
+  await entrar(CAIXA);
+  expect(resumo(aberta("c5"))).toBe("Cerveja×2 | Suco×1");
+  const cafe = { uid: "k1", id: 5, name: "Café", price: 6, qty: 1 };
+  await act(async () => { await supabase.rpc("gravar_itens_comanda", { p_id: "c5", p_items: [...lida, cafe], p_base_uids: lida.map(({ uid }) => uid), p_total: 0 }); });
+  expect(resumo(aberta("c5"))).toBe("Cerveja×2 | Suco×1 | Café×1");
 });
 
 it("o que o banco gravou para outro estabelecimento não muda a comanda desta tela", async () => {

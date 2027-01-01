@@ -69,6 +69,23 @@ const GMC09 = { code: "GMC09", message: "O garçom não tira nem diminui item j�
 const ehGarcom = () => banco.garcomNaoTira && banco.perfil?.role === "garcom";
 const ativos = (items) => items.filter((i) => !i.cancelado);
 
+// O que uma conta paga ou uma transferência mudou em cada linha fica na comanda (`itens_transferidos`: uid, chave e diferença), e
+// a linha leva as chaves em `transferencias`. A que falta na lista de quem grava é a que ele não viu, e entra na conta
+// (gravar_itens_comanda e com_as_transferencias, migration 20270521).
+const naoViu = (movidas, i) => movidas.filter(({ uid, chave }) => uid === i.uid && !i.transferencias?.includes(chave));
+const comOQueNaoViu = (movidas, noBanco) => (i) => {
+  const mudou = naoViu(movidas, i).reduce((s, { qtd }) => s + qtd, 0);
+  // A lista velha do garçom não diminui nada: fica a maior quantidade.
+  const daLa = ehGarcom() ? noBanco.find(({ uid }) => uid === i.uid)?.qty ?? 0 : 0;
+  const qty = Math.max((i.qty ?? 1) + mudou, daLa);
+  if (i.cancelado || qty === (i.qty ?? 1)) return [i];
+  return qty > 0 ? [{ ...i, qty }] : [];
+};
+const comAsMarcas = (movidas, items) => items.map((i) => {
+  const faltam = i.cancelado ? [] : naoViu(movidas, i).map(({ chave }) => chave);
+  return faltam.length > 0 ? { ...i, transferencias: [...(i.transferencias ?? []), ...new Set(faltam)] } : i;
+});
+
 /** As funções que o banco recusa, antes de fazer qualquer coisa. */
 const RECUSAS = {
   // O garçom que conhecia a linha e não a mandou de volta quer tirá-la.
@@ -92,20 +109,18 @@ const FUNCOES = {
     banco.gravacoes.push(comanda ? `itens:${p_id}` : `nula:${p_id}`);
     if (!comanda) return null;
     const conhecidos = [...(p_base_uids ?? []), ...p_items.map((i) => i.uid)];
-    // O que uma transferência já levou daqui não volta com a lista de quem não a viu.
-    const levadas = (comanda.itens_transferidos ?? []).map((t) => t.uid);
+    const movidas = comanda.itens_transferidos ?? [];
     const antes = JSON.stringify(p_items);
-    comanda.items = copia([
-      ...p_items.filter((i) => !levadas.includes(i.uid) || comanda.items.some((d) => d.uid === i.uid)),
-      ...comanda.items.filter((i) => !conhecidos.includes(i.uid)),
-    ]);
+    comanda.items = copia(comAsMarcas(movidas, [...p_items.flatMap(comOQueNaoViu(movidas, comanda.items)), ...comanda.items.filter((i) => !conhecidos.includes(i.uid))]));
     comanda.total = total(comanda.items);
     mudou("UPDATE", comanda);
     return { items: copia(comanda.items), total: comanda.total, houve_mescla: JSON.stringify(comanda.items) !== antes };
   },
-  excluir_comanda_conferida({ p_id, p_linhas }) {
+  excluir_comanda_conferida({ p_id, p_linhas, p_chave }) {
     const comanda = aberta(p_id);
     if (!comanda) return { saiu: false, comanda: null };
+    // Já aconteceu, e a resposta se perdeu: o que sobrou não sai agora.
+    if (comanda.itens_transferidos?.some(({ chave }) => chave === p_chave)) return { saiu: false, comanda: copia(comanda) };
     // De cada linha fica o que passa do que o aparelho conhecia.
     const sabia = (i) => p_linhas.filter((l) => l.uid === i.uid).reduce((s, l) => s + (l.qty ?? 1), 0);
     const fica = comanda.items.flatMap((i) => (i.qty > sabia(i) ? [{ ...i, qty: i.qty - sabia(i) }] : []));
@@ -114,9 +129,11 @@ const FUNCOES = {
     // Nenhum item ativo sai: ninguém pagou nada, e a comanda fica como está.
     if (ativos(saiu).length === 0) return { saiu: false, comanda: copia(comanda) };
     banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: new Date().toISOString(), dados: copia({ ...comanda, items: saiu }) });
-    comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
+    const movidas = saiu.map((i) => ({ uid: i.uid, chave: p_chave, qtd: -i.qty }));
     // Quem pagou foi embora, e leva os dados dele.
-    Object.assign(comanda, { items: fica, total: total(fica), cliente_id: null, cliente_nome: null });
+    Object.assign(comanda, {
+      items: comAsMarcas(movidas, fica), total: total(fica), cliente_id: null, cliente_nome: null, itens_transferidos: [...(comanda.itens_transferidos ?? []), ...movidas],
+    });
     mudou("UPDATE", comanda);
     return { saiu: false, comanda: copia(comanda) };
   },

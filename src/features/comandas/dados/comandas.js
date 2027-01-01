@@ -6,7 +6,7 @@
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
-import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa, faltaRefazer, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
+import { MOTIVO_ESPERA_O_CAIXA, clienteEsperaAConta, esperaOCaixa, faltaRefazer, semAMarcaDaConta, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
 import { comASoltaJaFeita, refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
@@ -185,7 +185,7 @@ export async function excluirComanda(op) {
 export async function gravarItensComanda({ id, items, baseUids, total }) {
   return esperaQuemPode(await supabase.rpc("gravar_itens_comanda", {
     p_id: id,
-    p_items: items,
+    p_items: semAMarcaDaConta(items, filaOffline.listar(), id),
     p_base_uids: baseUids,
     p_total: total,
   }));
@@ -286,12 +286,16 @@ async function enviarItensDaFila(op) {
 /**
  * A mudança de mesa, de nome ou de cliente feita sem internet, no reenvio da fila. A das versões antigas do app levava
  * também a lista inteira de itens, e na comanda que já fechou ela não pode sair calada (rodada 348). A fila mora no
- * navegador, que deixa qualquer um editá-la: os campos são filtrados outra vez na saída.
+ * navegador, que deixa qualquer um editá-la: os campos são filtrados outra vez na saída. O cliente vinculado depois de uma
+ * conta paga aqui espera por ela (`clienteEsperaAConta`).
  *
  * @param {object} op a operação `update` da fila
  */
 export async function reenviarMudancaDaComanda(op) {
   if (op.subiu) return { error: null };
+  const ops = filaOffline.listar();
+  const antes = ops.slice(0, Math.max(0, ops.findIndex(({ uid }) => uid === op.uid)));
+  if (clienteEsperaAConta(op.changes, antes, op.id, op.__tenant)) return esperar(ESPERA_O_PASSO);
   const { campos } = separarCampos(op.changes, COLUNAS_REPLAY_PENDING);
   const { error, count } = await atualizarComanda(op.id, campos);
   return anotarSeSubiu(op, error || count !== 0 ? { error: error ?? null } : await semAComanda(op));

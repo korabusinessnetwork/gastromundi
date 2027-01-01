@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { aplicarFilaNasComandas, comOQueFaltaSubir, comoATelaMostra, porSubirDaComanda, MOTIVO_ESPERA_O_CAIXA } from "./comandasDaFila";
+import {
+  aplicarFilaNasComandas, clienteEsperaAConta, comOQueFaltaSubir, comoATelaMostra, porSubirDaComanda, semAMarcaDaConta, MOTIVO_ESPERA_O_CAIXA,
+} from "./comandasDaFila";
 
 // Rodada 196 (C10 da varredura de 2026-12-17): ao abrir sem internet, a tela
 // mostra a cópia offline das comandas com o que ainda está na fila por cima,
@@ -358,6 +360,42 @@ describe("a conta paga que ainda está na fila", () => {
     // Unidade por unidade, como o banco faz: outro computador somou duas na mesma linha.
     expect(fica(comanda(linha("cerveja", 5)), paga([CERVEJA]))).toBe("cerveja×2 = 20");
     expect(fica(comanda(linha("cerveja", 1), linha("cerveja", 4)), paga([CERVEJA]))).toBe("cerveja×2 = 20");
+  });
+
+  // Segundo ajuste (seção 22 do spec). O banco desconta da lista que chega toda conta cuja marca a linha não traz.
+  it("a linha que fica em parte leva a marca da conta, junto das que já tinha, e a que ela não tocou vai como veio", () => {
+    const conta = paga([CERVEJA]);
+    const marcas = (...items) => comOQueFaltaSubir([comanda(...items)], [conta], T1)[0].items.map(({ uid, transferencias }) => [uid, transferencias]);
+    expect(marcas(linha("cerveja", 5), SUCO)).toEqual([["cerveja", [conta.uid]], ["suco", undefined]]);
+    expect(marcas(linha("cerveja", 5, { transferencias: ["do-celular"] }))).toEqual([["cerveja", ["do-celular", conta.uid]]]);
+    // O que alguém gravou pela API no lugar da lista não a derruba.
+    expect(marcas(linha("cerveja", 5, { transferencias: "x" }))).toEqual([["cerveja", [conta.uid]]]);
+  });
+
+  it("a linha que o banco já devolve com a marca está sem a conta: ela subiu, e a resposta se perdeu", () => {
+    const conta = paga([CERVEJA]);
+    expect(fica(comanda(linha("cerveja", 4, { transferencias: [conta.uid] }), SUCO), conta)).toBe("cerveja×4 suco×1 = 50");
+    expect(fica(comanda(linha("cerveja", 4, { transferencias: ["outra"] })), conta)).toBe("cerveja×1 = 10");
+  });
+
+  it("a marca da conta que ainda está na fila não vai para o banco; a da que subiu, a de outra comanda e as do celular, sim", () => {
+    const conta = paga([CERVEJA]);
+    const marcada = linha("cerveja", 2, { transferencias: ["do-celular", conta.uid] });
+    const vai = (ops, id = "c12") => semAMarcaDaConta([marcada, SUCO, null], ops, id);
+    for (const mais of [{}, { retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }]) expect(vai([null, { ...conta, ...mais }])).toEqual([{ ...marcada, transferencias: ["do-celular"] }, SUCO, null]);
+    expect([vai([{ ...conta, subiu: true }]), vai([conta], "c15"), vai([])]).toEqual(Array(3).fill([marcada, SUCO, null]));
+    expect(semAMarcaDaConta(undefined, [conta], "c12")).toBeUndefined();
+  });
+
+  it("o cliente vinculado depois dela espera que ela suba; a mesa, não, e a conta parada à espera do caixa não segura ninguém", () => {
+    const conta = paga([CERVEJA]);
+    const espera = (mudancas, ops, tenant = T1) => clienteEsperaAConta(mudancas, ops, "c12", tenant);
+    const doRui = { cliente_id: "rui", cliente_nome: "Rui" };
+    expect([espera(doRui, [null, conta]), espera({ cliente_id: null }, [conta])]).toEqual([true, true]);
+    expect([espera({ mesa: "8" }, [conta]), espera(undefined, [conta]), espera(doRui, []), espera(doRui, [{ ...conta, subiu: true }]), espera(doRui, [{ ...conta, id: "c15" }])]).toEqual(Array(5).fill(false));
+    expect(espera(doRui, [{ ...conta, retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }])).toBe(false);
+    // A que apaga a comanda que uma transferência esvaziou não leva conta nenhuma.
+    expect([espera(doRui, [paga([])]), espera(doRui, [{ ...conta, __tenant: "t2" }]), espera(doRui, [conta], null)]).toEqual([false, false, false]);
   });
 
   it("na ordem do que foi feito aqui: o pedido de antes foi pago com ela, e o de depois é do cliente seguinte", () => {
