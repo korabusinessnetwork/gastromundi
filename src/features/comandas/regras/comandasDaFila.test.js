@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { aplicarFilaNasComandas, comOQueFaltaSubir, porSubirDaComanda, MOTIVO_ESPERA_O_CAIXA } from "./comandasDaFila";
+import { aplicarFilaNasComandas, comOQueFaltaSubir, comoATelaMostra, porSubirDaComanda, MOTIVO_ESPERA_O_CAIXA } from "./comandasDaFila";
 
 // Rodada 196 (C10 da varredura de 2026-12-17): ao abrir sem internet, a tela
 // mostra a cópia offline das comandas com o que ainda está na fila por cima,
@@ -287,5 +287,112 @@ describe("porSubirDaComanda, o que segura uma transferência", () => {
     expect(tipos(["c15"])).toEqual([]);
     expect(tipos(["c12"], null)).toEqual([]);
     expect(porSubirDaComanda(null, ["c12"], T1)).toEqual([]);
+  });
+});
+
+// Ajuste das revisões finais da rodada 348 (seção 21 do spec). O caixa transfere sem internet e sai, e um garçom entra: o banco
+// recusa tirar da origem, e a gravação para. Quando o caixa volta, ela é solta com a lista de horas atrás, e o reenvio a refaz
+// por diferença. A tela punha por cima a quantidade velha, e o lançamento seguinte a gravava.
+describe("a gravação que esperou o caixa, por cima do que o banco mandou", () => {
+  const linha = (uid, qty, mais = {}) => ({ uid, name: uid, price: 10, qty, ...mais });
+  const [QUATRO, TRES, BATATA] = [linha("cerveja", 4), linha("cerveja", 3), linha("batata", 1)];
+  const comanda = (...items) => ({ id: "c12", comanda: "12", items, total: 0 });
+  /** A Batata inteira e 1 de 4 Cervejas para outra comanda. */
+  const tirou = (mais = {}) => op({
+    tipo: "update_itens", id: "c12", items: [TRES], base: [QUATRO, BATATA], baseUids: ["cerveja", "batata"], total: 30, resto: {}, guardadaPorMotivo: { [MOTIVO_ESPERA_O_CAIXA]: 1 }, ...mais,
+  });
+  const quais = ({ items, total }) => `${items.map((i) => `${i.uid}×${i.qty}${i.cancelado ? " cancelada" : ""}`).join(" ")} = ${total}`;
+  const fica = (noBanco, ...ops) => quais(comOQueFaltaSubir([noBanco], ops, T1)[0]);
+
+  it("a Cerveja cancelada com a senha enquanto ela esperava não volta para a conta", () => {
+    const pedaco = linha("pedaco", 1, { cancelado: true, canceladoDe: "cerveja" });
+    expect(fica(comanda(TRES, pedaco, BATATA), tirou())).toBe("cerveja×2 pedaco×1 cancelada = 20");
+  });
+
+  it("nem somem as que outro computador pôs na mesma linha", () => {
+    expect(fica(comanda(linha("cerveja", 6), BATATA), tirou())).toBe("cerveja×5 = 50");
+  });
+
+  it("a que já foi refeita vale como as outras, pela quantidade que manda: dá no mesmo com ela já feita", () => {
+    const refeita = tirou({ refeitaNaEspera: 1 });
+    expect([fica(comanda(QUATRO, BATATA), refeita), fica(comanda(TRES), refeita)]).toEqual(["cerveja×3 = 30", "cerveja×3 = 30"]);
+    // Parou outra vez depois de refeita, e foi solta: é refeita de novo.
+    expect(fica(comanda(linha("cerveja", 6), BATATA), tirou({ refeitaNaEspera: 1, guardadaPorMotivo: { [MOTIVO_ESPERA_O_CAIXA]: 2 } }))).toBe("cerveja×5 = 50");
+  });
+
+  it("a comanda antiga, em que não dá para saber qual linha é qual, segue como foi guardada", () => {
+    expect(fica(comanda({ name: "agua", price: 10, qty: 1 }, linha("cerveja", 6), BATATA), tirou())).toBe("cerveja×3 = 30");
+  });
+
+  // A lista que saiu daqui volta para cá (a comanda achada pelo número vai para a tela): a diferença sai uma vez só.
+  it("pôr de novo no que já saiu daqui não tira outra vez", () => {
+    const [uma] = comOQueFaltaSubir([comanda(QUATRO, BATATA)], [tirou()], T1);
+    expect(quais(uma)).toBe("cerveja×3 = 30");
+    expect(quais(comOQueFaltaSubir([uma], [tirou()], T1)[0])).toBe("cerveja×3 = 30");
+  });
+
+  it.each([
+    ["guardada antes de o caixa entrar", [linha("cerveja", 6), BATATA]],
+    ["guardada já com ela", [linha("cerveja", 5)]],
+  ])("sem internet, a cópia %s abre com ela uma vez só", (_quando, naCopia) => {
+    const daCopia = aplicarFilaNasComandas([comanda(...naCopia)], [tirou()], T1);
+    expect(daCopia.map(quais)).toEqual([naCopia.length === 2 ? "cerveja×5 = 50" : "cerveja×5 = 0"]);
+    // E a tela põe a fila por cima de tudo que chega a ela, da cópia também.
+    expect(comOQueFaltaSubir(daCopia, [tirou()], T1)).toEqual(daCopia);
+  });
+});
+
+// O mesmo ajuste. A conta cobrada aqui sem internet espera na fila, e o banco ainda tem a comanda aberta, com os itens já
+// pagos. Pela busca do número ela voltava para a tela, e era cobrada do cliente seguinte.
+describe("a conta paga que ainda está na fila", () => {
+  const linha = (uid, qty, mais = {}) => ({ uid, name: uid, price: 10, qty, ...mais });
+  const [CERVEJA, SUCO] = [linha("cerveja", 3), linha("suco", 1)];
+  const comanda = (...items) => ({ id: "c12", comanda: "12", mesa: "3", items, total: 0 });
+  const paga = (linhas, mais = {}) => op({ tipo: "delete", id: "c12", linhas: linhas.map(({ uid = null, name, price, qty, cancelado }) => ({ uid, name, price, qty, ...(cancelado ? { cancelado } : {}) })), ...mais });
+  const quais = (c) => `${c.items.map((i) => `${i.uid ?? i.name}×${i.qty}`).join(" ")} = ${c.total}`;
+  const fica = (noBanco, ...ops) => comOQueFaltaSubir([noBanco], ops, T1).map(quais)[0];
+  const naTela = (noBanco, ...ops) => comoATelaMostra([noBanco], ops, T1).map(quais);
+
+  it("as linhas que ela levou saem da comanda, e o que entrou depois fica para ser cobrado", () => {
+    expect(fica(comanda(CERVEJA, SUCO), paga([CERVEJA]))).toBe("suco×1 = 10");
+    // Unidade por unidade, como o banco faz: outro computador somou duas na mesma linha.
+    expect(fica(comanda(linha("cerveja", 5)), paga([CERVEJA]))).toBe("cerveja×2 = 20");
+    expect(fica(comanda(linha("cerveja", 1), linha("cerveja", 4)), paga([CERVEJA]))).toBe("cerveja×2 = 20");
+  });
+
+  it("na ordem do que foi feito aqui: o pedido de antes foi pago com ela, e o de depois é do cliente seguinte", () => {
+    const lancou = (antes, depois) => op({ tipo: "update_itens", id: "c12", items: depois, base: antes, baseUids: antes.map(({ uid }) => uid), total: 0, resto: {} });
+    expect(naTela(comanda(CERVEJA), lancou([CERVEJA], [CERVEJA, SUCO]), paga([CERVEJA, SUCO]))).toEqual([]);
+    expect(naTela(comanda(CERVEJA), paga([CERVEJA]), lancou([], [SUCO]))).toEqual(["suco×1 = 10"]);
+  });
+
+  it("sem nada a cobrar, ela não está mais na tela; a que só foi aberta, e a que uma transferência esvaziou, sim", () => {
+    expect(naTela(comanda(CERVEJA), paga([CERVEJA]))).toEqual([]);
+    expect(naTela(comanda(linha("x", 1, { cancelado: true })), paga([CERVEJA]))).toEqual([]);
+    expect(naTela(comanda())).toEqual([" = 0"]);
+    expect(naTela(comanda(CERVEJA), paga([]))).toEqual(["cerveja×3 = 0"]);
+    expect(naTela(comanda(CERVEJA), paga([linha("x", 1, { cancelado: true })]))).toEqual(["cerveja×3 = 0"]);
+  });
+
+  it("a linha antiga, sem uid, é achada pelo nome e pelo preço, também se já ganhou um", () => {
+    const antiga = { name: "agua", price: 5, qty: 2 };
+    expect(naTela(comanda(antiga), paga([antiga]))).toEqual([]);
+    expect(fica(comanda({ ...antiga, uid: "novo", qty: 3 }, SUCO), paga([antiga]))).toBe("novo×1 suco×1 = 15");
+  });
+
+  it("a guardada por uma versão antiga do app não diz o que levou, e leva a comanda inteira, como no banco", () => {
+    expect(naTela(comanda(CERVEJA, SUCO), op({ tipo: "delete", id: "c12" }))).toEqual([]);
+  });
+
+  it("a que espera o caixa, a que já subiu e a de outra loja não tiram nada", () => {
+    for (const outra of [paga([CERVEJA], { retida: { motivo: MOTIVO_ESPERA_O_CAIXA } }), paga([CERVEJA], { subiu: true }), { ...paga([CERVEJA]), __tenant: "t2" }]) {
+      expect(naTela(comanda(CERVEJA), outra)).toEqual(["cerveja×3 = 0"]);
+    }
+    expect(comoATelaMostra([comanda(CERVEJA)], [paga([CERVEJA])], null)).toHaveLength(1);
+  });
+
+  it("pôr de novo no que já saiu daqui não tira outra vez", () => {
+    const [uma] = comoATelaMostra([comanda(linha("cerveja", 5))], [paga([CERVEJA])], T1);
+    expect(comoATelaMostra([uma], [paga([CERVEJA])], T1).map(quais)).toEqual(["cerveja×2 = 20"]);
   });
 });

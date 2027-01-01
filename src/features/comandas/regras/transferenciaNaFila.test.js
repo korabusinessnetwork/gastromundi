@@ -118,6 +118,30 @@ describe("a ordem dos passos", () => {
     expect(esperaOPassoAnterior(suco, [{ uid: "m1", tipo: "update", id: "c5", changes: { mesa: "8" } }, suco])).toBe(false);
   });
 
+  // Ajuste das revisões finais (seção 21 do spec). A operação sem o carimbo do estabelecimento nunca sobe (D-08), e segurava para
+  // sempre o que vinha depois na mesma comanda, até a exclusão da conta paga.
+  it("a sem carimbo, ou a de outra loja, não segura as desta", () => {
+    const suco = { ...lancou("o1", [TRES], [linha("s1", 1)]), __tenant: "t1" };
+    const conta = { uid: "conta", tipo: "delete", id: "c5", linhas: [{ uid: "u1", qty: 3 }], __tenant: "t1" };
+    const espera = (op, de) => esperaOPassoAnterior(op, [{ ...lancou("o0", [TRES], []), ...de }, op]);
+    for (const op of [suco, conta]) {
+      expect([espera(op, {}), espera(op, { __tenant: null }), espera(op, { __tenant: "t2" }), espera(op, { __tenant: "t1" })]).toEqual([false, false, false, true]);
+    }
+    const carimbada = (o, __tenant) => ({ ...o, __tenant });
+    expect(esperaOPassoAnterior(carimbada(tira, "t1"), [poe, carimbada(tira, "t1")])).toBe(false);
+    expect(esperaOPassoAnterior(carimbada(tira, "t1"), [carimbada(poe, "t1"), carimbada(tira, "t1")])).toBe(true);
+  });
+
+  // O mesmo ajuste. A conta paga aqui levou três Cervejas, outro computador tinha somado duas na mesma linha, e a tela mostra as
+  // duas que sobram: gravada na frente da conta, a quantidade "duas" viraria nenhuma quando ela tirasse as três dela.
+  it("a gravação que partiu do que a conta paga deixou na linha espera por ela, e a que não a conhecia, não", () => {
+    const conta = { uid: "conta", tipo: "delete", id: "c5", linhas: [{ uid: "u1", qty: 3 }, { uid: null, name: "agua", price: 5, qty: 1 }] };
+    const depois = lancou("o1", [linha("u1", 2)], [linha("s1", 1)]);
+    expect([depois, lancou("o2", [linha("s0", 1)], []), { ...depois, id: "c9" }].map((op) => esperaOPassoAnterior(op, [conta, op]))).toEqual([true, false, false]);
+    for (const mais of [{ subiu: true }, { retida: { motivo: "espera_o_caixa" } }, { linhas: undefined }]) expect(esperaOPassoAnterior(depois, [{ ...conta, ...mais }, depois])).toBe(false);
+    expect(esperaOPassoAnterior({ ...conta, uid: "conta2" }, [conta, { ...conta, uid: "conta2" }])).toBe(false);
+  });
+
   // Terceiro ajuste da revisão: a comanda que ia receber, cobrada aqui, passava na frente do que ela ia receber. E, desde o
   // segundo ajuste da junção, o que só acrescenta a ela: a lista dele já leva os itens que ela ia receber.
   it("na que recebe, tudo espera: a conta, a transferência que segue para outra, com marca ou sem, e o que só acrescenta", () => {

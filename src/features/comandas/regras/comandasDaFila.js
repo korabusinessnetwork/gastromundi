@@ -1,4 +1,5 @@
 import { ehLinha, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { ativas, naoEntrou, quantos } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 
 /** Por que a operação está parada na fila: o banco só a aceita de quem é do caixa (rodada 342). */
@@ -6,6 +7,33 @@ export const MOTIVO_ESPERA_O_CAIXA = "espera_o_caixa";
 
 /** Parada sem aviso próprio, até um caixa, gerente ou administrador entrar no aparelho. */
 export const esperaOCaixa = (op) => op?.retida?.motivo === MOTIVO_ESPERA_O_CAIXA;
+
+/** Quantas vezes ela parou por isso: a contagem fica depois de ela ser solta. */
+export const vezesQueEsperou = (op) => Number(op.guardadaPorMotivo?.[MOTIVO_ESPERA_O_CAIXA]) || 0;
+/** Já solta, e ainda com a lista de horas atrás: antes de mandar, o reenvio a refaz sobre a comanda de agora. */
+export const faltaRefazer = (op) => vezesQueEsperou(op) > (op.refeitaNaEspera ?? 0);
+
+/**
+ * As comandas que já saíram daqui com a fila por cima. A conta paga e a gravação que esperou o caixa valem por diferença, e
+ * tirariam duas vezes se a mesma comanda voltasse para cá: a que a busca pelo número achou vai em seguida para a tela, e a da
+ * cópia sem internet também.
+ */
+const comAFilaPorCima = new WeakSet();
+
+/**
+ * Os itens da cópia sem internet com uma gravação da fila. A que falta refazer só tira o que tirava, e a cópia pode ter sido
+ * guardada já com ela: aí as linhas que ela levava inteiras não estão mais lá (sem uma dessas, o banco não a recusa ao garçom).
+ */
+function itensNaCopia({ items: naCopia }, op) {
+  if (!Array.isArray(op.items)) return {};
+  if (faltaRefazer(op)) {
+    const levava = ({ uid }) => op.baseUids?.includes(uid) && !op.items.some((i) => i?.uid === uid);
+    if (!ativas(naCopia).some(levava)) return {};
+    const refeita = refazerGravacaoQueEsperou(op, naCopia);
+    if (refeita) return { items: refeita.items, total: totalItensAtivos(refeita.items) };
+  }
+  return { items: op.items, ...(Number.isFinite(op.total) ? { total: op.total } : {}) };
+}
 
 /**
  * As comandas como o aparelho as deixou: a lista de partida (a cópia offline)
@@ -56,20 +84,19 @@ export function aplicarFilaNasComandas(comandas, ops, tenantId) {
     } else if (op.tipo === "update") {
       mudar(op.id, () => op.changes ?? {});
     } else if (op.tipo === "update_itens") {
-      mudar(op.id, () => ({
-        ...(op.resto ?? {}),
-        ...(Array.isArray(op.items) ? { items: op.items } : {}),
-        ...(Number.isFinite(op.total) ? { total: op.total } : {}),
-      }));
+      mudar(op.id, (c) => ({ ...(op.resto ?? {}), ...itensNaCopia(c, op) }));
     } else if (op.tipo === "delete") {
       lista = lista.filter((c) => c?.id !== op.id);
     }
   }
+  for (const c of lista) if (!comandas?.includes(c)) comAFilaPorCima.add(c);
   return lista;
 }
 
 const DE_ITENS = ["insert", "update_itens"];
 const idDaComanda = (op) => (op.tipo === "insert" ? op.payload?.id : op.id);
+/** A operação deste estabelecimento que ainda vai subir com este login. */
+const aindaVai = (tenantId) => (op) => Boolean(op) && op.__tenant === tenantId && !op.retida && !op.subiu;
 
 /**
  * O que este aparelho fez nestas comandas e ainda vai subir, na ordem: a comanda aberta aqui, os itens lançados e a
@@ -83,8 +110,7 @@ const idDaComanda = (op) => (op.tipo === "insert" ? op.payload?.id : op.id);
  */
 export function porSubirDaComanda(ops, ids, tenantId) {
   if (!tenantId || !Array.isArray(ops)) return [];
-  return ops.filter((op) => op && op.__tenant === tenantId && !op.retida && !op.subiu
-    && [...DE_ITENS, "update"].includes(op.tipo) && ids.includes(idDaComanda(op)));
+  return ops.filter(aindaVai(tenantId)).filter((op) => [...DE_ITENS, "update"].includes(op.tipo) && ids.includes(idDaComanda(op)));
 }
 
 /** Se há pedido lançado, ou comanda aberta, por subir: é o que uma transferência apagaria (rodada 342, ajuste 3). */
@@ -119,23 +145,72 @@ function comAGravacao(noBanco, { items, baseUids = [], base }) {
 }
 
 /**
+ * A exclusão de uma conta paga aqui, e não a que apaga a comanda que uma transferência esvaziou, que não leva item nenhum. A
+ * guardada por uma versão antiga do app não diz o que leva, e apaga a comanda inteira.
+ */
+const daContaPaga = (op) => op.tipo === "delete" && (!Array.isArray(op.linhas) || ativas(op.linhas).length > 0);
+const contasPorSubir = (ops, id, tenantId) => (!tenantId || !Array.isArray(ops) ? [] : ops.filter(aindaVai(tenantId)).filter((op) => op.id === id && daContaPaga(op)));
+
+/**
+ * O que fica na comanda quando a conta paga sair dela, pela conta da excluir_comanda_conferida: de cada linha, as unidades que
+ * passam das que este aparelho conhecia. A linha antiga, sem uid, é conhecida pelo nome e pelo preço, e pode ter ganhado um.
+ */
+function semOQueFoiPago(items, { linhas }) {
+  if (!Array.isArray(linhas)) return [];
+  const antiga = ({ name, price }) => JSON.stringify([name, price]);
+  const chave = (quem, { cancelado }) => `${quem}${cancelado ? " cancelada" : ""}`;
+  const uids = new Set(linhas.map((l) => l?.uid).filter(Boolean));
+  const pagas = new Map();
+  for (const l of linhas.filter(ehLinha)) pagas.set(chave(l.uid || antiga(l), l), (pagas.get(chave(l.uid || antiga(l), l)) ?? 0) + quantos(l));
+  return items.flatMap((i) => {
+    if (!ehLinha(i)) return [i];
+    const qual = chave(uids.has(i.uid) ? i.uid : antiga(i), i);
+    const levou = Math.min(quantos(i), pagas.get(qual) ?? 0);
+    if (levou <= 0) return [i];
+    pagas.set(qual, pagas.get(qual) - levou);
+    const qty = Math.round((quantos(i) - levou) * 1000) / 1000;
+    return qty > 0 ? [{ ...i, qty }] : [];
+  });
+}
+
+/** Os itens do banco com uma operação da fila, como o reenvio a mandaria agora. */
+function comAOperacao(noBanco, op) {
+  if (op.tipo === "delete") return semOQueFoiPago(noBanco, op);
+  return (faltaRefazer(op) ? refazerGravacaoQueEsperou(op, noBanco)?.items : null) ?? comAGravacao(noBanco, op);
+}
+
+/**
  * As comandas como a tela as mostra: a linha que o banco mandou, com o que este aparelho ainda não mandou por cima, as linhas
  * lançadas aqui, o que uma transferência tira ou soma, a mesa e o nome. Tudo que põe uma linha do banco na tela passa por
  * aqui: sem isto o pedido sumia até a fila subir, ou o item transferido voltava, e o lançamento seguinte gravava isso no banco
  * (rodada 348). Ao contrário de `aplicarFilaNasComandas`, aqui o banco é o mais novo: a linha em que o aparelho não mexeu é a
- * dele.
+ * dele. O que já foi pago aqui sai dela, na ordem do que foi feito, e o que entrou depois da conta fica para ser cobrado.
  *
  * @param {object[]} comandas
  * @param {object[]} ops operações da fila offline
  * @param {string|null|undefined} tenantId
  * @returns {object[]} a comanda sem nada por subir volta como veio
  */
-export const comOQueFaltaSubir = (comandas, ops, tenantId) => comandas.map((comanda) => (
-  porSubirDaComanda(ops, [comanda.id], tenantId).reduce((atual, op) => {
+export const comOQueFaltaSubir = (comandas, ops, tenantId) => comandas.map((comanda) => {
+  if (comAFilaPorCima.has(comanda)) return comanda;
+  const delas = new Set([...porSubirDaComanda(ops, [comanda.id], tenantId), ...contasPorSubir(ops, comanda.id, tenantId)]);
+  if (delas.size === 0) return comanda;
+  const pronta = ops.filter((op) => delas.has(op)).reduce((atual, op) => {
     const { tipo, items, changes, resto } = op;
     const mudada = { ...atual, ...soDaComanda(tipo === "update" ? changes : resto) };
-    if (tipo !== "update_itens" || !Array.isArray(items)) return mudada;
-    const juntos = comAGravacao(Array.isArray(atual.items) ? atual.items : [], op);
+    if (tipo !== "delete" && (tipo !== "update_itens" || !Array.isArray(items))) return mudada;
+    const juntos = comAOperacao(Array.isArray(atual.items) ? atual.items : [], op);
     return { ...mudada, items: juntos, total: totalItensAtivos(juntos) };
-  }, comanda)
-));
+  }, comanda);
+  comAFilaPorCima.add(pronta);
+  return pronta;
+});
+
+/**
+ * As mesmas, sem a que já foi paga aqui e em que não entrou mais nada. Ela saiu da tela quando foi cobrada, e continua aberta no
+ * banco até a exclusão subir: posta de volta, a conta seria cobrada outra vez, do cliente seguinte.
+ *
+ * @returns {object[]}
+ */
+export const comoATelaMostra = (comandas, ops, tenantId) => comOQueFaltaSubir(comandas, ops, tenantId)
+  .filter(({ id, items }) => ativas(items).length > 0 || contasPorSubir(ops, id, tenantId).length === 0);

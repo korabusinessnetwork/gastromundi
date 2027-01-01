@@ -102,6 +102,7 @@ describe("o celular do garçom", () => {
     expect(com("5")).toEqual([]);
 
     // A comanda saiu da lista, e o mesmo botão agora abre outra.
+    ler();
     await clicar("Criar e Lançar");
     expect(screen.getByText(/Pedido enviado com sucesso/)).toBeInTheDocument();
     expect(com("5")).toEqual(["Cerveja×1"]);
@@ -119,8 +120,153 @@ describe("o celular do garçom", () => {
 
     // A comanda da Ana já está na tela: o botão diz que o pedido vai para uma que existe.
     expect(screen.queryByRole("button", { name: "Criar e Lançar" })).toBeNull();
+    ler();
     await clicar("Adicionar à Comanda");
     expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+  });
+
+  // Ajuste das revisões finais (seção 21 do spec): com o Wi-Fi lento a pessoa toca de novo por impaciência, e acerta o botão assim
+  // que ele volta, junto com a frase. O pedido entrava na conta da Ana sem ninguém ler que era dela.
+  describe("o segundo toque dado no instante em que a frase aparece", () => {
+    const tocarDuasVezes = async (primeiro, segundo) => { await clicar(primeiro); await clicar(segundo); };
+
+    it("não põe o pedido na comanda de outro cliente, e o toque depois de ler, põe", async () => {
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      reabrirParaAna();
+      await tocarDuasVezes("Adicionar à Comanda", "Adicionar à Comanda");
+      expect(com("5")).toEqual(["Suco×2"]);
+      expect(screen.getByText(new RegExp(`^${REABERTA}`))).toBeInTheDocument();
+      ler();
+      await clicar("Adicionar à Comanda");
+      expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    });
+
+    it("nem leva para ela o nome digitado para o cliente de antes", async () => {
+      Object.assign(aberta("c5"), { mesa: "" });
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      fireEvent.change(screen.getByPlaceholderText("Ex: Mesa VIP, João da esquina"), { target: { value: "João" } });
+      reabrirParaAna();
+      Object.assign(aberta("c5b"), { mesa: "", apelido: null });
+      await tocarDuasVezes("Adicionar à Comanda", "Adicionar à Comanda");
+      expect(aberta("c5b")).toMatchObject({ mesa: "", apelido: null, total: 18 });
+    });
+
+    it("nem abre de novo a que só fechou", async () => {
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      fecharEmOutroAparelho("c5");
+      await tocarDuasVezes("Adicionar à Comanda", "Criar e Lançar");
+      expect(com("5")).toEqual([]);
+      expect(carrinho()).toContain("1 item");
+    });
+
+    it("com o banco demorando, o relógio conta de quando a frase apareceu", async () => {
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      reabrirParaAna();
+      banco.antes.gravar_itens_comanda = () => { ler(); ler(); };
+      await tocarDuasVezes("Adicionar à Comanda", "Adicionar à Comanda");
+      expect(com("5")).toEqual(["Suco×2"]);
+    });
+  });
+
+  // O mesmo ajuste, o resíduo 12: a frase disse "abra a comanda de novo", outra pessoa abriu a 5 nesse meio tempo, e o tempo real
+  // não avisou. "Criar e Lançar" punha o pedido nela sem dizer.
+  describe("a comanda muda de mão entre a frase e o segundo toque", () => {
+    const lerQueFechou = async () => {
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      fecharEmOutroAparelho("c5");
+      await clicar("Adicionar à Comanda");
+      expect(screen.getByText(FRASE)).toBeInTheDocument();
+      ler();
+    };
+    const abrirParaAna = () => banco.comandas.push({
+      id: "c5b", comanda: "5", mesa: "8", apelido: "Ana", garcom: "Rui", status: "open", created_at: new Date().toISOString(),
+      items: [{ uid: "s1", id: 9, name: "Suco", price: 9, qty: 2 }], total: 18,
+    });
+
+    it("reaberta sem a tela saber: a frase muda, e só o toque seguinte põe", async () => {
+      await lerQueFechou();
+      abrirParaAna();
+      await clicar("Criar e Lançar");
+      expect(com("5")).toEqual(["Suco×2"]);
+      expect(screen.getByText(new RegExp(`^${REABERTA} Este pedido não foi lançado\\.`))).toBeInTheDocument();
+      expect(carrinho()).toContain("1 item");
+      ler();
+      await clicar("Adicionar à Comanda");
+      expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    });
+
+    it("e a da Ana que fecha antes do toque não é aberta de novo calada", async () => {
+      await abrir(GARCOM, <MobilePage />);
+      await porNoCarrinho();
+      reabrirParaAna();
+      await clicar("Adicionar à Comanda");
+      ler();
+      fecharEmOutroAparelho("c5b", { avisar: true });
+      await respirar();
+      await clicar("Criar e Lançar");
+      expect(com("5")).toEqual([]);
+      expect(screen.getByText(FRASE)).toBeInTheDocument();
+      ler();
+      await clicar("Criar e Lançar");
+      expect(com("5")).toEqual(["Cerveja×1"]);
+    });
+
+    it("fechada a folha, o lançamento seguinte começa do zero", async () => {
+      await lerQueFechou();
+      abrirParaAna();
+      await act(async () => { banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(aberta("c5b")) }); });
+      await clicar("Fechar");
+      await clicar("Abrir carrinho do pedido");
+      await clicar("Lançar pedido");
+      fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "5" }));
+      await clicar("Adicionar à Comanda");
+      expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    });
+
+    it("sem internet no toque seguinte, a 5 é aberta de novo na fila, como sempre", async () => {
+      await lerQueFechou();
+      banco.online = false;
+      await clicar("Criar e Lançar");
+      expect(filaOffline.listar().map(({ tipo }) => tipo)).toEqual(["insert", "update_itens"]);
+    });
+  });
+
+  // O mesmo ajuste: a achada pelo número não dizia quem estava com ela.
+  it("a comanda que este celular não conhecia, em uso por outra pessoa, espera ela liberar", async () => {
+    await abrir(GARCOM, <MobilePage />);
+    await porNoCarrinho();
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "9" }));
+    banco.comandas.push({ id: "c59", comanda: "59", mesa: "8", status: "open", items: [BATATA], total: 20, editando_por: "carla.ap-000000000000", editando_nome: "Carla", editando_desde: new Date().toISOString() });
+    await clicar("Criar e Lançar");
+    expect(com("59")).toEqual(["Batata×1"]);
+    expect(screen.getByText("Em uso por Carla. Aguarde fechar a comanda.")).toBeInTheDocument();
+    expect(carrinho()).toContain("1 item");
+    Object.assign(aberta("c59"), { editando_por: null, editando_nome: null, editando_desde: null });
+    await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c59")) }); });
+    await clicar("Adicionar à Comanda");
+    expect(com("59")).toEqual(["Batata×1 | Cerveja×1"]);
+  });
+
+  // O mesmo ajuste, o irmão do da Frente de Caixa: o login do navegador muda com a procura pelo número a caminho.
+  it("o login de outro estabelecimento que entra no meio da procura: a comanda dele não aparece, nem vai para a fila deste", async () => {
+    await abrir(GARCOM, <MobilePage />);
+    await porNoCarrinho();
+    fireEvent.click(within(screen.getByRole("group", { name: "Teclado numérico da comanda" })).getByRole("button", { name: "9" }));
+    banco.antes["ler:pending"] = () => {
+      guardarTokenDeTeste(tokenDe({ tenantId: "66666666-6666-6666-6666-666666666666", cargo: "garcom", authId: "auth-outro" }));
+      banco.comandas = [{ id: "dele", comanda: "59", mesa: "77", apelido: "CLIENTE DO OUTRO", status: "open", items: [{ ...BATATA, uid: "d1", name: "PRATO DO OUTRO" }], total: 20 }];
+    };
+    await clicar("Criar e Lançar");
+    await act(async () => { await new Promise((r) => { setTimeout(r, 120); }); });
+    expect(document.body.textContent).not.toMatch(/CLIENTE DO OUTRO|PRATO DO OUTRO|77/);
+    expect(JSON.stringify(filaOffline.listar())).not.toMatch(/dele|PRATO DO OUTRO/);
+    expect(resumo(aberta("dele"))).toBe("PRATO DO OUTRO×1");
+    expect(filaOffline.listar().every(({ __tenant }) => __tenant === TENANT_DE_TESTE)).toBe(true);
   });
 
   // Ajuste 2 da revisão: preencher o nome que falta grava antes do pedido, e a frase era a de quem só mudava a comanda.
@@ -247,15 +393,20 @@ describe("a Frente de Caixa", () => {
     expect(com("5")).toEqual(["Cerveja×1"]);
   });
 
-  it("sem internet no toque seguinte, o pedido vai para a fila, como todo lançamento", async () => {
+  // Ajuste das revisões finais (seção 21 do spec): com a 5 já da Ana, a segunda gravava outra Comanda 5, com a mesa do cliente
+  // anterior. A pessoa leu que ela é da Ana, e é na dela que o pedido entra.
+  it.each([
+    ["na comanda que o aviso disse", reabrirParaAna, [["update_itens", "c5b"]]],
+    ["numa nova, se o número não é de ninguém", () => fecharEmOutroAparelho("c5"), [["insert", undefined], ["update_itens", expect.any(String)]]],
+  ])("sem internet no toque seguinte, o pedido vai para a fila, como todo lançamento: %s", async (_onde, mudar, naFila) => {
     await entrarNaComanda("5");
     await porNoCarrinho();
-    reabrirParaAna();
+    mudar();
     await clicar(/Lançar pedido/i);
     banco.online = false;
     ler();
     await clicar(/Lançar pedido/i);
-    expect(filaOffline.listar().map((op) => op.tipo)).toEqual(["insert", "update_itens"]);
+    expect(filaOffline.listar().map((op) => [op.tipo, op.id])).toEqual(naFila);
   });
 
   it("Finalizar comanda: não vai para a conta, e o item fica no carrinho", async () => {

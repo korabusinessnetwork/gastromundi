@@ -47,6 +47,13 @@ export const textoDoCarrinhoQueFicou = (comanda, quem = null, { nadaTransferido 
   ? `${jaReaberta(comanda, quem)} Este pedido não foi lançado e continua no carrinho. Se é dela, toque em “Lançar pedido” para pôr nela. Se não, toque em “Lançar em outra comanda”, e ele vai junto.`
   : `${aComanda(comanda)} ${EM_OUTRO_APARELHO}, e este pedido não foi lançado. Ele continua no carrinho: toque em “Lançar pedido” para abrir a comanda de novo com ele.`}`;
 
+/** A Frente de Caixa ainda não pode lançar, e a frase diz por quê: nada foi gravado, e o pedido continua no carrinho. */
+export const AINDA_NAO_DA = "ainda_nao_da";
+export const emUsoAoLancar = (comanda, quem) =>
+  ({ code: AINDA_NAO_DA, message: `${aComanda(comanda)} está em uso por ${quem}, e o pedido não foi lançado. Ele continua no carrinho: espere liberar e toque de novo.` });
+export const semSaberDeQuemEAoLancar = (comanda) =>
+  ({ code: AINDA_NAO_DA, message: `Sem internet, não dá para saber de quem é a ${rotuloNaFrase(comanda)} agora. O pedido continua no carrinho: toque de novo quando a internet voltar, ou em “Lançar em outra comanda”.` });
+
 export const MENSALIDADE_AO_LANCAR =
   "O sistema está bloqueado pela mensalidade, e o pedido não foi lançado. O dono ou o gerente pode regularizar em Configurações, Minha assinatura.";
 export const MENSALIDADE_AO_MUDAR_A_COMANDA =

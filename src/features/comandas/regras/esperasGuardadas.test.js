@@ -266,6 +266,15 @@ describe("a espera levada para a página do Wi-Fi do caixa", () => {
     }
   });
 
+  // Ajuste das revisões finais da rodada 348: sem o id, recarregar a página faria a espera esquecer de qual comanda ela é.
+  it("e qual era a comanda vai junto, também sem mesa nem nome; a de antes, sem ele, volta como sempre", () => {
+    const [guardada] = esperasParaGuardar([espera({ daComanda: { id: "c5", mesa: "", apelido: "" } })], AGORA);
+    expect(guardada.daComanda).toEqual({ id: "c5", mesa: "", apelido: "" });
+    expect(esperasDoGuardado([guardada], AGORA).esperas[0].daComanda).toEqual({ id: "c5", mesa: "", apelido: "" });
+    const estragado = esperasDoGuardado([{ ...guardada, daComanda: { id: 5, mesa: "3", apelido: "" } }], AGORA).esperas[0];
+    expect(estragado.daComanda).not.toHaveProperty("id");
+  });
+
   it("o aviso da volta diz quantas foram levadas, e pede para conferir a comanda", () => {
     expect(textoDasEsperasQueVoltaram({ voltaram: 1, vencidas: 0, levadas: 1 })).toBe(
       "1 pedido em espera voltou. Ele foi levado para a página do Wi-Fi do caixa e pode já ter sido lançado por lá. Confira a comanda antes de enviar: se ele já estiver nela, tire da lista.",

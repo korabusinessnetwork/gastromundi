@@ -851,10 +851,12 @@ describe("os itens já tinham saído da origem", () => {
   });
 
   it("pôr de volta: diz como a comanda está, e só depois do sim põe, sem papel novo na cozinha", async () => {
+    aberta("c5").apelido = "Ana Paula";
+    await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) }); });
     await semOQueTira();
     await passarAFila();
     await clicar("Pôr de volta na Comanda 5");
-    expect(aviso().textContent).toMatch(/A Comanda 5 está aberta agora: mesa 3, 1 item.*Os itens vão para ela\. Se ela já é de outro cliente, toque em Voltar\./);
+    expect(aviso().textContent).toMatch(/A Comanda 5 está aberta agora: mesa 3, Ana Paula, 1 item.*Os itens vão para ela\. Se ela já é de outro cliente, toque em Voltar\./);
     expect(noBanco("c5")).toBe("Batata×1");
     fireEvent.click(within(aviso()).getByRole("button", { name: "Voltar" }));
     await clicar("Pôr de volta na Comanda 5");
@@ -863,6 +865,7 @@ describe("os itens já tinham saído da origem", () => {
     expect(filaOffline.listar()).toEqual([]);
     expect(registroLancamentos.viu(chaveLancamento("c5", ONTEM))).toBe(true);
     expect(banco.logs.at(-1).payload.msg).toBe("Itens de uma transferência que não terminou, postos na Comanda 5 · Mesa 3: 3× Cerveja");
+    expect(JSON.stringify(banco.logs)).not.toContain("Ana Paula");
   });
 
   // Terceiro ajuste: postos na 6 por um lançamento de depois, e "de volta" na 5 pelo cartão, eles ficariam nas duas.

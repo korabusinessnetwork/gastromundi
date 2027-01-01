@@ -55,7 +55,9 @@ import { useTransferenciaDisponivel } from "@/features/comandas/hooks/useTransfe
 import { usePedidoPorSubir } from "@/features/comandas/hooks/usePedidoPorSubir";
 import { textoDaTransferencia, textoDeEsperarAResposta, textoDeSairSemResposta, textoDoQueNaoFoi } from "@/features/comandas/regras/transferirItens";
 import { textoDoAvisoDeChamado } from "@/features/qrNaMesa/regras/chamados";
-import { JA_HA_UMA_PARADA, marcaDaFalha, vaiNoLote } from "@/features/comandas/regras/esperaParada";
+import { JA_HA_UMA_PARADA, marcaDaFalha, mudouDeMao, noBotaoDaParada, recusaDeOutra, vaiNoLote } from "@/features/comandas/regras/esperaParada";
+import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
 import { resumoErro } from "@/lib/observabilidade";
 
 
@@ -84,10 +86,14 @@ const TRAVOU_NO_CAMINHO = new Error("o pedido tem algo que não pode mais ir");
  * As do provedor que já vêm com a frase da tela: a comanda que devia a resposta de uma transferência (rodada 342), e a que
  * o banco não achou, porque fechou em outro aparelho ou porque a mensalidade em atraso a esconde (rodada 348).
  */
-const RECUSAS_DE_LANCAR = ["espera_a_transferencia", "comanda_fechada", "mensalidade_atrasada"];
+const RECUSAS_DE_LANCAR = ["espera_a_transferencia", COMANDA_FECHADA, "mensalidade_atrasada"];
+/** Outro aparelho está com a comanda, e pode estar recebendo o pagamento. */
+const EM_USO = "em_uso";
+const emUsoAoLancar = (quem) => `Em uso por ${quem}. Aguarde fechar a comanda.`;
+const emUsoAoEnviar = (quem) => `Em uso por ${quem}. Aguarde liberar e envie de novo.`;
 const fraseDaFalha = (e, padrao) => (RECUSAS_DE_LANCAR.includes(e?.code) ? e.message : padrao);
 /** Elas são do dia a dia do salão, e a frase pode ter o nome de um cliente: o console, que o serviço de erros lê, não as recebe. */
-const registrarFalha = (texto, e) => { if (!RECUSAS_DE_LANCAR.includes(e?.code)) console.error(texto, resumoErro(e)); };
+const registrarFalha = (texto, e) => { if (![...RECUSAS_DE_LANCAR, EM_USO].includes(e?.code)) console.error(texto, resumoErro(e)); };
 const ESPERE_O_ENVIO = "Os pedidos estão sendo enviados. Espere terminar para sair.";
 // Quanto tempo o aviso de que os pedidos foram enviados fica na tela antes de
 // o celular sair, quando a pessoa veio da pergunta de sair.
@@ -101,10 +107,10 @@ const MS_DO_AVISO_COM_INSTRUCAO = 10000;
 export function useMobilePage() {
   const navigate = useNavigate();
   const { currentUser, loading: bootstrapLoading, logout, moduloHabilitado, tenant } = useSessao();
-  const { redeOnline, aindaComQuemPediu } = useOffline();
+  const { redeOnline, aindaComQuemPediu, estabelecimentoDaqui } = useOffline();
   const { ponteEndereco } = useConfig();
   const { products, produtosDaCopia, categoriaGrupoMap } = useCatalogo();
-  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha, transferirItens, conferirTransferencia } = useComandas();
+  const { pending, addPending, updatePending, lancadas, addLancada, cancelarItensComSenha, transferirItens, conferirTransferencia, porNaLista } = useComandas();
   const { caixaAberto, sales, sessaoAbertaEm } = useCaixa();
   // Grupos de escolha (sabor, ponto, tamanho), pela mesma carga do PDV do
   // computador (rodada 195, C8), com a última carga boa guardada no aparelho
@@ -182,7 +188,7 @@ export function useMobilePage() {
     const mudancas = comMontar(conferidas, e.items);
     const { erro, ...espera } = e;
     const vale = erro && (erro !== TIRE_PARA_ENVIAR || temTrava(mudancas));
-    return { ...espera, ...(vale ? { erro: comAsSaidas(erro, mudancas) } : {}), items: itens, mudancas };
+    return { ...espera, ...(vale ? { erro: noBotaoDaParada(comAsSaidas(erro, mudancas), e) } : {}), items: itens, mudancas };
   }), [esperasMontadas, catalogo, comMontar]);
   const travado = (item) => itemTravado(item, catalogo);
   const carrinhoTravado = temTrava(mudancasDoCarrinho);
@@ -230,6 +236,10 @@ export function useMobilePage() {
   useEffect(() => {
     if (!showLancar) sairDepoisDeLancar.current = false;
   }, [showLancar]);
+  // Rodada 348: a comanda fechou, e a frase disse de quem o número é agora (`id`), ou que não é de ninguém (null). O toque
+  // seguinte só faz o que a pessoa leu, e o que já ia sair quando a frase apareceu não vale como lido.
+  const [avisada, setAvisada] = useState(null);
+  const acabouDeAvisar = useToqueRepetido(avisada?.vez);
 
   // Temporizadores da tela (aviso, abrir e fechar o detalhe): desligados
   // quando a tela sai, senão disparavam depois e mexiam em estado morto.
@@ -631,6 +641,7 @@ export function useMobilePage() {
   // A espera de uma comanda que fechou em outro aparelho espera a pessoa decidir (rodada 348).
   const esperaParada = useEsperaParada({
     esperas: esperasMontadas, setEsperas, mapa, ocupado: salvando || conferindoEsperas, enviar: (...args) => enviarEstas(...args), aindaComQuemPediu, podeSomarEm,
+    jaEDeOutra: (espera) => mudouDeMao(espera, emQual(espera.comanda, undefined, espera.daComanda?.id)),
   });
 
   const abrirModalLancar = () => {
@@ -642,6 +653,7 @@ export function useMobilePage() {
     setLancMesa("");
     setLancApelido("");
     setLancErro("");
+    setAvisada(null);
     setShowLancar(true);
   };
 
@@ -654,6 +666,7 @@ export function useMobilePage() {
       setLancMesa(mesa || "");
       setLancApelido(apelido || "");
       setLancErro("");
+      setAvisada(null);
       setAba("pedido");
       setShowLancar(true);
     }
@@ -672,9 +685,10 @@ export function useMobilePage() {
 
   /**
    * A comanda que vai receber: a do número, ou a que o banco acabou de dizer (`conferida`, rodada 348). Podem estar abertas
-   * duas com o mesmo número, e o pedido vai para a que a pessoa leu. Null é uma nova.
+   * duas com o mesmo número, e o pedido vai para a que a pessoa leu, ou para a da espera (`id`). Null é uma nova.
    */
-  const emQual = (numero, conferida) => (conferida === undefined ? mapa[numero] : abertas.find((o) => o.id === conferida?.id) ?? conferida);
+  const emQual = (numero, conferida, id) => (conferida === undefined
+    ? abertas.find((o) => o.id === id) ?? mapa[numero] : abertas.find((o) => o.id === conferida?.id) ?? conferida);
 
   /**
    * Grava um lançamento: cria a comanda se não existir, atualiza a mesa
@@ -687,10 +701,14 @@ export function useMobilePage() {
    * venda nesse meio tempo, lança `TRAVOU_NO_CAMINHO` e nenhum item vai. A comanda aberta
    * aqui fica em `abertasSemItens` até receber os itens: parar por isso ou a gravação deles
    * falhar dá no mesmo, ela fica vazia no salão.
+   *
+   * Rodada 348: a comanda com o número pode já ser de outro cliente. Se ela não é a da espera (`daComanda`), nem a que a frase
+   * da tela disse (`lida`), lança a mesma recusa do banco, com quem está com ela agora, e nada é gravado.
    */
-  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "", daComanda = null, conferida) => {
+  const gravarLancamento = async (nomeComanda, mesa, itensCarrinho, apelido = "", daComanda = null, conferida, lida = null) => {
     let naFila = false;
-    let order = emQual(nomeComanda, conferida);
+    let order = emQual(nomeComanda, conferida, daComanda?.id);
+    let achada = null;
 
     // D-09: outro aparelho pode ter aberto este número e o celular ainda não
     // viu. Aí os itens vão para a comanda que já existe. Sem resposta do banco
@@ -699,8 +717,20 @@ export function useMobilePage() {
     if (!order && conferida === undefined && aindaComQuemPediu()) {
       try {
         const { data: existente } = await buscarComandaAbertaPorNumero(nomeComanda);
-        if (existente?.id) order = existente;
+        // De novo depois da resposta: outro login pode ter entrado neste navegador. Lida antes disso, a comanda é daqui, e recebe
+        // o pedido pela fila; lida depois, é de outro estabelecimento, e não aparece aqui.
+        const eDaqui = existente?.tenant_id ? existente.tenant_id === estabelecimentoDaqui?.() : aindaComQuemPediu();
+        if (existente?.id && eDaqui) achada = existente;
       } catch { /* sem resposta: segue e grava a nova */ }
+      order = achada ?? order;
+    }
+    if (conferida === undefined) {
+      const deOutra = mudouDeMao({ daComanda }, order) || (lida && lida.id !== (order?.id ?? null));
+      const emUso = Boolean(order) && emUsoPorOutro(order);
+      // A tela ainda não a conhecia: na lista, o botão e a folha dizem que ela existe, e quem está com ela.
+      if (achada && (deOutra || emUso)) porNaLista(achada);
+      if (deOutra) throw recusaDeOutra(nomeComanda, order);
+      if (emUso) throw { code: EM_USO, quem: nomeTrava(order) };
     }
 
     // O que saiu da venda enquanto o celular procurava a comanda para aqui, antes de
@@ -813,7 +843,7 @@ export function useMobilePage() {
       setLancErro("Informe o número ou nome da comanda.");
       return;
     }
-    if (salvando || conferindoCarrinho) return;
+    if (salvando || conferindoCarrinho || (avisada && acabouDeAvisar())) return;
     // Rodadas 315 e 316: o que não pode mais ir não vai para a cozinha sem ninguém ver.
     if (carrinhoTravado) {
       setLancErro(TIRE_PARA_LANCAR);
@@ -822,9 +852,7 @@ export function useMobilePage() {
 
     const existente = mapa[nomeComanda];
     if (existente && emUsoPorOutro(existente)) {
-      setLancErro(
-        `Em uso por ${bloqueio?.nome ?? nomeTrava(existente)}. Aguarde fechar a comanda.`
-      );
+      setLancErro(emUsoAoLancar(bloqueio?.nome ?? nomeTrava(existente)));
       return;
     }
 
@@ -875,8 +903,12 @@ export function useMobilePage() {
         nomeComanda,
         mesa,
         itensMontados,
-        apelido
+        apelido,
+        null,
+        undefined,
+        avisada?.comanda === nomeComanda ? avisada : null
       );
+      setAvisada(null);
       if (cartItems.length > 0) tirarCarrinhoDoAparelho(dono, versao);
       // O celular ainda não conhecia a comanda, e a mesa digitada não vale (rodada 347). Quem diz é a folha dela, que abre em
       // seguida: o aviso do alto fica atrás do fundo escurecido. Quem ia sair lê antes.
@@ -914,7 +946,8 @@ export function useMobilePage() {
         setLancErro(TIRE_PARA_LANCAR);
       } else {
         registrarFalha("Erro ao lançar pedido:", e);
-        setLancErro(fraseDaFalha(e, "Erro ao lançar. Tente de novo."));
+        if (e?.code === COMANDA_FECHADA) setAvisada({ comanda: nomeComanda, id: e.aberta?.id ?? null, vez: crypto.randomUUID() });
+        setLancErro(e?.code === EM_USO ? emUsoAoLancar(e.quem) : fraseDaFalha(e, "Erro ao lançar. Tente de novo."));
       }
     } finally {
       setSalvando(false);
@@ -972,9 +1005,11 @@ export function useMobilePage() {
         ficou(esp, TIRE_PARA_ENVIAR);
         continue;
       }
-      const existente = emQual(esp.comanda, conferida);
-      if (existente && emUsoPorOutro(existente)) {
-        ficou(esp, `Em uso por ${nomeTrava(existente)}. Aguarde liberar e envie de novo.`);
+      const existente = emQual(esp.comanda, conferida, esp.daComanda?.id);
+      // A que o banco acabou de dizer sabe quem está com ela agora, e a da lista pode não saber.
+      const comAgora = conferida ?? existente;
+      if (comAgora && emUsoPorOutro(comAgora)) {
+        ficou(esp, emUsoAoEnviar(nomeTrava(comAgora)));
         continue;
       }
       if (porQueNaoLancar(existente)) {
@@ -996,7 +1031,8 @@ export function useMobilePage() {
         setEsperas((prev) => prev.filter((e) => !mesmaEspera(e, esp)));
       } catch (e) {
         if (e !== TRAVOU_NO_CAMINHO) registrarFalha("Erro ao enviar espera:", e);
-        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : fraseDaFalha(e, "Erro ao enviar. Tente de novo."), marcaDaFalha(e));
+        const frase = e?.code === EM_USO ? emUsoAoEnviar(e.quem) : fraseDaFalha(e, "Erro ao enviar. Tente de novo.");
+        ficou(esp, e === TRAVOU_NO_CAMINHO ? TIRE_PARA_ENVIAR : frase, marcaDaFalha(e));
       }
     }
     setEsperas((prev) => prev.map((e) => {

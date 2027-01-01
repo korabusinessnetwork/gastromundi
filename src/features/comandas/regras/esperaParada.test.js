@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fraseDaParada, marcaDaFalha, mudarParada, situacaoDaTroca, textoDePorNaComanda, trocarAComanda, vaiNoLote } from "./esperaParada";
+import { fraseDaParada, marcaDaFalha, mudarParada, noBotaoDaParada, situacaoDaTroca, textoDePorNaComanda, trocarAComanda, vaiNoLote } from "./esperaParada";
 import { esperasDoGuardado, esperasParaGuardar } from "./esperasGuardadas";
 
 // A espera de uma comanda que fechou em outro aparelho (rodada 348, ajuste 3 da revisão). De ponta a ponta em
@@ -23,6 +23,25 @@ it("o botão diz em qual conta põe, e sem saber de quem ela é, só confere", (
   expect(textoDePorNaComanda(parada())).toBe("Ver a Comanda 5 agora");
   expect(fraseDaParada(parada())).toContain("foi fechada em outro aparelho, e este pedido não foi lançado");
   expect(fraseDaParada(parada({ erro: "a do envio" }))).toBe("a do envio");
+});
+
+// Ajuste das revisões finais (seção 21 do spec): com a frase do envio fora da linha, ela mandava "abrir a comanda de novo", com o
+// botão embaixo dizendo "Pôr na Comanda 5, mesa 8, Ana".
+it("a frase da linha fala da mesma comanda que o botão", () => {
+  expect(fraseDaParada(parada({ aberta: ANA }))).toBe("A Comanda 5 foi fechada em outro aparelho e já está aberta de novo: mesa 8, Ana, 2 itens. Este pedido não foi lançado. Se é dela, lance de novo. Se não, escolha outra comanda.");
+  expect(fraseDaParada(parada({ aberta: null }))).toContain("Abra a comanda de novo ou escolha outra.");
+});
+
+it("a parada não tem botão de enviar, e a frase que manda enviar manda tocar no que existe", () => {
+  expect(noBotaoDaParada("Tire do pedido o que não pode ir e envie de novo.", parada({ aberta: ANA }))).toBe("Tire do pedido o que não pode ir e toque em “Pôr na Comanda 5, mesa 8, Ana”.");
+  expect(noBotaoDaParada("Em uso por Carla. Aguarde liberar e envie de novo.", parada({ aberta: null }))).toBe("Em uso por Carla. Aguarde liberar e toque em “Abrir a Comanda 5 de novo”.");
+  expect(noBotaoDaParada("Tire do pedido o que não pode ir e envie de novo.", normal("6"))).toBe("Tire do pedido o que não pode ir e envie de novo.");
+});
+
+it("trocada para uma comanda aberta, a espera passa a saber qual ela é", () => {
+  const leo = { id: "c12", mesa: "2", apelido: "Leo", items: [] };
+  expect(trocarAComanda([parada({ mesa: "", apelido: "" })], "5", "12", 9000, { aberta: leo })[0].daComanda).toEqual({ id: "c12", mesa: "2", apelido: "Leo" });
+  expect(trocarAComanda([parada()], "5", "12", 9000)[0]).not.toHaveProperty("daComanda");
 });
 
 it("a marca vai para o aparelho e volta; de quem a comanda é agora, e a frase, não", () => {

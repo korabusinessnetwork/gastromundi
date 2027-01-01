@@ -155,23 +155,24 @@ function consulta(executar) {
   b.then = (ok, falha) => executar(b).then(ok, falha);
   return b;
 }
-/** O que a gravação devolve é só o que o `select` dela pediu: a trava não traz a comanda inteira. */
+/** Das comandas, só vem o que o `select` pediu: a trava não traz a comanda inteira, nem a leitura traz a trava que ninguém pediu. */
 const soAsPedidas = (linha, { colunas }) => (linha ? copia(Object.fromEntries(String(colunas ?? "").split(",").map((c) => [c.trim(), linha[c.trim()] ?? null]))) : null);
 const passam = (linhas, { filtros }) => linhas.filter((l) => filtros.every((testa) => testa(l)));
 
 export const supabase = {
   from: (tabela) => ({
-    select: () => {
+    select: (colunas) => {
       const b = consulta((q) => responder(`ler:${tabela}`, () => {
         if (tabela === "users") return { data: q.umaSo ? banco.perfil : [], error: null };
         // A regra da mensalidade esconde a comanda aberta também de quem lê.
         const todas = tabela === "pending" ? (banco.emDia ? banco.comandas : []) : tabela === "comandas_arquivadas"
           ? banco.arquivo.map((a) => ({ ...a, items: a.dados.items, itens_transferidos: a.dados.itens_transferidos ?? null }))
           : banco.tabelas[tabela] ?? [];
-        const linhas = copia(passam(todas, q));
+        const achadas = passam(todas, q);
+        const linhas = tabela === "pending" ? achadas.map((c) => soAsPedidas(c, q)) : copia(achadas);
         return { data: q.umaSo ? linhas[0] ?? null : linhas, error: null };
       }));
-      return b;
+      return b.select(colunas);
     },
     insert: (linha) => consulta(() => responder(tabela === "pending" ? "insert" : `insert:${tabela}`, () => {
       if (tabela === "pending") { banco.gravacoes.push(`nova:${linha.comanda}`); banco.comandas.push(copia(linha)); mudou("INSERT", linha); }

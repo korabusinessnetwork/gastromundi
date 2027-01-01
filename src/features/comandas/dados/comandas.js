@@ -6,7 +6,7 @@
 import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
-import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
+import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa, faltaRefazer, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
 import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
@@ -40,12 +40,13 @@ const esperaQuemPode = (resposta) => {
  * Entrou no aparelho quem pode: o que esperava por ele volta a subir na próxima passada da fila.
  *
  * @param {string|null|undefined} tenant o estabelecimento de quem entrou: a operação de outro continua parada
+ * @returns {object[]} as soltas agora, para a tela, que mostrava as comandas sem elas
  */
 export function soltarOQueEsperaOCaixa(tenant) {
-  if (!tenant) return;
-  for (const op of filaOffline.listar()) {
-    if (esperaOCaixa(op) && op.__tenant === tenant) filaOffline.atualizarPorUid(op.uid, { retida: null });
-  }
+  if (!tenant) return [];
+  const soltas = filaOffline.listar().filter((op) => esperaOCaixa(op) && op.__tenant === tenant);
+  for (const { uid } of soltas) filaOffline.atualizarPorUid(uid, { retida: null });
+  return soltas.map((op) => ({ ...op, retida: null }));
 }
 
 export function listarComandas(colunas) {
@@ -115,14 +116,24 @@ const querSaberDaSobra = new Set();
 /**
  * Avisa quando uma exclusão que esperou na fila deixou a comanda aberta, com o que entrou nela depois.
  * Quem fez a exclusão já a tinha tirado da tela, e o tempo real não põe de volta comanda que a tela não tem.
+ * E quando o banco não aceita deste login o que a tela já mostrava feito: a comanda está como veio (rodada 348).
  *
- * @param {(aviso: { comanda: object, tenant: string|null }) => void} fn `tenant`: o da operação na fila
+ * @param {(aviso: { comanda: object, tenant: string|null, parada?: string }) => void} fn `tenant`: o da operação na fila.
+ *   `parada`: o uid da que vai esperar o caixa, e que não vale para a tela
  * @returns {() => void} para de avisar
  */
 export function aoSobrarComanda(fn) {
   querSaberDaSobra.add(fn);
   return () => { querSaberDaSobra.delete(fn); };
 }
+
+/** A operação que o banco não aceitou deste login vai esperar o caixa: a tela volta a mostrar a comanda como o banco a tem. */
+const comoEstaNoBanco = async ({ uid, id, __tenant = null }, resposta) => {
+  if (resposta.error?.motivoGuardada !== MOTIVO_ESPERA_O_CAIXA) return resposta;
+  const { data: comanda } = await supabase.from("pending").select(COLUNAS_COMANDA).eq("id", id).maybeSingle();
+  if (comanda) for (const fn of querSaberDaSobra) fn({ comanda, tenant: __tenant, parada: uid });
+  return resposta;
+};
 
 /**
  * A exclusão que esperou na fila sem internet, no reenvio (`useDrenoFilaOffline`). Ela pode ter esperado horas: a
@@ -144,15 +155,17 @@ export async function excluirComanda(op) {
   // frente, o que já foi pago voltaria para a comanda.
   if (!naFila().some(({ uid }) => uid === op.uid)) return { data: [], error: null };
   if (esperaOPassoAnterior(op, naFila())) return esperar(ESPERA_O_PASSO);
-  if (!Array.isArray(op.linhas)) return apagarComanda(op.id);
+  if (!Array.isArray(op.linhas)) return comoEstaNoBanco(op, await apagarComanda(op.id));
   const resposta = await excluirComandaConferida(op.id, { linhas: op.linhas, chave: op.uid });
+  // Antes de avisar: do que sobrou, a tela não tira a conta outra vez.
+  if (!resposta.error) filaOffline.atualizarPorUid(op.uid, { subiu: true });
   if (resposta.sobrou) {
     // Com outra exclusão da mesma comanda atrás desta, o que sobrou já foi cobrado também.
     const agora = naFila();
     const cobradaDeNovo = agora.slice(agora.findIndex(({ uid }) => uid === op.uid) + 1).some((o) => o.tipo === "delete" && o.id === op.id);
     if (!cobradaDeNovo) for (const fn of querSaberDaSobra) fn({ comanda: resposta.sobrou, tenant: op.__tenant ?? null });
   }
-  return resposta;
+  return comoEstaNoBanco(op, resposta);
 }
 
 /**
@@ -186,6 +199,19 @@ const anotarSeSubiu = ({ uid }, resposta) => {
   return resposta;
 };
 
+const querSaberDoQueGravou = new Set();
+/**
+ * Avisa o que o banco gravou quando uma operação de itens da fila sobe. Nem sempre é o que ela pedia: ele mescla o que outro
+ * aparelho fez, e a tela ficava com o pedido até outra coisa mexer na comanda (rodada 348).
+ *
+ * @param {(aviso: { id: string, items: object[], total: number|null, tenant: string|null }) => void} fn
+ * @returns {() => void} para de avisar
+ */
+export function aoGravarDaFila(fn) {
+  querSaberDoQueGravou.add(fn);
+  return () => { querSaberDoQueGravou.delete(fn); };
+}
+
 /**
  * O reenvio dos itens. A operação é lida da fila na hora, e não da lista do começo da passada: uma transferência que não
  * aconteceu pode ter mudado esta, ou tirado ela dali (rodada 348, ajuste 3 da revisão). As de uma comanda sobem na ordem, e
@@ -200,9 +226,11 @@ export async function reenviarItensComanda(daPassada) {
   if (naFila?.subiu || (transferencia && !naFila)) return { error: null };
   if (naFila && esperaOPassoAnterior(naFila, ops)) return esperar(ESPERA_O_PASSO);
   const op = naFila ?? daPassada;
-  const resposta = await enviarItensDaFila(op);
+  const { gravado, ...resposta } = await enviarItensDaFila(op);
   if (transferencia?.papel === "destino" && recusadaDeVez(resposta.error)) return destinoRecusou(op, resposta);
-  return anotarSeSubiu(op, resposta);
+  anotarSeSubiu(op, resposta);
+  if (gravado) for (const fn of querSaberDoQueGravou) fn({ id: op.id, ...gravado, tenant: op.__tenant ?? null });
+  return comoEstaNoBanco(op, resposta);
 }
 
 /**
@@ -216,17 +244,17 @@ export async function reenviarItensComanda(daPassada) {
  * A comanda que outro aparelho já fechou não recebe nada, e o pedido não sai da fila calado (rodada 348): `semAComanda`.
  *
  * @param {object} op a operação `update_itens` da fila
+ * @returns {Promise<{ error: object|null, gravado?: { items: object[], total: number|null } }>} `gravado`: a comanda como ficou
  */
 async function enviarItensDaFila(op) {
-  const esperas = Number(op.guardadaPorMotivo?.[MOTIVO_ESPERA_O_CAIXA]) || 0;
   let gravacao = op;
-  if (esperas > (op.refeitaNaEspera ?? 0)) {
+  if (faltaRefazer(op)) {
     const { data, error } = await lerItensDaComanda(op.id);
     if (error) return { error };
     const refeita = refazerGravacaoQueEsperou(op, data?.items);
     if (refeita) {
       gravacao = { ...op, ...refeita };
-      filaOffline.atualizarPorUid(op.uid, { ...refeita, refeitaNaEspera: esperas });
+      filaOffline.atualizarPorUid(op.uid, { ...refeita, refeitaNaEspera: vezesQueEsperou(op) });
     }
   }
   const { items, baseUids = [], total = null } = gravacao;
@@ -241,9 +269,12 @@ async function enviarItensDaFila(op) {
   }
   if (error) return { error };
   if (!achou) return semAComanda(gravacao);
+  const { items: ficaram, total: ficou = null } = res?.data ?? {};
+  const gravado = Array.isArray(ficaram) ? { items: ficaram, total: ficou } : null;
   const { campos } = separarCampos(op.resto ?? {}, COLUNAS_REPLAY_PENDING);
-  if (Object.keys(campos).length === 0) return { error: null };
-  return atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+  if (Object.keys(campos).length === 0) return { error: null, gravado };
+  const { error: naoMudou = null } = await atualizarComanda(op.id, { ...campos, updated_at: new Date().toISOString() });
+  return { error: naoMudou, gravado };
 }
 
 /**

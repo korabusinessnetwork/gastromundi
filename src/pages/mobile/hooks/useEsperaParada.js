@@ -14,12 +14,12 @@ import { isErroDeRede } from "@/lib/offline/rede";
  *
  * @param {{ esperas: object[], setEsperas: Function, mapa: object, ocupado: boolean,
  *   enviar: (quais: object[], opcoes: { conferida: object|null }) => Promise<void>, aindaComQuemPediu: () => boolean,
- *   podeSomarEm: (item: object) => boolean }} tela `esperas`: como foram montadas. `enviar`: o envio de sempre, só destas, na
- *   comanda que o banco acabou de dizer
+ *   podeSomarEm: (item: object) => boolean, jaEDeOutra: (espera: object) => boolean }} tela `esperas`: como foram montadas. `enviar`: o envio de sempre, só destas, na
+ *   comanda que o banco acabou de dizer. `jaEDeOutra`: a comanda da espera, ainda não enviada, mudou de mão
  * @returns {{ andamento: { comanda: string, texto: string }|null }} e as ações. `andamento`: a espera que está sendo
  *   conferida ou enviada, com o que o botão dela diz
  */
-export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, aindaComQuemPediu, podeSomarEm }) {
+export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, aindaComQuemPediu, podeSomarEm, jaEDeOutra }) {
   const { estabelecimentoDaqui } = useOffline();
   const [andamento, setAndamento] = useState(null);
   // A comanda da que está em curso, ou null. Lido na hora: o segundo toque chega antes do desenho.
@@ -88,8 +88,8 @@ export function useEsperaParada({ esperas, setEsperas, mapa, ocupado, enviar, ai
   const trocar = (de, para) => {
     if (emCurso.current === de || !verTroca(de, para).pode) return;
     if (ocupado) { naoFoi(de); return; }
-    setEsperas((prev) => trocarAComanda(prev, de, para, Date.now(), { podeSomarEm }));
+    setEsperas((prev) => trocarAComanda(prev, de, para, Date.now(), { podeSomarEm, aberta: mapa[para] }));
   };
 
-  return { andamento, porNaComanda, trocar, verTroca, haParadaDe: (comanda) => esperas.some((e) => e.comanda === comanda && !vaiNoLote(e)) };
+  return { andamento, porNaComanda, trocar, verTroca, haParadaDe: (comanda) => esperas.some((e) => e.comanda === comanda && (!vaiNoLote(e) || jaEDeOutra(e))) };
 }

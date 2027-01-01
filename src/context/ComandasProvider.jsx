@@ -5,7 +5,7 @@ import { useOffline } from "./OfflineContext";
 import { useOfflineCarga } from "./OfflineProvider";
 import { useSessao } from "./SessaoContext";
 import {
-  inserirComanda, atualizarComanda, apagarComanda, excluirComandaConferida, aoSobrarComanda, lerItensDaComanda, gravarItensComanda,
+  inserirComanda, atualizarComanda, apagarComanda, excluirComandaConferida, aoGravarDaFila, aoSobrarComanda, lerItensDaComanda, gravarItensComanda,
   adquirirTravaDaComanda, lerDonoDaTrava, liberarTravaDaComanda, assinarComandas,
   cancelarComandaNoBanco, cancelarItensNoBanco,
 } from "@/features/comandas/dados/comandas";
@@ -19,9 +19,9 @@ import {
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
 import { COMANDA_FECHADA, MENSALIDADE_ATRASADA, ehDoDelivery } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { aoNaoEntrarNoDestino, aoSaberQueSaiu, aoVoltarParaAOrigem, porQueNaoGravou } from "@/features/comandas/dados/comandaQueSaiu";
-import { comOQueFaltaSubir, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
+import { comOQueFaltaSubir, comoATelaMostra, temPedidoPorSubir } from "@/features/comandas/regras/comandasDaFila";
 import { mesaNovaNaFila } from "@/features/comandas/regras/mesaDaComanda";
-import { comOQueAFilaMudou, transferenciaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
+import { comOQueAFilaMudou, partiuDaContaPaga, transferenciaSemResposta } from "@/features/comandas/regras/transferenciaNaFila";
 import { useAcoesDeTransferencia } from "@/features/comandas/hooks/useAcoesDeTransferencia";
 import { useSoltaOQueEsperaOCaixa } from "@/features/comandas/hooks/useSoltaOQueEsperaOCaixa";
 import { chaveLancamento, registroLancamentos } from "@/features/impressao/regras/lancamentos";
@@ -154,18 +154,28 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
    */
   const comAFila = useFuncaoEstavel((comanda, ops = filaOffline.listar()) => comOQueFaltaSubir([comanda], ops, estabelecimentoDaqui?.())[0]);
 
+  /** A mesma, para pôr na tela; nada, se ela já foi paga aqui e não tem mais o que cobrar. */
+  const comoFicaNaTela = useFuncaoEstavel((comanda, ops = filaOffline.listar()) => comoATelaMostra([comanda], ops, estabelecimentoDaqui?.())[0]);
+
   // A comanda que uma exclusão deixou aberta, com o que entrou nela depois, ou a que outro
   // aparelho abriu e o tempo real ainda não trouxe (rodada 348). A que veio
   // da fila é a de quem estava no aparelho: só entra na tela do mesmo estabelecimento.
-  const porDeVolta = useFuncaoEstavel((doBanco) => {
-    const comanda = comAFila(doBanco);
+  const porDeVolta = useFuncaoEstavel((doBanco, ops) => {
+    const comanda = comoFicaNaTela(doBanco, ops);
+    if (!comanda) { tirarDaTela(doBanco.id); return; }
     setPendingLocal(prev => (
       prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
     ));
   });
-  useEffect(() => aoSobrarComanda(({ comanda, tenant }) => {
-    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda);
+  useEffect(() => aoSobrarComanda(({ comanda, tenant, parada = null }) => {
+    if (tenant !== null && tenant === estabelecimentoDaqui?.()) porDeVolta(comanda, filaOffline.listar().filter(({ uid }) => uid !== parada));
   }), [estabelecimentoDaqui, porDeVolta]);
+  // O que o banco gravou de uma operação da fila, com o que ainda falta subir por cima.
+  useEffect(() => aoGravarDaFila(({ id, items, total, tenant }) => {
+    if (tenant === null || tenant !== estabelecimentoDaqui?.()) return;
+    const ficou = comAFila({ id, items, ...(total === null ? {} : { total: Number(total) }) });
+    setPendingLocal(prev => prev.map(o => (o.id === id ? { ...o, ...ficou } : o)));
+  }), [estabelecimentoDaqui, comAFila]);
   // A que o reenvio da fila descobriu que outro aparelho já fechou (rodada 348).
   useEffect(() => aoSaberQueSaiu(({ id, tenant }) => {
     if (tenant !== null && tenant === estabelecimentoDaqui?.()) tirarDaTela(id);
@@ -181,7 +191,13 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     const { naTela: items } = comOQueAFilaMudou({ items: o.items, base: [] }, { sairam: itens });
     return { ...o, items, total: totalItensAtivos(items) };
   }))), []);
-  useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui });
+  // A que esperava o caixa volta a valer quando ele entra, e a tela a mostrava sem ela. A cópia de cada comanda é porque só estas
+  // operações faltam nela.
+  const comAsSoltas = useFuncaoEstavel((soltas) => {
+    const tenant = estabelecimentoDaqui?.();
+    setPendingLocal(prev => comoATelaMostra(prev.map(o => (soltas.some(({ id }) => id === o.id) ? { ...o } : o)), soltas, tenant));
+  });
+  useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui, aoSoltar: comAsSoltas });
   /** Este aparelho ainda tem na fila a abertura desta comanda, ou um pedido lançado nela. */
   const pedidoPorSubir = (id) => temPedidoPorSubir(filaOffline.listar(), [id], estabelecimentoDaqui?.());
 
@@ -326,10 +342,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
       } else {
         enfileirarOffline({ tipo: "update", id, changes: { ...changes, updated_at: new Date().toISOString() } });
       }
-      // O tempo real pode ter trazido a linha do banco com a gravação a caminho, antes de ela entrar na fila.
-      const ops = filaOffline.listar();
+      // O tempo real pode ter trazido a linha do banco com a gravação a caminho, antes de ela entrar na fila. O que já estava na
+      // fila veio por cima dela: só falta esta.
+      const esta = filaOffline.listar().slice(-1);
       const outraNaTela = (o) => o.id === id && Object.keys(posto).some((campo) => o[campo] !== posto[campo]);
-      setPendingLocal(prev => prev.map(o => (outraNaTela(o) ? comAFila(o, ops) : o)));
+      setPendingLocal(prev => prev.map(o => (outraNaTela(o) ? comAFila({ ...o }, esta) : o)));
       return { error: null, offline: true };
     };
     // A lista daqui, com o que a fila mudou na comanda enquanto o pedido de antes subia.
@@ -355,13 +372,17 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
     };
 
     let error;
+    let mandouAntes = false;
     if (naFila || quemPediuSaiu()) return paraAFila();
+    // A tela mostra as linhas já sem o que foi pago aqui, e o banco ainda não: a quantidade daqui só vale depois da conta.
+    if (!semFila && podeMesclar && partiuDaContaPaga(filaOffline.listar(), id, estabelecimentoDaqui?.(), oQueATelaConhecia(baseItems))) return paraAFila();
     // Os pedidos de uma comanda chegam ao banco na ordem em que foram feitos (rodada 348). A
     // aberta aqui sem internet ainda não existe lá, e lançar nela antes de ela subir se perdia.
     if (!semFila && pedidoPorSubir(id)) {
       const subiu = await enviarPedidosDaComanda([id]);
       juntarOQueAFilaMudou();
       if (!subiu) return paraAFila();
+      mandouAntes = true;
     }
     if (atomico) {
       const res = await gravarItensComanda({
@@ -383,11 +404,11 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
         error = res.error ?? (res.data == null ? await porQueNaoAchou() : null);
         // O banco mesclou item lançado por outro aparelho: a tela tem que
         // mostrar a conta inteira, não só o que este aqui conhecia.
-        if (!error && res.data?.houve_mescla) {
-          aplicarLocal({
-            items: res.data.items,
-            ...(res.data.total == null ? {} : { total: Number(res.data.total) }),
-          });
+        // Sem o que já foi pago aqui, que ele ainda tem. E também quando um pedido de antes subiu agora: a tela ficou com o que o
+        // banco respondeu dele, que não tem o que foi gravado em seguida.
+        if (!error && (res.data?.houve_mescla || (mandouAntes && Array.isArray(res.data?.items)))) {
+          const { items, total } = comAFila({ id, items: res.data.items, total: Number(res.data.total) });
+          aplicarLocal({ items, ...(res.data.total == null ? {} : { total }) });
         }
       }
     } else {
@@ -674,19 +695,20 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
           setPendingLocal(prev => prev.filter(p => p.id !== payload.old.id));
           return;
         }
-        const comanda = comAFila(payload.new);
+        const comanda = comoFicaNaTela(payload.new);
+        if (!comanda) { tirarDaTela(payload.new.id); return; }
         if (payload.eventType === "INSERT") {
           setPendingLocal(prev => (prev.find(p => p.id === comanda.id) ? prev : [comanda, ...prev]));
         } else if (payload.eventType === "UPDATE") {
           setPendingLocal(prev => prev.map(p => p.id === comanda.id ? comanda : p));
         }
     });
-  }, [comAFila]);
+  }, [comoFicaNaTela]);
 
 
   // ── Carga (só o AppProvider chama) ──────────────────────────────
   // A lista lida do banco (a abertura, e a releitura ao voltar para o app) ou da cópia sem internet.
-  const definirComandas = useFuncaoEstavel((comandas) => setPendingLocal(comOQueFaltaSubir(comandas, filaOffline.listar(), estabelecimentoDaqui?.())));
+  const definirComandas = useFuncaoEstavel((comandas) => setPendingLocal(comoATelaMostra(comandas, filaOffline.listar(), estabelecimentoDaqui?.())));
   const valorCarga = useMemo(() => ({ definirComandas }), [definirComandas]);
 
   // ── Valor memorizado (ver as tarefas 2.2 e 2.6) ─────────────────

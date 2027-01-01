@@ -22,6 +22,8 @@ export function marcasDaTransferencia({ chave, de, para, itens }) {
 const daMesma = (op) => (outra) => Boolean(op.transferencia) && outra.transferencia?.chave === op.transferencia.chave;
 /** A gravação ainda não teve resposta. A que está guardada esperando uma pessoa já teve a dela. */
 const semResposta = (o) => !o.subiu && !o.retida;
+/** A conta paga aqui levou unidades destas linhas. A tela já as mostra sem elas, e o banco não. */
+const levouDelas = (o, uids) => o.tipo === "delete" && Array.isArray(o.linhas) && Array.isArray(uids) && o.linhas.some((l) => l?.uid && uids.includes(l.uid));
 
 /**
  * As gravações dos itens de uma comanda sobem na ordem em que foram feitas, com transferência ou sem: enquanto uma de antes não
@@ -30,15 +32,29 @@ const semResposta = (o) => !o.subiu && !o.retida;
  * recebeu. Na que recebe, o que já foi pago voltaria para a origem, ou o lançamento levaria para lá os itens que o banco ainda
  * pode recusar. E a que ficou para trás volta depois com as quantidades velhas, por cima das outras.
  *
- * Os passos de uma transferência também sobem na ordem, com as duas comandas dela.
+ * Os passos de uma transferência também sobem na ordem, com as duas comandas dela. E a gravação que partiu do que uma conta paga
+ * deixou numa linha vai depois da conta: na frente, a conta tiraria também as unidades que ninguém pagou.
+ *
+ * Só segura a do mesmo estabelecimento: a que não tem o carimbo dele nunca sobe com este login, e seguraria as outras para sempre.
  *
  * @param {object} op
  * @param {object[]} ops a fila, na ordem
  */
 export const esperaOPassoAnterior = (op, ops) => {
   const aqui = ops.findIndex(({ uid }) => uid === op.uid);
-  return ops.slice(0, Math.max(0, aqui)).some((o) => semResposta(o) && (daMesma(op)(o) || (o.id === op.id && o.tipo === "update_itens")));
+  return ops.slice(0, Math.max(0, aqui)).some((o) => semResposta(o) && o.__tenant === op.__tenant
+    && (daMesma(op)(o) || (o.id === op.id && (o.tipo === "update_itens" || levouDelas(o, op.baseUids)))));
 };
+
+/**
+ * Se a lista de itens que a tela quer gravar numa comanda parte do que uma conta paga aqui, ainda na fila, deixou numa linha.
+ *
+ * @param {object[]} ops a fila
+ * @param {string} id
+ * @param {string|null|undefined} tenant
+ * @param {string[]} uids as linhas que a tela conhecia
+ */
+export const partiuDaContaPaga = (ops, id, tenant, uids) => ops.some((o) => o.__tenant === tenant && o.id === id && semResposta(o) && levouDelas(o, uids));
 
 /**
  * Se uma transferência feita aqui vai tirar itens desta comanda, ou pôr nela, e ainda não teve resposta: a tela já a mostra

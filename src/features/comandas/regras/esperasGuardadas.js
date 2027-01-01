@@ -15,6 +15,7 @@
 // `levadaAoCaixa`, como o carrinho, até ser enviada ou tirada da lista. O que volta é
 // conferido com o cardápio de agora na tela (`pedidoConferido.js`), e não aqui.
 
+import { oQueEDela } from "@/features/comandas/regras/mesaDaComanda";
 import { comOQueEstaEscrito } from "@/features/comandas/regras/observacaoDoItem";
 import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
 
@@ -113,11 +114,10 @@ const marcasDaEspera = (espera) => ({
   ...(espera.comandaFechada === true ? { comandaFechada: true } : {}),
 });
 
-/** A mesa e o apelido que eram da comanda, só quando há algum (rodada 347, `mesaDaEspera`). */
+/** Qual era a comanda, e a mesa e o apelido dela, só o que houver (`mesaDaEspera`). */
 function doQueEraDaComanda({ daComanda }) {
   if (!ehObjeto(daComanda)) return {};
-  const dela = { mesa: textoOuVazio(daComanda.mesa), apelido: textoOuVazio(daComanda.apelido) };
-  return dela.mesa || dela.apelido ? { daComanda: dela } : {};
+  return oQueEDela({ id: textoOuVazio(daComanda.id), mesa: textoOuVazio(daComanda.mesa), apelido: textoOuVazio(daComanda.apelido) });
 }
 
 /**

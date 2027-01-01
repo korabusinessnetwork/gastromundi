@@ -78,15 +78,20 @@ export const mesaDoLancamento = (comanda, { mesa, apelido }) => ({ mesa: comanda
 /**
  * A mesa e o apelido que vão com um pedido em espera. O que é da comanda vai à parte, em `daComanda`, e só serve para a que a
  * espera vier a abrir. Até ela ser enviada, alguém pode apagar o apelido, ou a comanda ser paga e reaberta para outro cliente,
- * e o que era dela não pode preencher a de agora.
+ * e o que era dela não pode preencher a de agora. O id vai junto: é por ele que o envio sabe se a aberta com o número ainda é
+ * esta (`mudouDeMao`).
  *
  * @param {object|undefined} comanda a aberta com o número digitado, se há
  */
 export const mesaDaEspera = (comanda, { mesa, apelido }) => ({
   mesa: comanda?.mesa ? "" : mesa.trim(),
   apelido: comanda?.apelido ? "" : apelido.trim(),
-  ...(comanda?.mesa || comanda?.apelido ? { daComanda: { mesa: comanda.mesa || "", apelido: comanda.apelido || "" } } : {}),
+  ...oQueEDela(comanda),
 });
+
+/** @param {object|null|undefined} comanda a aberta @returns {{ daComanda?: { id?: string, mesa: string, apelido: string } }} */
+export const oQueEDela = (comanda) => (comanda?.id || comanda?.mesa || comanda?.apelido
+  ? { daComanda: { ...(comanda.id ? { id: comanda.id } : {}), mesa: comanda.mesa || "", apelido: comanda.apelido || "" } } : {});
 
 /**
  * O pedido foi para uma comanda que outro aparelho abriu, e que já tinha outra mesa: a digitada não vale, e a tela diz

@@ -12,17 +12,20 @@ import { lerCargoDoTokenLocal } from "@/utils/session";
  *
  * Efeito de layout: roda antes da passada da fila que o login dispara, e o que foi solto já sobe nela.
  *
- * @param {{ currentUser: object|null, estabelecimentoDaqui?: () => string|null }} sessao
+ * @param {{ currentUser: object|null, estabelecimentoDaqui?: () => string|null, aoSoltar?: (ops: object[]) => void }} sessao
+ *   `aoSoltar`: as operações que voltaram a valer. Precisa ser estável entre desenhos
  */
-export function useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui }) {
+export function useSoltaOQueEsperaOCaixa({ currentUser, estabelecimentoDaqui, aoSoltar }) {
   const cargo = currentUser?.role;
   useLayoutEffect(() => {
     if (!cargo) return undefined;
     const soltar = () => {
       const tenant = estabelecimentoDaqui?.();
-      if (cargoGravaVenda(cargoQueOBancoLe(lerCargoDoTokenLocal(tenant), cargo))) soltarOQueEsperaOCaixa(tenant);
+      if (!cargoGravaVenda(cargoQueOBancoLe(lerCargoDoTokenLocal(tenant), cargo))) return;
+      const soltas = soltarOQueEsperaOCaixa(tenant);
+      if (soltas.length > 0) aoSoltar?.(soltas);
     };
     soltar();
     return assinarFilaOffline(soltar);
-  }, [currentUser?.id, cargo, estabelecimentoDaqui]);
+  }, [currentUser?.id, cargo, estabelecimentoDaqui, aoSoltar]);
 }

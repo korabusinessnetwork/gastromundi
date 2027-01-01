@@ -253,6 +253,75 @@ describe("a comanda da tela já é de outro cliente: lançar em outra, levando o
   });
 });
 
+// Ajuste das revisões finais (seção 21 do spec). A pessoa leu que a 5 é da Ana e disse que o pedido é dela, e a internet cai antes
+// do toque: abria outra Comanda 5, com a mesa e o nome do cliente anterior.
+describe("a internet cai entre a leitura e o toque", () => {
+  const porESair = async () => { await clicar(/^Voltar/); await clicar("Pôr na Comanda 5, mesa 8, Ana, e sair"); };
+  const deVolta = async () => {
+    banco.online = true;
+    for (const evento of ["offline", "online"]) { await act(async () => { window.dispatchEvent(new Event(evento)); }); await respirar(24); }
+  };
+
+  it.each([
+    ["Pôr na Comanda 5, mesa 8, Ana, e sair", porESair],
+    ["o segundo Lançar pedido", () => clicar(/Lançar pedido/i)],
+  ])("%s: o pedido vai para a fila na da Ana, e não numa segunda comanda 5", async (_botao, tocar) => {
+    await comACincoDaAna();
+    ler();
+    banco.online = false;
+    await tocar();
+    expect(filaOffline.listar().map(({ tipo, id }) => [tipo, id])).toEqual([["update_itens", "c5b"]]);
+    await deVolta();
+    expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+    expect(filaOffline.listar()).toEqual([]);
+  });
+
+  it("se a da Ana saiu da lista, nada é gravado, e a tela diz por quê", async () => {
+    await comACincoDaAna();
+    ler();
+    await mudarNaLista({ eventType: "DELETE", old: { id: "c5b" } });
+    banco.online = false;
+    await clicar(/Lançar pedido/i);
+    expect(filaOffline.listar()).toEqual([]);
+    expect(disse("Sem internet, não dá para saber de quem é a Comanda 5 agora. O pedido continua no carrinho: toque de novo quando a internet voltar, ou em “Lançar em outra comanda”.")).toBe(true);
+    expect([noCarrinho(), naComanda()]).toEqual([1, "Comanda 5"]);
+    // E em outra, ela vai como sempre.
+    await clicar("Lançar em outra comanda");
+    expect(screen.getByRole("dialog", { name: "Lançar em outra comanda" })).toBeInTheDocument();
+  });
+});
+
+// O mesmo ajuste: a comanda achada pelo número não dizia quem estava com ela, e o pedido entrava com o caixa recebendo a conta.
+describe("a que já está aberta de novo, e outro aparelho está usando", () => {
+  const EM_USO = "A Comanda 5 está em uso por Rui, e o pedido não foi lançado. Ele continua no carrinho: espere liberar e toque de novo.";
+
+  it.each([
+    ["Pôr na Comanda 5, mesa 8, Ana, e sair", async () => { await clicar(/^Voltar/); await clicar("Pôr na Comanda 5, mesa 8, Ana, e sair"); }],
+    ["o segundo Lançar pedido", () => clicar(/Lançar pedido/i)],
+    ["Finalizar", async () => { await clicar(/^Finalizar/); if (botao(/Sim, finalizar/)) await clicar(/Sim, finalizar/); }],
+  ])("%s espera ela ficar livre", async (_botao, tocar) => {
+    await comACincoDaAna();
+    ler();
+    Object.assign(aberta("c5b"), RUI());
+    await tocar();
+    expect(disse(EM_USO)).toBe(true);
+    expect([com("5"), noCarrinho(), aberta("c5b").editando_nome]).toEqual([["Suco×2"], 1, "Rui"]);
+    Object.assign(aberta("c5b"), { editando_por: null, editando_nome: null, editando_desde: null });
+    await clicar(/Lançar pedido/i);
+    expect(com("5")).toEqual(["Suco×2 | Cerveja×1"]);
+  });
+
+  it("e a comanda nova em que outro aparelho chegou antes, também", async () => {
+    await entrarNaComanda("12");
+    fireEvent.change(screen.getByPlaceholderText(/Ex: 5, Varanda/), { target: { value: "1" } });
+    await clicar(/Entrar na comanda/);
+    await porNoCarrinho();
+    banco.comandas.push({ id: "c12", comanda: "12", mesa: "7", status: "open", items: [{ ...BATATA, uid: "b12" }], total: 20, ...RUI() });
+    await clicar(/Lançar pedido/i);
+    expect([com("12"), noCarrinho()]).toEqual([["Batata×1"], 1]);
+  });
+});
+
 describe("o que estava aberto quando a comanda mudou de mão", () => {
   const trocarPelaDaAna = async () => {
     reabrirParaAna();

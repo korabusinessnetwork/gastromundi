@@ -75,7 +75,8 @@ beforeEach(async () => {
   reiniciarBanco({
     perfil: GARCOM, sessao: { access_token: tokenDoPerfil(GARCOM), user: { id: GARCOM.auth_id } },
     comandas: [
-      { id: "c5", comanda: "5", mesa: "3", status: "open", items: structuredClone(BASE), total: 68 },
+      // Com o nome do cliente: o cartão o mostra, e o histórico de ações não o recebe (ajuste das revisões finais, seção 21 do spec).
+      { id: "c5", comanda: "5", mesa: "3", apelido: "Ana Paula", status: "open", items: structuredClone(BASE), total: 68 },
       { id: "c6", comanda: "6", status: "open", items: [], total: 0 },
     ],
   });
@@ -610,7 +611,7 @@ describe("o aviso do pedido que não entrou, e as duas saídas", () => {
     await comOPedidoGuardado([PICANHA, LIMAO]);
     const texto = aviso().textContent;
     expect(texto).toContain("Um pedido não entrou na comanda");
-    expect(texto).toContain("Comanda 5 · Mesa 3");
+    expect(texto).toContain("Comanda 5 · Mesa 3 · Ana Paula");
     expect(texto).toContain("1×Picanhamal passada");
     expect(texto).toContain("2×RefrigeranteLimão, sem gelo");
     expect(texto).toMatch(/Lançado às \d{2}:\d{2} por Gabi/);
@@ -676,6 +677,8 @@ describe("o aviso do pedido que não entrou, e as duas saídas", () => {
     expect(screen.getByRole("status").textContent).toContain("Pedido lançado na Comanda 5.");
     expect(app.current.pending.find((c) => c.id === nova.id)).toBeDefined();
     expect(banco.logs.at(-1)).toMatchObject({ operator_id: "gabi", action_type: "itens:lancar", payload: { comanda: "5" } });
+    expect(banco.logs.at(-1).payload.msg).toBe("Pedido que não tinha entrado, lançado na Comanda 5 · Mesa 3: 1× Picanha (mal passada)");
+    expect(JSON.stringify(banco.logs)).not.toContain("Ana Paula");
   });
 
   it("com outra Comanda 5 aberta: diz de quem é, e o Voltar não lança nada", async () => {

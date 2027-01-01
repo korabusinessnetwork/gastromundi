@@ -24,7 +24,7 @@ import { acrescentar, mudarQuantidade } from "@/features/comandas/regras/linhaDo
 import { semMarcasDaTela } from "@/features/comandas/regras/pedidoConferido";
 import { pedidosDoGrupo } from "@/features/comandas/regras/cancelamentoNaComanda";
 import { resumoDaAberta } from "@/features/comandas/regras/deQuemEAComanda";
-import { COMANDA_FECHADA, MENSALIDADE_ATRASADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
+import { AINDA_NAO_DA, COMANDA_FECHADA, MENSALIDADE_ATRASADA, emUsoAoLancar, semSaberDeQuemEAoLancar } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { oPapelNaoSaiu } from "@/features/comandas/dados/comandaQueSaiu";
 import { useCancelarComanda } from "./useCancelarComanda";
 import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
@@ -50,8 +50,8 @@ import { textoDeGuardadosSemInternet } from "@/features/comandas/regras/esperasG
 const ESPERE_PARA_VOLTAR = "O pedido está sendo lançado. Espere terminar para voltar.";
 const ESPERE_PARA_FECHAR = "O pedido está sendo lançado. Espere terminar para fechar a conta.";
 const ESPERE_PARA_POR = "O pedido está sendo lançado. Espere terminar para pôr mais itens.";
-/** Com a mensalidade em atraso, "tente de novo" seria falso: o provedor já traz a frase (rodada 348, ajuste 3 da revisão). */
-const fraseDaFalha = (error, padrao) => (error?.code === MENSALIDADE_ATRASADA ? error.message : padrao);
+/** Com a mensalidade em atraso, ou a comanda em uso, "tente de novo" seria falso: a recusa já traz a frase (rodada 348). */
+const fraseDaFalha = (error, padrao) => ([MENSALIDADE_ATRASADA, AINDA_NAO_DA].includes(error?.code) ? error.message : padrao);
 // Estado e ações da Frente de Caixa: comandas, carrinho, lançamento, finalização,
 // cancelamento, mesa, cliente, leitor de código de barras e combos.
 export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
@@ -592,7 +592,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       return { lancou: true, naFila };
     } catch (err) {
       if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return NAO_LANCOU; }
-      console.error("Erro ao lançar pedido:", resumoErro(err));
+      if (err?.code !== AINDA_NAO_DA) console.error("Erro ao lançar pedido:", resumoErro(err));
       notify?.(fraseDaFalha(err, "Erro ao lançar o pedido, nada foi salvo. Tente novamente."), "err");
       return NAO_LANCOU;
     } finally {
@@ -660,7 +660,7 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
       if (err?.code === COMANDA_FECHADA) { seguirSemAComanda(selected, err); return; }
       // Mantém o carrinho e NÃO entra no checkout: cobrar itens que não
       // foram gravados geraria divergência entre a conta e a comanda.
-      console.error("handleFinalizar error:", resumoErro(err));
+      if (err?.code !== AINDA_NAO_DA) console.error("handleFinalizar error:", resumoErro(err));
       notify?.(fraseDaFalha(err, "Não foi possível salvar os itens antes de fechar a conta. Tente novamente."), "err");
     } finally {
       lancamentoEmAndamento.current = false;
@@ -809,9 +809,16 @@ export function usePdv({ notify, registrarGuardaDeSaida, comecarEnvio }) {
     if (_avisada && respondeu && _avisada.id !== (existente?.id ?? null)) {
       throw { code: COMANDA_FECHADA, aberta: resumoDaAberta(existente) };
     }
-    if (existente) {
+    // A pessoa leu de quem é a comanda, e a internet caiu antes do toque: é nela que o pedido entra, pela fila, e não numa segunda
+    // com o mesmo número. Se ela já não está na lista, não dá para saber de quem o número é.
+    const aQueFoiLida = _avisada?.id && !respondeu ? abertas.find((o) => o.id === _avisada.id) : null;
+    if (aQueFoiLida === undefined) throw semSaberDeQuemEAoLancar(order.comanda);
+    const nela = existente ?? aQueFoiLida;
+    if (nela) {
+      // Outro aparelho pode estar recebendo o pagamento dela.
+      if (emUsoPorOutro(nela)) throw emUsoAoLancar(order.comanda, nomeTrava(nela));
       notify?.(`${fmtComanda(order.comanda)} já tinha sido aberta em outro aparelho. Os itens vão para ela.`, "ok");
-      return { ordem: existente, naFila: false };
+      return { ordem: nela, naFila: false };
     }
     const { error, offline } = await addPending(payload);
     if (error) throw error;

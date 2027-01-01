@@ -25,7 +25,9 @@ const COM_FRASE_PROPRIA = ["espera_a_transferencia", "mensalidade_atrasada"];
 const naoDeu = (error) => ({ erro: isErroDeRede(error) ? PRECISA_DE_INTERNET : NAO_DEU_AGORA });
 const oQueEra = (linhas) => linhas
   .map((l) => `${quantidadeDaLinha(l)}× ${l.name}${detalhesDaLinha(l) ? ` (${detalhesDaLinha(l)})` : ""}`).join(", ");
-const jaLancadoNa = (cartao) => `${cartao.transferencia ? "Itens de uma transferência" : "Pedido guardado"}, já ${cartao.transferencia ? "lançados" : "lançado"} na ${qualComanda(cartao)}`;
+/** Para o histórico de ações: o apelido é nome de cliente, e fica fora. O cartão da tela o mostra. */
+const paraOHistorico = ({ comanda, mesa }) => qualComanda({ comanda, mesa });
+const jaLancadoNa = (cartao) => `${cartao.transferencia ? "Itens de uma transferência" : "Pedido guardado"}, já ${cartao.transferencia ? "lançados" : "lançado"} na ${paraOHistorico(cartao)}`;
 
 /**
  * Um cartão do aviso dos pedidos que não entraram na comanda (rodada 348). Nada é decidido sozinho: "Lançar de novo"
@@ -192,7 +194,7 @@ export function usePedidoGuardado(cartao, { aoMudar, aoResolver, listar = pedido
     if (error) return COM_FRASE_PROPRIA.includes(error.code) ? { erro: error.message } : naoDeu(error);
     addLancada?.(id);
     const oQue = transferencia ? "Itens de uma transferência que não terminou, postos" : "Pedido que não tinha entrado, lançado";
-    resolver(guardado, "itens:lancar", `${oQue} na ${qualComanda(guardado)}: ${oQueEra(linhasPorLancar(guardado))}`);
+    resolver(guardado, "itens:lancar", `${oQue} na ${paraOHistorico(guardado)}: ${oQueEra(linhasPorLancar(guardado))}`);
     return { texto: textoDoLancado(guardado.comanda, { naFila: Boolean(offline), itens: Boolean(transferencia) }) };
   };
 
@@ -226,7 +228,7 @@ export function usePedidoGuardado(cartao, { aoMudar, aoResolver, listar = pedido
     if (naoConferiu) return { erro: naoConferiu };
     const inteiro = linhas.length === 0 && todas.length > 0;
     if (inteiro) resolver(guardado, "itens:lancar", jaLancadoNa(guardado));
-    else resolver(guardado, "itens:descartar", `Pedido que não tinha entrado na ${qualComanda(guardado)}, descartado: ${oQueEra(linhas)}`, linhas);
+    else resolver(guardado, "itens:descartar", `Pedido que não tinha entrado na ${paraOHistorico(guardado)}, descartado: ${oQueEra(linhas)}`, linhas);
     return linhas.length < todas.length ? { texto: textoDoQueJaTinhaEntrado(guardado.comanda, { inteiro }) } : {};
   };
 
