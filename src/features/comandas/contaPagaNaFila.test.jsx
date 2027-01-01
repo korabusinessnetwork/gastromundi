@@ -149,6 +149,18 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
     expect(naTela("5").map(([,, itens, total]) => [itens, total])).toEqual([["Água×1 | Suco×1", 14]]);
   });
 
+  // O Receber já vem com o cliente da comanda: o CPF na nota e o fiado do seguinte iriam para quem pagou e foi embora.
+  it("e sem o cliente de quem já pagou", async () => {
+    Object.assign(aberta("c5"), { items: [CERVEJA, BATATA, AGUA], total: 73, cliente_id: "cli-ana", cliente_nome: "Ana Paula" });
+    await clienteSeguinte();
+    await lancar();
+    await escolher("5", /Comanda 5/);
+    expect(screen.getByTitle("Vincular cliente à comanda").textContent).toBe("Cliente");
+    expect(app.current.pending.find((c) => c.id === "c5")).toMatchObject({ cliente_id: null, cliente_nome: null });
+    await passarAFila();
+    expect(aberta("c5")).toMatchObject({ cliente_id: null, cliente_nome: null });
+  });
+
   // A quantidade que a tela mostra é a de depois da conta: gravada na frente dela, as duas sumiam quando ela tirasse as três dela.
   it("outro computador somou duas Cervejas na mesma linha: lançar em cima não as faz sumir", async () => {
     Object.assign(aberta("c5"), { items: [{ ...CERVEJA, qty: 5 }, BATATA], total: 100 });

@@ -115,8 +115,8 @@ const FUNCOES = {
     if (ativos(saiu).length === 0) return { saiu: false, comanda: copia(comanda) };
     banco.arquivo.push({ id: `${p_id}:sobra`, comanda: comanda.comanda, mesa: comanda.mesa ?? null, arquivada_em: new Date().toISOString(), dados: copia({ ...comanda, items: saiu }) });
     comanda.itens_transferidos = [...(comanda.itens_transferidos ?? []), ...saiu.map((i) => ({ uid: i.uid, chave: "conta", qtd: -i.qty }))];
-    comanda.items = fica;
-    comanda.total = total(fica);
+    // Quem pagou foi embora, e leva os dados dele.
+    Object.assign(comanda, { items: fica, total: total(fica), cliente_id: null, cliente_nome: null });
     mudou("UPDATE", comanda);
     return { saiu: false, comanda: copia(comanda) };
   },

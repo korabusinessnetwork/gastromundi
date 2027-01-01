@@ -173,6 +173,8 @@ function semOQueFoiPago(items, { linhas }) {
   });
 }
 
+const unidades = (items) => ativas(items).reduce((soma, i) => soma + quantos(i), 0);
+
 /** Os itens do banco com uma operação da fila, como o reenvio a mandaria agora. */
 function comAOperacao(noBanco, op) {
   if (op.tipo === "delete") return semOQueFoiPago(noBanco, op);
@@ -199,8 +201,11 @@ export const comOQueFaltaSubir = (comandas, ops, tenantId) => comandas.map((coma
     const { tipo, items, changes, resto } = op;
     const mudada = { ...atual, ...soDaComanda(tipo === "update" ? changes : resto) };
     if (tipo !== "delete" && (tipo !== "update_itens" || !Array.isArray(items))) return mudada;
-    const juntos = comAOperacao(Array.isArray(atual.items) ? atual.items : [], op);
-    return { ...mudada, items: juntos, total: totalItensAtivos(juntos) };
+    const antes = Array.isArray(atual.items) ? atual.items : [];
+    const juntos = comAOperacao(antes, op);
+    // Quem pagou foi embora, e leva os dados dele: o CPF na nota e o fiado do cliente seguinte iriam para ele.
+    const semOCliente = tipo === "delete" && unidades(juntos) < unidades(antes) ? { cliente_id: null, cliente_nome: null } : {};
+    return { ...mudada, ...semOCliente, items: juntos, total: totalItensAtivos(juntos) };
   }, comanda);
   comAFilaPorCima.add(pronta);
   return pronta;

@@ -374,6 +374,17 @@ describe("a conta paga que ainda está na fila", () => {
     expect(naTela(comanda(CERVEJA), paga([linha("x", 1, { cancelado: true })]))).toEqual(["cerveja×3 = 0"]);
   });
 
+  // O banco tira o cliente com a conta dele (excluir_comanda_conferida): a que sobra é do cliente seguinte, e a tela de receber
+  // já viria com o nome, o CPF e o fiado de quem pagou e foi embora.
+  it("o cliente vinculado sai com a conta que pagou, e o que foi vinculado aqui depois dela fica", () => {
+    const daAna = (...items) => ({ ...comanda(...items), cliente_id: "ana", cliente_nome: "Ana" });
+    const cliente = (...ops) => comOQueFaltaSubir([daAna(CERVEJA, SUCO)], ops, T1).map((c) => [c.cliente_id, c.cliente_nome])[0];
+    expect(cliente(paga([CERVEJA]))).toEqual([null, null]);
+    expect(cliente(paga([CERVEJA]), op({ tipo: "update", id: "c12", changes: { cliente_id: "rui", cliente_nome: "Rui" } }))).toEqual(["rui", "Rui"]);
+    // O que ela levou já não está lá: a resposta se perdeu, e quem está vinculado agora é o cliente seguinte.
+    expect(cliente(paga([linha("ja-saiu", 1)]))).toEqual(["ana", "Ana"]);
+  });
+
   it("a linha antiga, sem uid, é achada pelo nome e pelo preço, também se já ganhou um", () => {
     const antiga = { name: "agua", price: 5, qty: 2 };
     expect(naTela(comanda(antiga), paga([antiga]))).toEqual([]);
