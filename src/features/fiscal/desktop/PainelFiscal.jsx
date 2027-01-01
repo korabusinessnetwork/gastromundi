@@ -1,20 +1,25 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
-  LuShieldCheck, LuLoaderCircle, LuTriangleAlert,
+  LuShieldCheck, LuLoaderCircle, LuTriangleAlert, LuLock, LuInfo,
   LuRotateCw, LuCircleCheck, LuSave, LuListChecks, LuCircle,
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
+import { listarResumoFiscalDosItens } from "@/features/fiscal/dados/itensFiscal";
 import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
 import { validarConfigFiscal, oQueFaltaParaEmitir, passoDoEmissor } from "@/features/fiscal/regras/validarConfigFiscal";
-import { passosDaEmissao } from "@/features/fiscal/regras/preenchimentoFiscal";
+import {
+  passosDaEmissao, certificadoDaFicha, contarProdutosComImposto,
+  emissaoLigadaDeVerdade, oQueImpedeLigar, AVISO_DELIVERY,
+} from "@/features/fiscal/regras/preenchimentoFiscal";
 import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
 import InutilizarNumeracao from "./InutilizarNumeracao";
 import CertificadoDigital from "./CertificadoDigital";
 import EmissorDeNotas from "./EmissorDeNotas";
 import TutorialFiscal from "./TutorialFiscal";
-import { useSessao } from "@/context/AppContext";
+import { useSessao, useCatalogo } from "@/context/AppContext";
 import "./PainelFiscal.css";
 
 /**
@@ -41,6 +46,13 @@ import "./PainelFiscal.css";
  * Inscrição Estadual e o CSC. O resto fica recolhido em "Conferir os dados
  * preenchidos", e os endereços da Sefaz dentro dele, em "Avançado".
  *
+ * Raio-x da nota, frente 3: o quadro conta quantos produtos já têm imposto,
+ * trata certificado vencido ou vencendo como Falta e só diz "ligada" quando a
+ * emissão está ligada e o certificado vale (decisão 054). A chave "Emissão
+ * fiscal ativa" fica travada, com o motivo escrito embaixo, enquanto faltar
+ * certificado válido ou configuração (prevenção de erro > mensagem de erro). A
+ * confirmação de Produção lembra o CSC de produção, a numeração e a série.
+ *
  * FRONTEIRA DE SEGREDO: este formulário só toca dado NÃO-secreto (via
  * fiscalConfigRepo, que tem allow-list). O certificado e o valor do CSC nunca
  * passam por ele nem voltam para o navegador. O `csc_id` aqui é só o
@@ -49,7 +61,7 @@ import "./PainelFiscal.css";
 
 const CAMPOS_IDENTIDADE = [
   { chave: "cnpj", label: "CNPJ", placeholder: "00.000.000/0000-00", inputMode: "numeric" },
-  { chave: "ie", label: "Inscrição Estadual (IE)", hint: "Só números, ou ISENTO." },
+  { chave: "ie", label: "Inscrição Estadual (IE)", hint: "Só números." },
   { chave: "im", label: "Inscrição Municipal", opcional: true },
   { chave: "razao_social", label: "Razão social" },
   { chave: "nome_fantasia", label: "Nome fantasia", opcional: true },
@@ -78,7 +90,9 @@ const REGIMES = [
   { valor: "", label: "Selecione…" },
   { valor: 1, label: "Simples Nacional" },
   { valor: 2, label: "Simples Nacional, excesso de sublimite" },
-  { valor: 3, label: "Regime Normal" },
+  { valor: 3, label: "Regime Normal (Lucro Presumido ou Real)" },
+  // O MEI (CRT 4, E-16) entra quando o banco aceitar o 4: hoje o CHECK
+  // tenant_fiscal_crt_valido (20260731) recusa e o Salvar falharia.
 ];
 
 // Padrões seguros para o primeiro cadastro (ver migration 20260731): nasce em
@@ -87,6 +101,7 @@ const PADRAO = { ambiente: 2, serie: 1, ativo: false, crt: "" };
 
 export default function PainelFiscal() {
   const { currentUser } = useSessao();
+  const { products } = useCatalogo();
   const [campos, setCampos] = useState(PADRAO);
   const [carregando, setCarregando] = useState(true);
   const [erroCarga, setErroCarga]   = useState(false);
@@ -107,6 +122,10 @@ export default function PainelFiscal() {
   // O quadro "Falta só isso" olha o que está SALVO, não o que está sendo
   // digitado: senão o campo some do quadro na primeira letra.
   const [salvos, setSalvos] = useState(PADRAO);
+  // Imposto de cada produto (só o que decide se está pronto). null: não leu,
+  // e o passo dos produtos fica fora do quadro em vez de mostrar zero.
+  const [impostos, setImpostos] = useState(null);
+  const [serieProducao, setSerieProducao] = useState("");
 
   useEffect(() => {
     let ativo = true;
@@ -122,6 +141,15 @@ export default function PainelFiscal() {
       }
       setCarregando(false);
     })();
+    return () => { ativo = false; };
+  }, []);
+
+  useEffect(() => {
+    let ativo = true;
+    Promise.resolve(listarResumoFiscalDosItens()).then((r) => {
+      if (!ativo || !r || r.error) return;
+      setImpostos(Object.fromEntries((r.data ?? []).map((l) => [l.item_id, l])));
+    }).catch(() => {});
     return () => { ativo = false; };
   }, []);
 
@@ -141,9 +169,15 @@ export default function PainelFiscal() {
     });
   };
 
-  const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null, emissor);
+  const produtosFiscais = impostos ? contarProdutosComImposto(products ?? [], impostos, salvos.crt) : undefined;
+  const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, certificadoDaFicha(ficha), emissor, { produtos: produtosFiscais });
   const faltaChaves = new Set(falta.map((f) => f.chave));
-  const passos = ficha === undefined ? [] : comPassoDoEmissor(passosDaEmissao(salvos, ficha), passoDoEmissor(emissor));
+  const passos = ficha === undefined ? [] : comPassoDoEmissor(passosDaEmissao(salvos, ficha, { produtos: produtosFiscais }), passoDoEmissor(emissor));
+  const tudoPronto = emissor !== undefined && passos.length > 0 && passos.filter((p) => p.chave !== "ativo").every((p) => p.feito);
+  const ligada = ficha !== undefined && emissaoLigadaDeVerdade(salvos, ficha);
+  // T-8: o que impede ligar a emissão agora, olhando o que está na tela.
+  const impedimentos = ficha === undefined ? null : oQueImpedeLigar(campos, ficha);
+  const chaveTravada = !campos.ativo && (impedimentos === null || impedimentos.length > 0);
 
   const { ok, erros } = validarConfigFiscal(campos);
 
@@ -161,7 +195,11 @@ export default function PainelFiscal() {
   // REAL, então pede confirmação antes de aplicar.
   const mudarAmbiente = (valor) => {
     const novo = Number(valor);
-    if (novo === 1 && Number(campos.ambiente) === 2) { setConfirmarProd(true); return; }
+    if (novo === 1 && Number(campos.ambiente) === 2) {
+      setSerieProducao(String(campos.serie ?? ""));
+      setConfirmarProd(true);
+      return;
+    }
     aplicarAmbiente(novo);
   };
   // Os endereços da Sefaz acompanham o ambiente (teste e produção usam
@@ -172,7 +210,13 @@ export default function PainelFiscal() {
     setCampos((c) => ({ ...c, ambiente: novo, ...enderecos }));
     setTocado((t) => ({ ...t, ambiente: true }));
   };
-  const confirmarProducao = () => { aplicarAmbiente(1); setConfirmarProd(false); };
+  const serieProducaoValida = /^\d{1,3}$/.test(serieProducao.trim()) && Number(serieProducao) >= 1;
+  const confirmarProducao = () => {
+    if (!serieProducaoValida) return;
+    aplicarAmbiente(1);
+    if (String(campos.serie) !== serieProducao.trim()) alterar("serie", Number(serieProducao));
+    setConfirmarProd(false);
+  };
 
   const handleSalvar = async (e) => {
     e.preventDefault();
@@ -255,8 +299,8 @@ export default function PainelFiscal() {
         <section className="painel-fiscal__falta" aria-labelledby="pf-falta-titulo">
           <h2 id="pf-falta-titulo" className="painel-fiscal__falta-titulo">
             <LuListChecks size={18} aria-hidden="true" />
-            {falta.length === 0 && emissor !== undefined
-              ? (salvos.ativo ? "Nota fiscal ligada" : "Tudo pronto para emitir")
+            {tudoPronto
+              ? (ligada ? "Nota fiscal ligada" : "Tudo pronto para emitir")
               : "Situação da nota fiscal"}
           </h2>
           <ul className="painel-fiscal__passos">
@@ -269,10 +313,18 @@ export default function PainelFiscal() {
                   <strong>{p.rotulo}</strong>
                   <span className="painel-fiscal__passo-situacao">{p.feito ? " Feito." : " Falta."}</span>
                   <span className="painel-fiscal__passo-detalhe">{p.detalhe}</span>
+                  {p.chave === "produtos" && !p.feito && (
+                    <Link to="/app/admin" className="painel-fiscal__link painel-fiscal__link--passo">
+                      Ir para Gestão, Impostos
+                    </Link>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
+          <p className="painel-fiscal__aviso-delivery">
+            <LuInfo size={15} aria-hidden="true" /> {AVISO_DELIVERY}
+          </p>
           {ficha && (faltaChaves.has("ie") || faltaChaves.has("csc")) && (
             <div className="painel-fiscal__grade">
               {faltaChaves.has("ie") && (
@@ -283,15 +335,12 @@ export default function PainelFiscal() {
                     valor={campos.ie} erro={mostrar("ie")}
                     onChange={(v) => alterar("ie", v)}
                   />
-                  <button type="button" className="painel-fiscal__link" onClick={() => alterar("ie", "ISENTO")}>
-                    A empresa é isenta de IE
-                  </button>
                 </div>
               )}
               {faltaChaves.has("csc") && (
                 <Campo
-                  campo={{ chave: "csc_id", label: "ID do CSC", inputMode: "numeric", estreito: true,
-                    hint: "O número curto do CSC, que a Sefaz mostra junto com a senha. A senha do CSC vai no quadro do certificado, logo abaixo." }}
+                  campo={{ chave: "csc_id", label: "Número do CSC", inputMode: "numeric", estreito: true,
+                    hint: "O número curto que a Sefaz mostra junto com o código do CSC, por exemplo 000001. O código vai no campo Senha do CSC, no quadro do certificado, logo abaixo." }}
                   valor={campos.csc_id} erro={mostrar("csc_id")}
                   onChange={(v) => alterar("csc_id", v)}
                 />
@@ -347,7 +396,8 @@ export default function PainelFiscal() {
               <option value={1}>Produção</option>
             </select>
             <span className="painel-fiscal__hint">
-              Comece em Homologação. Só passe para Produção quando for emitir de verdade.
+              Comece em Homologação, com uma série só de teste combinada com o contador. Só passe para
+              Produção quando for emitir de verdade.
             </span>
           </div>
 
@@ -358,8 +408,8 @@ export default function PainelFiscal() {
           />
 
           {!(ficha && faltaChaves.has("csc")) && <Campo
-            campo={{ chave: "csc_id", label: "ID do CSC (idToken)", inputMode: "numeric", estreito: true,
-              hint: "Identificador de até 6 dígitos, aparece no QR Code. NÃO é o valor secreto do CSC.", opcional: true }}
+            campo={{ chave: "csc_id", label: "Número do CSC", inputMode: "numeric", estreito: true,
+              hint: "O número curto do CSC, de até 6 números, que vai no QR Code. Não é o código secreto.", opcional: true }}
             valor={campos.csc_id} erro={mostrar("csc_id")}
             onChange={(v) => alterar("csc_id", v)}
           />}
@@ -369,13 +419,41 @@ export default function PainelFiscal() {
               <input
                 type="checkbox"
                 checked={!!campos.ativo}
+                disabled={chaveTravada}
+                aria-describedby="pf-ativo-motivo"
                 onChange={(e) => alterar("ativo", e.target.checked)}
               />
               <span>Emissão fiscal ativa</span>
             </label>
-            <span className="painel-fiscal__hint">
-              Ligue só quando tudo estiver configurado, a partir daí as vendas emitem NFC-e.
-            </span>
+            {chaveTravada ? (
+              <div id="pf-ativo-motivo" className="painel-fiscal__motivo">
+                <LuLock size={15} aria-hidden="true" className="painel-fiscal__motivo-icone" />
+                {impedimentos === null ? (
+                  <span>Para ligar, o sistema precisa conferir o certificado digital. Se demorar, recarregue a página.</span>
+                ) : (
+                  <span>
+                    Para ligar, falta:
+                    <ul className="painel-fiscal__motivo-lista">
+                      {impedimentos.map((m) => <li key={m}>{m}</li>)}
+                    </ul>
+                  </span>
+                )}
+              </div>
+            ) : campos.ativo && impedimentos?.length > 0 ? (
+              <div id="pf-ativo-motivo" className="painel-fiscal__motivo painel-fiscal__motivo--alerta" role="alert">
+                <LuTriangleAlert size={15} aria-hidden="true" className="painel-fiscal__motivo-icone" />
+                <span>
+                  Ligada, mas a nota não sai enquanto faltar:
+                  <ul className="painel-fiscal__motivo-lista">
+                    {impedimentos.map((m) => <li key={m}>{m}</li>)}
+                  </ul>
+                </span>
+              </div>
+            ) : (
+              <span id="pf-ativo-motivo" className="painel-fiscal__hint">
+                Ligue só quando tudo estiver configurado, a partir daí as vendas do caixa emitem NFC-e.
+              </span>
+            )}
           </div>
         </div>
       </fieldset>
@@ -484,11 +562,39 @@ export default function PainelFiscal() {
               clientes, com valor fiscal. Confirme só quando o estabelecimento
               estiver pronto para emitir de verdade.
             </p>
+            <p className="painel-fiscal__modal-texto"><strong>Antes de confirmar:</strong></p>
+            <ul className="painel-fiscal__modal-lista">
+              <li>
+                Gere na Sefaz o CSC de produção. Ele é diferente do CSC de teste: troque o Número do CSC
+                aqui e a senha do CSC no quadro do certificado.
+              </li>
+              <li>
+                A numeração das notas continua de onde o teste parou, então a primeira nota de verdade
+                não sai com o número 1. Pergunte ao contador se os números usados no teste precisam ser
+                inutilizados.
+              </li>
+            </ul>
+            <div className="painel-fiscal__campo painel-fiscal__campo--estreito">
+              <label htmlFor="pf-serie-producao" className="painel-fiscal__label">Série das notas de verdade</label>
+              <input
+                id="pf-serie-producao"
+                className={`painel-fiscal__input ${serieProducaoValida ? "" : "painel-fiscal__input--erro"}`}
+                value={serieProducao}
+                inputMode="numeric"
+                maxLength={3}
+                onChange={(e) => setSerieProducao(e.target.value)}
+              />
+              <span className="painel-fiscal__hint">
+                {serieProducaoValida
+                  ? "A série combinada com o contador. Se os testes usaram uma série só de teste, troque aqui."
+                  : "A série é um número de 1 a 999."}
+              </span>
+            </div>
             <div className="painel-fiscal__modal-acoes">
               <button type="button" className="painel-fiscal__modal-cancelar" onClick={() => setConfirmarProd(false)}>
                 Continuar em Homologação
               </button>
-              <button type="button" className="painel-fiscal__modal-confirmar" onClick={confirmarProducao}>
+              <button type="button" className="painel-fiscal__modal-confirmar" onClick={confirmarProducao} disabled={!serieProducaoValida}>
                 Sim, usar Produção
               </button>
             </div>

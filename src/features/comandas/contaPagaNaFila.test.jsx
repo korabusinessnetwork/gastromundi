@@ -109,7 +109,9 @@ beforeEach(() => {
       { id: "c5", comanda: "5", mesa: "3", apelido: "Ana", status: "open", items: [CERVEJA, BATATA], total: 68, created_at: "2026-12-30T17:00:00.000Z" },
       { id: "c6", comanda: "6", mesa: "2", status: "open", items: [], total: 0, created_at: "2026-12-30T17:00:00.000Z" },
     ],
-    tabelas: { products: [{ id: 9, name: "Suco", price: 9, category: "Bebidas", active: true }] },
+    // Estabelecimento sem a nota ligada: pela decisão 054 a nota não espera mais o
+    // adicional, e quem não emite responde isso na configuração fiscal.
+    tabelas: { products: [{ id: 9, name: "Suco", price: 9, category: "Bebidas", active: true }], tenant_fiscal_config: [{ ativo: false }] },
     respostas: { registrar_venda_completa: ({ p_venda, p_itens }) => { banco.vendas.push([p_itens.map((i) => `${i.nome}×${i.qtd}`).join(" | "), Number(p_venda.total)]); return { data: { gravou: true, ja_existia: false }, error: null }; } },
   });
 });

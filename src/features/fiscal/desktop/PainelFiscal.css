@@ -360,3 +360,53 @@
 .painel-fiscal__passo--feito .painel-fiscal__passo-situacao { color: var(--gm-green, #16a34a); }
 .painel-fiscal__passo-detalhe { display: block; color: var(--gm-muted, #6b7280); font-size: 13px; }
 .painel-fiscal__tutoriais { display: flex; flex-direction: column; gap: 4px; }
+
+/* ── Frente 3 do raio-x: produtos no quadro, chave travada com motivo, Produção ── */
+.painel-fiscal__link--passo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.painel-fiscal__aviso-delivery {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--gm-muted, #6b7280);
+}
+.painel-fiscal__motivo {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--gm-muted, #6b7280);
+}
+.painel-fiscal__motivo--alerta {
+  color: var(--gm-warn, #b45309);
+}
+.painel-fiscal__motivo-icone {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.painel-fiscal__motivo-lista {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.painel-fiscal__modal-lista {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--gm-muted, #6b7280);
+}
+.painel-fiscal__modal-confirmar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.painel-fiscal__switch input:disabled + span {
+  color: var(--gm-muted, #6b7280);
+}

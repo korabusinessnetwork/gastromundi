@@ -59,3 +59,23 @@ export const assinarFilaOffline = (fn) => storageOffline.assinar(fn);
 export function contarPendenciasFiscais(fila = filaOffline) {
   return fila.listar().filter((op) => op?.tipo === "emitir_nfce").length;
 }
+
+/**
+ * C-4 do raio-x da nota fiscal: tira da fila os pedidos de nota de uma venda
+ * que foi cancelada. A função de emissão recusa a nota de venda cancelada, e o
+ * pedido ficava na fila do aparelho para sempre. Devolve quantos saíram.
+ *
+ * @param {string} vendaId
+ * @returns {number}
+ */
+export function tirarNotaDaVendaDaFila(vendaId, fila = filaOffline) {
+  if (!vendaId) return 0;
+  const alvo = String(vendaId);
+  const uids = new Set(
+    fila.listar()
+      .filter((op) => op?.tipo === "emitir_nfce" && String(op.vendaId ?? op.venda?.id ?? "") === alvo)
+      .map((op) => op.uid),
+  );
+  if (uids.size > 0) fila.removerPorUid(uids);
+  return uids.size;
+}

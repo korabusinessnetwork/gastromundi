@@ -16,7 +16,7 @@ const IE_GERAL = {
     "Ou consulte pelo CNPJ no Sintegra (sintegra.gov.br): escolha o estado da empresa, digite o CNPJ e copie o número da Inscrição Estadual.",
     "Digite só os números no campo Inscrição Estadual e toque em Salvar.",
   ],
-  dica: "Quem vende para o consumidor (bar, café, restaurante, loja) quase sempre tem Inscrição Estadual. Use \"A empresa é isenta de IE\" só se o contador confirmar que não tem.",
+  dica: "Quem emite a nota fiscal do consumidor (bar, café, restaurante, loja) precisa ter Inscrição Estadual. Se a empresa não tiver, fale com o contador antes de ligar a nota: sem ela, a Sefaz recusa as notas.",
 };
 
 const IE_RS = {
@@ -34,10 +34,10 @@ const CSC_GERAL = {
     "Entre no portal da Sefaz do seu estado com o certificado digital da empresa (o mesmo que você enviou aqui).",
     "Procure a área da NFC-e e a opção do CSC (Código de Segurança do Contribuinte).",
     "Gere um CSC para homologação (teste). O sistema começa em teste, e o CSC de produção é outro.",
-    "A Sefaz mostra dois dados: o ID, um número curto (por exemplo 000001), e o código, uma sequência longa de letras e números.",
-    "Digite o ID no campo ID do CSC e toque em Salvar. Cole o código no campo Senha do CSC, no quadro do certificado, e toque em Salvar.",
+    "A Sefaz mostra dois dados: o número do CSC, curto (por exemplo 000001), e o código, uma sequência longa de letras e números.",
+    "Digite o número no campo Número do CSC e toque em Salvar. Cole o código no campo Senha do CSC, no quadro do certificado, e toque em Salvar.",
   ],
-  dica: "Se o portal pedir credenciamento para emitir NFC-e antes de gerar o CSC, ele é feito ali mesmo; muitas vezes o contador já fez. Quando a nota de teste der certo, gere o CSC de produção e troque os dois campos.",
+  dica: "Se o portal pedir credenciamento para emitir NFC-e antes de gerar o CSC, ele é feito ali mesmo; muitas vezes o contador já fez. Quando os testes derem certo, gere o CSC de produção e troque os dois campos antes de passar para Produção.",
 };
 
 const CSC_RS = {
@@ -46,8 +46,8 @@ const CSC_RS = {
     "Entre no portal da Receita Estadual do RS (sefaz.rs.gov.br) com o certificado digital da empresa (o mesmo que você enviou aqui).",
     "Procure a área da NFC-e e a opção do CSC (Código de Segurança do Contribuinte).",
     "Gere um CSC para homologação (teste). O sistema começa em teste, e o CSC de produção é outro.",
-    "A Receita mostra dois dados: o ID, um número curto (por exemplo 000001), e o código, uma sequência longa de letras e números.",
-    "Digite o ID no campo ID do CSC e toque em Salvar. Cole o código no campo Senha do CSC, no quadro do certificado, e toque em Salvar.",
+    "A Receita mostra dois dados: o número do CSC, curto (por exemplo 000001), e o código, uma sequência longa de letras e números.",
+    "Digite o número no campo Número do CSC e toque em Salvar. Cole o código no campo Senha do CSC, no quadro do certificado, e toque em Salvar.",
   ],
 };
 

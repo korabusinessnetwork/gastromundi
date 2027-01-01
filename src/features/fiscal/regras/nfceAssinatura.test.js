@@ -49,9 +49,11 @@ function assinarComForge(signedInfoC14n) {
   return { signatureValue: forge.util.encode64(signatureBytes), certificadoX509Base64: certX509Base64 };
 }
 
+// tpAmb 1: em homologação o xProd do primeiro item é trocado pelo texto fixo
+// de homologação (nfceXml.js), e estes testes variam o xProd.
 function xmlDeTeste(xProd = "X-Salada") {
   return montarXmlNfce({
-    ide: { serie: 1, numero: 1, dataEmissao: new Date("2026-07-13T13:00:00Z"), codigoNumerico: "12345678", tpAmb: 2 },
+    ide: { serie: 1, numero: 1, dataEmissao: new Date("2026-07-13T13:00:00Z"), codigoNumerico: "12345678", tpAmb: 1 },
     emit: {
       cnpj: "12345678000195", xNome: "TESTE LTDA", ie: "1234567890", crt: 1,
       uf: "RS", cMun: "4314902", xMun: "PORTO ALEGRE", xLgr: "RUA X", nro: "10",

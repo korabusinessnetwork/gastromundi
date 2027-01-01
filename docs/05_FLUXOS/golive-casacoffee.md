@@ -58,7 +58,9 @@ equipe → abrir caixa e vender. Detalhe por tela no runbook de ativação.
 
 ## Fora do escopo deste go-live
 
-- **NF-e/NFC-e**: add-on (ADR-005) — exige certificado A1 + CSC da Paula (segredos, nunca
-  no front/git) e configuração fiscal própria; tratar como projeto à parte quando ela pedir.
+- **NFC-e**: vem no pacote (decisão 054, que substitui o add-on do ADR-005), mas exige
+  certificado A1, Inscrição Estadual, credenciamento e CSC do próprio estabelecimento
+  (segredos, nunca no front nem no git) e configuração fiscal própria. Nenhuma nota sai, nem
+  de teste, antes disso. Quando for a hora, seguir o roteiro de `docs/NFCE_CHECKLIST_GO_LIVE.md`.
 - **TEF/maquininha integrada**: add-on pago — decisão de custo do dono (restrições de custo).
 - **Cobrança automática**: `assinaturas` é manual por enquanto (bootstrap gratuito).

@@ -1,5 +1,8 @@
+import { CATEGORIAS_SEM_NOTA } from "@/features/fiscal/regras/preenchimentoFiscal";
 
-export const CATS_EXCLUIDAS = ["Produção", "Insumo"];
+// Produção e Insumo não são vendidos: a regra mora em preenchimentoFiscal.js,
+// que o quadro da Configuração fiscal e as pendências também usam.
+export const CATS_EXCLUIDAS = CATEGORIAS_SEM_NOTA;
 
 export const EMPTY_FISCAL = {
   ncm: "", cest: "", cfop: "",
@@ -10,7 +13,6 @@ export const EMPTY_FISCAL = {
   cst_pis: "", aliquota_pis: "",
   cst_cofins: "", aliquota_cofins: "",
   aliquota_ibs: "", aliquota_cbs: "", aliquota_is: "",
-  regime_tributario: "simples",
   observacao_fiscal: "",
 };
 
@@ -36,12 +38,6 @@ export const ORIGENS = [
   { v: "5", l: "5, Nacional c/ até 40% de conteúdo estrangeiro" },
 ];
 
-export const REGIMES = [
-  { v: "simples",   l: "Simples Nacional" },
-  { v: "presumido", l: "Lucro Presumido" },
-  { v: "real",      l: "Lucro Real" },
-];
-
 export const CSOSN_OPTS = [
   { v: "101", l: "101, Tributada com permissão de crédito" },
   { v: "102", l: "102, Tributada sem permissão de crédito" },
@@ -54,21 +50,21 @@ export const CSOSN_OPTS = [
 
 export const CST_ICMS_OPTS = [
   { v: "00", l: "00, Tributada integralmente" },
-  { v: "10", l: "10, Tributada e com cobrança por ST" },
   { v: "20", l: "20, Com redução de base de cálculo" },
   { v: "40", l: "40, Isenta" },
   { v: "41", l: "41, Não tributada" },
   { v: "50", l: "50, Suspensão" },
   { v: "60", l: "60, ICMS cobrado anteriormente por ST" },
-  { v: "70", l: "70, Com red. de base de cálculo e cobrança por ST" },
   { v: "90", l: "90, Outros" },
 ];
 
 export const CST_PIS_COFINS = [
   { v: "01", l: "01, Operação tributável (alíquota normal)" },
   { v: "02", l: "02, Operação tributável (alíquota diferenciada)" },
-  { v: "04", l: "04, Operação tributável (alíquota zero)" },
-  { v: "06", l: "06, Operação tributável (alíquota zero), setor" },
+  { v: "03", l: "03, Operação tributável (alíquota por unidade)" },
+  { v: "04", l: "04, Operação tributável (monofásica, revenda a alíquota zero)" },
+  { v: "05", l: "05, Operação tributável (substituição tributária)" },
+  { v: "06", l: "06, Operação tributável (alíquota zero)" },
   { v: "07", l: "07, Operação isenta" },
   { v: "08", l: "08, Operação sem incidência" },
   { v: "09", l: "09, Operação com suspensão" },
@@ -78,9 +74,12 @@ export const CST_PIS_COFINS = [
 
 // ── helpers UI ───────────────────────────────────────────────────────
 
+// Abas de "Mais opções" (T-12): o essencial para a nota sair (NCM, CFOP e a
+// situação do ICMS) fica sempre à vista; o resto só abre quando o contador pedir.
 export const ABAS_MODAL = [
-  { id: "identificacao", label: "Identificação" },
-  { id: "icms",          label: "ICMS" },
-  { id: "pis_cofins",    label: "PIS / COFINS / IPI" },
-  { id: "reforma",       label: "Reforma 2026" },
+  { id: "icms",       label: "ICMS" },
+  { id: "pis_cofins", label: "PIS e COFINS" },
+  { id: "ipi",        label: "IPI" },
+  { id: "reforma",    label: "Reforma tributária" },
+  { id: "observacao", label: "Observação" },
 ];

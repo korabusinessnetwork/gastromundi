@@ -20,7 +20,7 @@
  * dados de cada item (imposto.icms/pis/cofins) sem mudar este código.
  */
 
-import { montarChaveAcesso } from "./nfce.js";
+import { montarChaveAcesso, offsetDaUf } from "./nfce.js";
 
 // ── Formatação (determinística, sem locale) ────────────────────────────
 
@@ -116,45 +116,89 @@ function tagOpc(nome, conteudo) {
 
 // ── Grupos tributários ─────────────────────────────────────────────────
 
+/** CRT aceitos no leiaute 4.00: 1 Simples, 2 Simples com excesso de
+ *  sublimite, 3 regime normal, 4 MEI. */
+export const CRTS_VALIDOS = Object.freeze([1, 2, 3, 4]);
+
+/**
+ * O grupo de ICMS por CSOSN é só do Simples (CRT 1) e do MEI (CRT 4).
+ * CRT 2 (excesso de sublimite) e CRT 3 informam o ICMS por CST (E-16, F-13).
+ */
+export function regimeUsaCsosn(crt) {
+  const n = Number(crt);
+  return n === 1 || n === 4;
+}
+
+// Código → grupo do leiaute (E-3, F-3). O nome do grupo NÃO é o código:
+// 102, 103, 300 e 400 vão em ICMSSN102; 40, 41 e 50 vão em ICMS40. Códigos
+// fora destas tabelas (CSOSN 201, 202, 203; CST 10, 30, 51, 70) ainda não
+// são montados e dão erro claro, em vez de um grupo que a Sefaz recusa.
+const GRUPO_POR_CSOSN = Object.freeze({
+  101: "ICMSSN101", 102: "ICMSSN102", 103: "ICMSSN102", 300: "ICMSSN102",
+  400: "ICMSSN102", 500: "ICMSSN500", 900: "ICMSSN900",
+});
+const GRUPO_POR_CST_ICMS = Object.freeze({
+  "00": "ICMS00", "20": "ICMS20", "40": "ICMS40", "41": "ICMS40",
+  "50": "ICMS40", "60": "ICMS60", "90": "ICMS90",
+});
+
+/** CSOSN e CST de ICMS que o montador sabe montar (contrato com a frente 3). */
+export const CSOSN_MONTADOS = Object.freeze(Object.keys(GRUPO_POR_CSOSN));
+export const CST_ICMS_MONTADOS = Object.freeze(Object.keys(GRUPO_POR_CST_ICMS));
+
+const vazio = (v) => v === null || v === undefined || String(v).trim() === "";
+
 /**
  * Grupo de ICMS do item, escolhido pelo CRT do emitente:
- *   CRT 1 ou 2 (Simples Nacional)  → ICMSSN (CSOSN)
- *   CRT 3 (Regime Normal)          → ICMS   (CST)
+ *   CRT 1 ou 4 (Simples, MEI)               → ICMSSN* (CSOSN)
+ *   CRT 2 ou 3 (excesso de sublimite, normal) → ICMS*   (CST)
  *
  * Os valores (orig, csosn/cst, base, alíquota) vêm de `icms` no item —
  * o builder não inventa tributação, só monta o grupo certo do jeito certo.
  *
- * @param {1|2|3} crt
- * @param {object} icms { orig, csosn?, cst?, modBC?, vBC?, pICMS?, vICMS?, pCredSN?, vCredICMSSN? }
+ * @param {1|2|3|4} crt
+ * @param {object} icms { orig, csosn?, cst?, modBC?, pRedBC?, vBC?, pICMS?, vICMS?, pCredSN?, vCredICMSSN? }
  */
 export function grupoIcms(crt, icms = {}) {
   const orig = tag("orig", icms.orig ?? 0);
 
-  // ── Simples Nacional: ICMSSN{CSOSN} ──
-  if (crt === 1 || crt === 2) {
-    const csosn = String(icms.csosn ?? "").padStart(3, "0");
-    if (!csosn || csosn === "000") {
-      throw new Error("Simples Nacional (CRT 1/2) exige o CSOSN no item.");
+  // ── Simples Nacional e MEI: CSOSN ──
+  if (regimeUsaCsosn(crt)) {
+    if (vazio(icms.csosn)) {
+      throw new Error("Simples Nacional ou MEI (CRT 1 ou 4) exige o CSOSN no item.");
     }
-    // 101/201: com permissão de crédito → carrega pCredSN + vCredICMSSN.
-    if (csosn === "101" || csosn === "201") {
+    const csosn = String(icms.csosn).trim().padStart(3, "0");
+    const grupo = GRUPO_POR_CSOSN[csosn];
+    if (!grupo) {
+      throw new Error(
+        `CSOSN ${csosn} ainda não é emitido pelo sistema. Use um destes: ${CSOSN_MONTADOS.join(", ")}.`,
+      );
+    }
+    // 101: com permissão de crédito → carrega pCredSN + vCredICMSSN.
+    if (csosn === "101") {
       const dentro =
         orig +
         tag("CSOSN", csosn) +
         tag("pCredSN", dec(icms.pCredSN ?? 0, 4)) +
         tag("vCredICMSSN", money(icms.vCredICMSSN ?? 0));
-      return tagCrua("ICMS", tagCrua(`ICMSSN${csosn}`, dentro));
+      return tagCrua("ICMS", tagCrua(grupo, dentro));
     }
-    // 102/103/300/400 (e afins): sem base/valor de ICMS → só orig + CSOSN.
-    const dentro = orig + tag("CSOSN", csosn);
-    return tagCrua("ICMS", tagCrua(`ICMSSN${csosn}`, dentro));
+    // 102/103/300/400 (ICMSSN102), 500 e 900: só orig + CSOSN. No 500 e no
+    // 900 os campos seguintes do leiaute são opcionais.
+    return tagCrua("ICMS", tagCrua(grupo, orig + tag("CSOSN", csosn)));
   }
 
-  // ── Regime Normal (CRT 3): ICMS{CST} ──
-  if (icms.cst === null || icms.cst === undefined || String(icms.cst) === "") {
-    throw new Error("Regime Normal (CRT 3) exige o CST de ICMS no item.");
+  // ── Regime normal e excesso de sublimite (CRT 2 e 3): CST ──
+  if (vazio(icms.cst)) {
+    throw new Error("Regime normal ou excesso de sublimite (CRT 2 ou 3) exige o CST de ICMS no item.");
   }
-  const cst = String(icms.cst).padStart(2, "0");
+  const cst = String(icms.cst).trim().padStart(2, "0");
+  const grupo = GRUPO_POR_CST_ICMS[cst];
+  if (!grupo) {
+    throw new Error(
+      `CST ${cst} de ICMS ainda não é emitido pelo sistema. Use um destes: ${CST_ICMS_MONTADOS.join(", ")}.`,
+    );
+  }
   // 00: tributado integralmente → base, alíquota e valor.
   if (cst === "00") {
     const dentro =
@@ -164,49 +208,128 @@ export function grupoIcms(crt, icms = {}) {
       tag("vBC", money(icms.vBC ?? 0)) +
       tag("pICMS", dec(icms.pICMS ?? 0, 4)) +
       tag("vICMS", money(icms.vICMS ?? 0));
-    return tagCrua("ICMS", tagCrua("ICMS00", dentro));
+    return tagCrua("ICMS", tagCrua(grupo, dentro));
   }
-  // 40/41/50/60 (isento/não-tributado/diferido/ST): só orig + CST.
-  const dentro = orig + tag("CST", cst);
-  return tagCrua("ICMS", tagCrua(`ICMS${cst}`, dentro));
+  // 20: com redução de base → modBC, pRedBC, vBC, pICMS e vICMS, nessa ordem.
+  if (cst === "20") {
+    const pRedBC = Number(icms.pRedBC);
+    if (vazio(icms.pRedBC) || !Number.isFinite(pRedBC) || pRedBC <= 0 || pRedBC > 100) {
+      throw new Error("CST 20 exige o percentual de redução da base (pRedBC), entre 0 e 100.");
+    }
+    const dentro =
+      orig +
+      tag("CST", cst) +
+      tag("modBC", icms.modBC ?? 3) +
+      tag("pRedBC", dec(pRedBC, 4)) +
+      tag("vBC", money(icms.vBC ?? 0)) +
+      tag("pICMS", dec(icms.pICMS ?? 0, 4)) +
+      tag("vICMS", money(icms.vICMS ?? 0));
+    return tagCrua("ICMS", tagCrua(grupo, dentro));
+  }
+  // 40/41/50 (ICMS40), 60 e 90: só orig + CST; o resto do grupo é opcional.
+  return tagCrua("ICMS", tagCrua(grupo, orig + tag("CST", cst)));
+}
+
+// PIS e COFINS: o CST decide o grupo (E-3, F-3).
+//   01, 02 → Aliq (base, alíquota, valor)   03 → Qtde (quantidade, valor por unidade)
+//   04 a 09 → NT (só o CST)                 49 a 99 → Outr (base, alíquota, valor)
+const faixa = (de, ate) =>
+  Array.from({ length: ate - de + 1 }, (_, i) => String(de + i).padStart(2, "0"));
+const CST_PIS_ALIQ = ["01", "02"];
+const CST_PIS_QTDE = ["03"];
+const CST_PIS_NT = faixa(4, 9);
+const CST_PIS_OUTR = [...faixa(49, 56), ...faixa(60, 67), ...faixa(70, 75), "98", "99"];
+
+/** CST de PIS e COFINS que o montador sabe montar (contrato com a frente 3). */
+export const CST_PIS_COFINS_MONTADOS = Object.freeze([
+  ...CST_PIS_ALIQ, ...CST_PIS_QTDE, ...CST_PIS_NT, ...CST_PIS_OUTR,
+]);
+
+/**
+ * CST de PIS e COFINS usado quando o produto não tem o código cadastrado
+ * (F-14). Antes era "07, operação isenta", escolhido por ninguém. Até o
+ * contador responder: no Simples e no MEI o padrão é 49 (outras operações de
+ * saída, sem base nem valor, porque o PIS e a COFINS vão pelo DAS); no regime
+ * normal não há padrão seguro e o cadastro precisa informar. Quem chama pode
+ * trocar o padrão (contexto.cstPisCofinsPadrao em montarItemFiscal).
+ */
+export const CST_PIS_COFINS_PADRAO = Object.freeze({ simples: "49", normal: null });
+
+/** Padrão do regime do emitente; `sobrescrito` (se vier) vence. */
+export function cstPisCofinsPadrao(crt, sobrescrito) {
+  if (!vazio(sobrescrito)) return String(sobrescrito).trim().padStart(2, "0");
+  return regimeUsaCsosn(crt) ? CST_PIS_COFINS_PADRAO.simples : CST_PIS_COFINS_PADRAO.normal;
 }
 
 /**
- * Grupo de PIS do item. NFC-e exige PIS e COFINS. Padrão seguro para
- * homologação/Simples: CST de "não tributada" (07/08/09) → só o CST.
- * Alíquota (01/02) → base, alíquota e valor.
+ * Grupo de PIS ou de COFINS. `tributo` é "PIS" ou "COFINS"; os campos de
+ * alíquota e valor seguem o nome (pPIS/vPIS, pCOFINS/vCOFINS).
  */
-function grupoPis(pis = {}) {
-  const cst = String(pis.cst ?? "07").padStart(2, "0");
-  if (cst === "01" || cst === "02") {
+function grupoPisCofins(tributo, dados = {}, crt) {
+  const p = `p${tributo}`;
+  const v = `v${tributo}`;
+  const cst = vazio(dados.cst)
+    ? cstPisCofinsPadrao(crt)
+    : String(dados.cst).trim().padStart(2, "0");
+  if (!cst) {
+    throw new Error(`Regime normal ou excesso de sublimite exige o CST de ${tributo} no item.`);
+  }
+  if (CST_PIS_ALIQ.includes(cst)) {
+    const dentro =
+      tag("CST", cst) + tag("vBC", money(dados.vBC ?? 0)) + tag(p, dec(dados[p] ?? 0, 4)) + tag(v, money(dados[v] ?? 0));
+    return tagCrua(tributo, tagCrua(`${tributo}Aliq`, dentro));
+  }
+  if (CST_PIS_QTDE.includes(cst)) {
     const dentro =
       tag("CST", cst) +
-      tag("vBC", money(pis.vBC ?? 0)) +
-      tag("pPIS", dec(pis.pPIS ?? 0, 4)) +
-      tag("vPIS", money(pis.vPIS ?? 0));
-    return tagCrua("PIS", tagCrua("PISAliq", dentro));
+      tag("qBCProd", dec(dados.qBCProd ?? 0, 4)) +
+      tag("vAliqProd", dec(dados.vAliqProd ?? 0, 4)) +
+      tag(v, money(dados[v] ?? 0));
+    return tagCrua(tributo, tagCrua(`${tributo}Qtde`, dentro));
   }
-  return tagCrua("PIS", tagCrua("PISNT", tag("CST", cst)));
-}
-
-/** Grupo de COFINS do item (espelha o PIS). */
-function grupoCofins(cofins = {}) {
-  const cst = String(cofins.cst ?? "07").padStart(2, "0");
-  if (cst === "01" || cst === "02") {
-    const dentro =
-      tag("CST", cst) +
-      tag("vBC", money(cofins.vBC ?? 0)) +
-      tag("pCOFINS", dec(cofins.pCOFINS ?? 0, 4)) +
-      tag("vCOFINS", money(cofins.vCOFINS ?? 0));
-    return tagCrua("COFINS", tagCrua("COFINSAliq", dentro));
+  if (CST_PIS_NT.includes(cst)) {
+    return tagCrua(tributo, tagCrua(`${tributo}NT`, tag("CST", cst)));
   }
-  return tagCrua("COFINS", tagCrua("COFINSNT", tag("CST", cst)));
+  if (CST_PIS_OUTR.includes(cst)) {
+    // Base e alíquota (ou quantidade e valor por unidade, se vierem), e valor.
+    const base = !vazio(dados.qBCProd)
+      ? tag("qBCProd", dec(dados.qBCProd, 4)) + tag("vAliqProd", dec(dados.vAliqProd ?? 0, 4))
+      : tag("vBC", money(dados.vBC ?? 0)) + tag(p, dec(dados[p] ?? 0, 4));
+    return tagCrua(tributo, tagCrua(`${tributo}Outr`, tag("CST", cst) + base + tag(v, money(dados[v] ?? 0))));
+  }
+  throw new Error(
+    `CST ${cst} de ${tributo} não existe na tabela. Use de 01 a 09 ou de 49 a 99.`,
+  );
 }
 
 // ── Itens e totais ─────────────────────────────────────────────────────
 
+/**
+ * Texto que a Sefaz pede no xProd do primeiro item da NFC-e em homologação
+ * (E-5, F-10; regra a confirmar no RS, que pode não cobrar). Só com tpAmb 2:
+ * em produção o nome do produto vai como cadastrado.
+ */
+export const XPROD_HOMOLOGACAO = "NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL";
+
+/** NCM, CFOP e CEST só com dígitos, no tamanho do leiaute (E-8, E-11). */
+function codigosDoProduto(item, indice) {
+  const ncm = soDigitos(item.ncm);
+  if (!/^(\d{2}|\d{8})$/.test(ncm)) {
+    throw new Error(`Item ${indice}: NCM "${item.ncm ?? ""}" inválido, informe os 8 dígitos.`);
+  }
+  const cfop = soDigitos(item.cfop);
+  if (!/^[123567]\d{3}$/.test(cfop)) {
+    throw new Error(`Item ${indice}: CFOP "${item.cfop ?? ""}" inválido, informe os 4 dígitos (ex.: 5102).`);
+  }
+  const cest = soDigitos(item.cest);
+  if (cest !== "" && cest.length !== 7) {
+    throw new Error(`Item ${indice}: CEST "${item.cest}" inválido, informe os 7 dígitos.`);
+  }
+  return { ncm, cfop, cest };
+}
+
 /** Um <det nItem="i"> completo (prod + imposto). */
-function montarDet(item, indice, crt) {
+function montarDet(item, indice, crt, tpAmb) {
   const qCom = Number(item.qCom);
   const vUn = Number(item.vUnCom);
   if (!Number.isFinite(qCom) || qCom <= 0) {
@@ -216,13 +339,17 @@ function montarDet(item, indice, crt) {
     throw new Error(`Item ${indice}: valor unitário (vUnCom) inválido.`);
   }
   const vProd = item.vProd != null ? Number(item.vProd) : qCom * vUn;
+  const { ncm, cfop, cest } = codigosDoProduto(item, indice);
+  const xProd = Number(tpAmb) === 2 && indice === 1 ? XPROD_HOMOLOGACAO : item.xProd;
 
+  // Ordem do leiaute: NCM, NVE, CEST, indEscala, CNPJFab, cBenef, EXTIPI, CFOP.
   const prod =
     tag("cProd", item.cProd ?? indice) +
     tag("cEAN", item.cEAN || "SEM GTIN") +
-    tag("xProd", item.xProd) +
-    tag("NCM", item.ncm) +
-    tag("CFOP", item.cfop) +
+    tag("xProd", xProd) +
+    tag("NCM", ncm) +
+    tagOpc("CEST", cest) +
+    tag("CFOP", cfop) +
     tag("uCom", item.uCom || "UN") +
     tag("qCom", dec(qCom, 4)) +
     tag("vUnCom", dec(vUn, 10)) +
@@ -238,7 +365,9 @@ function montarDet(item, indice, crt) {
     tag("indTot", item.indTot ?? 1);
 
   const imposto =
-    grupoIcms(crt, item.icms) + grupoPis(item.pis) + grupoCofins(item.cofins);
+    grupoIcms(crt, item.icms) +
+    grupoPisCofins("PIS", item.pis, crt) +
+    grupoPisCofins("COFINS", item.cofins, crt);
 
   return `<det nItem="${indice}">${tagCrua("prod", prod)}${tagCrua("imposto", imposto)}</det>`;
 }
@@ -296,13 +425,38 @@ function montarTotal(itens) {
 // ── Documento completo ─────────────────────────────────────────────────
 
 /**
+ * Justificativa usada quando a nota sai em contingência sem xJust informado
+ * (contrato com a frente 7: a função publicada não manda xJust). O leiaute
+ * pede de 15 a 256 caracteres.
+ */
+export const XJUST_CONTINGENCIA_PADRAO = "Sefaz indisponivel, emissao em contingencia offline";
+
+/**
+ * dhCont e xJust do ide (E-2, C-1, F-7). O leiaute manda informar os dois
+ * quando tpEmis não é 1, logo depois do verProc. Sem dhCont, usa o próprio
+ * dhEmi; sem xJust, a frase fixa. Com tpEmis 1 não sai nada.
+ */
+function grupoContingencia(ide, tpEmis, offsetMin) {
+  if (Number(tpEmis) === 1) return "";
+  const dhCont = formatarDataHora(vazio(ide.dhCont) ? ide.dataEmissao : ide.dhCont, offsetMin);
+  const xJust = vazio(ide.xJust)
+    ? XJUST_CONTINGENCIA_PADRAO
+    : String(ide.xJust).replace(/\s+/g, " ").trim();
+  if (xJust.length < 15 || xJust.length > 256) {
+    throw new Error("A justificativa da contingência (xJust) precisa ter de 15 a 256 caracteres.");
+  }
+  return tag("dhCont", dhCont) + tag("xJust", xJust);
+}
+
+/**
  * Monta o XML <NFe> NÃO-ASSINADO da NFC-e (modelo 65), com a chave de
  * acesso no atributo Id de <infNFe> (formato "NFe" + 44 dígitos).
  *
  * @param {{
  *   ide: { serie:number, numero:number, dataEmissao:Date, codigoNumerico:(string|number),
- *          tpAmb?:1|2, cMunFG?:string, natOp?:string, tpEmis?:number, offsetMin?:number, verProc?:string },
- *   emit: { cnpj:string, xNome:string, xFant?:string, ie:string, crt:1|2|3,
+ *          tpAmb?:1|2, cMunFG?:string, natOp?:string, tpEmis?:number, offsetMin?:number, verProc?:string,
+ *          dhCont?:(Date|string), xJust?:string },
+ *   emit: { cnpj:string, xNome:string, xFant?:string, ie:string, crt:1|2|3|4,
  *           uf:string, cMun:string, xMun:string, xLgr:string, nro:string,
  *           xBairro:string, cep:string, fone?:string },
  *   dest?: { cpf?:string, cnpj?:string, xNome?:string },
@@ -315,8 +469,16 @@ function montarTotal(itens) {
 export function montarXmlNfce(dados) {
   const { ide, emit, dest, itens, pagamentos, infoAdic } = dados ?? {};
 
-  if (!emit?.crt || ![1, 2, 3].includes(Number(emit.crt))) {
-    throw new Error("emit.crt (regime tributário 1/2/3) é obrigatório.");
+  if (!emit?.crt || !CRTS_VALIDOS.includes(Number(emit.crt))) {
+    throw new Error("emit.crt (regime tributário 1, 2, 3 ou 4) é obrigatório.");
+  }
+  // E-14: o emitente de NFC-e precisa de IE. "ISENTO" viraria <IE></IE>,
+  // que a Sefaz recusa no esquema; melhor parar antes, com o motivo.
+  const ie = soDigitos(emit.ie);
+  if (!/^\d{2,14}$/.test(ie)) {
+    throw new Error(
+      "A Inscrição Estadual do emitente é obrigatória na NFC-e (só números, de 2 a 14 dígitos).",
+    );
   }
   if (!Array.isArray(itens) || itens.length === 0) {
     throw new Error("A NFC-e precisa de ao menos um item.");
@@ -327,6 +489,8 @@ export function montarXmlNfce(dados) {
   const crt = Number(emit.crt);
   const tpAmb = ide.tpAmb ?? 2; // 2 = homologação (seguro por padrão)
   const tpEmis = ide.tpEmis ?? 1;
+  // Mesmo fuso para dhEmi, dhCont e o AAMM da chave (E-15).
+  const offsetMin = ide.offsetMin ?? offsetDaUf(emit.uf);
 
   // Chave de acesso (Leva 1) — dela derivamos cUF, cNF e cDV do ide.
   const chave = montarChaveAcesso({
@@ -338,6 +502,7 @@ export function montarXmlNfce(dados) {
     numero: ide.numero,
     tpEmis,
     codigoNumerico: ide.codigoNumerico,
+    offsetMin,
   });
   const cUF = chave.slice(0, 2);
   const cNF = chave.slice(35, 43);
@@ -353,7 +518,7 @@ export function montarXmlNfce(dados) {
       tag("mod", 65) +
       tag("serie", ide.serie) +
       tag("nNF", ide.numero) +
-      tag("dhEmi", formatarDataHora(ide.dataEmissao, ide.offsetMin ?? -180)) +
+      tag("dhEmi", formatarDataHora(ide.dataEmissao, offsetMin)) +
       tag("tpNF", 1) + // 1 = saída
       tag("idDest", 1) + // 1 = operação interna
       tag("cMunFG", cMunFG) +
@@ -365,7 +530,8 @@ export function montarXmlNfce(dados) {
       tag("indFinal", 1) + // 1 = consumidor final
       tag("indPres", 1) + // 1 = presencial
       tag("procEmi", 0) +
-      tag("verProc", ide.verProc || "GastroMundi"),
+      tag("verProc", ide.verProc || "GastroMundi") +
+      grupoContingencia(ide, tpEmis, offsetMin),
   );
 
   // ── emit ──
@@ -388,7 +554,7 @@ export function montarXmlNfce(dados) {
       tag("xNome", emit.xNome) +
       tagOpc("xFant", emit.xFant) +
       enderEmit +
-      tag("IE", soDigitos(emit.ie)) +
+      tag("IE", ie) +
       tag("CRT", crt),
   );
 
@@ -408,7 +574,7 @@ export function montarXmlNfce(dados) {
   }
 
   // ── det (itens) ──
-  const detXml = itens.map((it, i) => montarDet(it, i + 1, crt)).join("");
+  const detXml = itens.map((it, i) => montarDet(it, i + 1, crt, tpAmb)).join("");
 
   // ── total ──
   const { xml: totalXml } = montarTotal(itens);

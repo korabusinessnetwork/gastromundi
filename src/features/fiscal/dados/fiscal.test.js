@@ -10,17 +10,35 @@ const getSessionMock = vi.fn(() =>
   Promise.resolve({ data: { session: { access_token: "tok-123" } } }),
 );
 const configFiscalMock = vi.fn(() => Promise.resolve({ data: { ativo: true }, error: null }));
+// A ficha do certificado: o caixa não a lê (a RLS devolve nada), por padrão.
+const fichaCertificadoMock = vi.fn(() => Promise.resolve({ data: null, error: null }));
+// Leituras de nfce_emitidas: recebe os filtros (pares coluna, valor).
+const nfceEmitidasMock = vi.fn(() => Promise.resolve({ data: [], error: null }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     auth: { getSession: (...a) => getSessionMock(...a) },
-    from: () => ({ select: () => ({ maybeSingle: () => configFiscalMock() }) }),
+    from: (tabela) => {
+      if (tabela === "tenant_certificado_fiscal") return { select: () => ({ maybeSingle: () => fichaCertificadoMock() }) };
+      if (tabela === "nfce_emitidas") {
+        const filtros = [];
+        const consulta = { select: () => consulta, eq: (c, v) => { filtros.push([c, v]); return consulta; }, limit: () => nfceEmitidasMock(filtros) };
+        return consulta;
+      }
+      return { select: () => ({ maybeSingle: () => configFiscalMock() }) };
+    },
   },
 }));
+
+const tirarNotaDaVendaDaFilaMock = vi.fn(() => 0);
+vi.mock("@/lib/offline/filaApp", () => ({ tirarNotaDaVendaDaFila: (...a) => tirarNotaDaVendaDaFilaMock(...a) }));
 
 // import.meta.env para a EDGE_URL/apikey.
 vi.stubGlobal("importMetaEnvSet", true);
 
-import { emitirDocumentoFiscal, emissaoFiscalLigada, esquecerEmissaoFiscal, reenviarNotasPendentes } from "./fiscal";
+import {
+  emitirDocumentoFiscal, emissaoFiscalLigada, esquecerEmissaoFiscal, reenviarNotasPendentes,
+  situacaoDaEmissaoFiscal, vendaTemNotaAutorizada,
+} from "./fiscal";
 
 const VENDA = {
   id: "v1",
@@ -38,6 +56,8 @@ function mockFetch(status, jsonBody) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // A situação da emissão fica guardada por um minuto: cada teste começa sem.
+  esquecerEmissaoFiscal();
   getSessionMock.mockResolvedValue({ data: { session: { access_token: "tok-123" } } });
 });
 
@@ -68,6 +88,7 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
     vi.stubGlobal("fetch", mockFetch(500, { error: "Falha interna." }));
     const r = await emitirDocumentoFiscal(VENDA);
     expect(r.status).toBe("erro");
+    expect(r.causa).toBe("servidor");
     expect(r.detalhe).toContain("Falha interna");
   });
 
@@ -105,15 +126,15 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
 
   it("nunca lança, falha de rede vira status 'erro'", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("network down"))));
-    await expect(emitirDocumentoFiscal(VENDA)).resolves.toMatchObject({ status: "erro" });
+    await expect(emitirDocumentoFiscal(VENDA)).resolves.toMatchObject({ status: "erro", causa: "rede" });
   });
 
-  it("sem sessão, devolve 'erro' sem chamar a Edge Function", async () => {
+  it("sem sessão, devolve 'sessao' sem chamar a Edge Function", async () => {
     getSessionMock.mockResolvedValue({ data: { session: null } });
     const fetchSpy = mockFetch(200, {});
     vi.stubGlobal("fetch", fetchSpy);
     const r = await emitirDocumentoFiscal(VENDA);
-    expect(r.status).toBe("erro");
+    expect(r.status).toBe("sessao");
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -168,6 +189,164 @@ describe("emitirDocumentoFiscal, fluxo NFC-e (Edge Function)", () => {
       expect.objectContaining({ venda_id: "v1", status: "autorizada", comanda: "12" }),
       "maria",
     );
+  });
+});
+
+// Frente 5 do raio-x da nota fiscal (T-3, T-11, T-1, C-3, C-4, C-5): cada
+// resposta da função vira um desfecho próprio, e só a falha de conexão de
+// verdade é "erro".
+describe("emitirDocumentoFiscal, desfecho de cada resposta da função", () => {
+  it("T-3: a rejeição no formato real (cStat e xMotivo, sem detalhe) leva os dois no resultado", async () => {
+    vi.stubGlobal("fetch", mockFetch(200, {
+      status: "rejeitada", chave: "CHAVE44", cStat: "373", xMotivo: "Rejeicao: Descricao do primeiro item diferente",
+    }));
+    const r = await emitirDocumentoFiscal(VENDA, { usuario: "maria" });
+    expect(r).toMatchObject({ status: "rejeitada", cStat: "373", xMotivo: "Rejeicao: Descricao do primeiro item diferente" });
+    expect(emitirEvento).toHaveBeenCalledWith("fiscal.nfce_emissao", "fiscal", expect.objectContaining({ c_stat: "373" }), "maria");
+  });
+
+  it("412 sem motivo (a função publicada hoje) continua 'desligada'", async () => {
+    vi.stubGlobal("fetch", mockFetch(412, { error: "Este certificado venceu em 16/12/2026." }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("desligada");
+  });
+
+  it("412 com motivo 'desligada' é 'desligada' e guarda a emissão desligada", async () => {
+    vi.stubGlobal("fetch", mockFetch(412, { error: "Emissão fiscal não está ativa.", motivo: "desligada" }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("desligada");
+    expect(await emissaoFiscalLigada()).toBe(false);
+    expect(configFiscalMock).toHaveBeenCalledTimes(1); // a segunda pergunta usa o que ficou guardado
+  });
+
+  it("C-3 e S-2: 412 com motivo 'certificado' é aviso e pendência, a emissão continua ligada", async () => {
+    const fetchSpy = mockFetch(412, { error: "Este certificado venceu em 16/12/2026. Renove com a certificadora e envie o novo.", motivo: "certificado" });
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await emitirDocumentoFiscal(VENDA);
+    expect(r).toMatchObject({ status: "certificado", detalhe: expect.stringMatching(/venceu em 16\/12\/2026/) });
+    expect(await emissaoFiscalLigada()).toBe(true);
+    // No mesmo minuto, a próxima venda não vai ao servidor: a recusa já é sabida.
+    const r2 = await emitirDocumentoFiscal({ ...VENDA, id: "v2" });
+    expect(r2.status).toBe("certificado");
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("C-3: 412 com motivo 'configuracao' não vira 'desligada'", async () => {
+    vi.stubGlobal("fetch", mockFetch(412, { error: "Estabelecimento sem configuração fiscal.", motivo: "configuracao" }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("configuracao");
+    expect(await emissaoFiscalLigada()).toBe(true);
+  });
+
+  it("T-9: com a ficha do certificado vencida (gerente e admin a leem), a nota fica pendente sem ir ao servidor", async () => {
+    fichaCertificadoMock.mockResolvedValueOnce({ data: { valido_ate: "2026-12-16T15:31:44Z" }, error: null });
+    const fetchSpy = mockFetch(200, { status: "autorizada" });
+    vi.stubGlobal("fetch", fetchSpy);
+    const r = await emitirDocumentoFiscal(VENDA);
+    expect(r.status).toBe("certificado");
+    expect(r.detalhe).toBe("O certificado digital venceu em 16/12/2026.");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("certificado válido ou ficha que o caixa não lê: a nota vai ao servidor", async () => {
+    fichaCertificadoMock.mockResolvedValueOnce({ data: { valido_ate: "2099-01-01T00:00:00Z" }, error: null });
+    const fetchSpy = mockFetch(200, { status: "autorizada" });
+    vi.stubGlobal("fetch", fetchSpy);
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("autorizada");
+    esquecerEmissaoFiscal();
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("autorizada");
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("T-11: 403 é falta de permissão, com a frase da função", async () => {
+    vi.stubGlobal("fetch", mockFetch(403, { error: "Seu acesso não permite emitir nota fiscal. Fale com o gerente." }));
+    expect(await emitirDocumentoFiscal(VENDA)).toMatchObject({ status: "sem_permissao", detalhe: expect.stringMatching(/não permite/) });
+  });
+
+  it("401 é a sessão vencida", async () => {
+    vi.stubGlobal("fetch", mockFetch(401, { error: "Sessão inválida." }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("sessao");
+  });
+
+  it("T-1: 422 com o cadastro pendente leva os produtos sem imposto", async () => {
+    const faltando = [{ cProd: "1", xProd: "X-Burguer", motivo: "sem cadastro fiscal" }];
+    vi.stubGlobal("fetch", mockFetch(422, { status: "erro", detalhe: "Cadastro fiscal pendente: X-Burguer (sem cadastro fiscal).", cadastroFiscalPendente: faltando }));
+    expect(await emitirDocumentoFiscal(VENDA)).toMatchObject({ status: "cadastro_fiscal", cadastroFiscalPendente: faltando });
+  });
+
+  it("422 da cortesia vinda do servidor é 'sem_valor'", async () => {
+    vi.stubGlobal("fetch", mockFetch(422, { error: "Venda sem valor a pagar não gera nota fiscal.", motivo: "sem_valor_a_pagar" }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("sem_valor");
+  });
+
+  it("C-4 e T-11: cada 409 tem o seu desfecho", async () => {
+    const casos = {
+      venda_cancelada: "venda_cancelada",
+      emissao_em_andamento: "em_andamento",
+      venda_nao_gravada: "venda_nao_gravada",
+      total_diferente: "nao_confere",
+      outro: "recusada",
+    };
+    for (const [motivo, status] of Object.entries(casos)) {
+      vi.stubGlobal("fetch", mockFetch(409, { error: "x", motivo }));
+      expect((await emitirDocumentoFiscal(VENDA)).status, motivo).toBe(status);
+    }
+  });
+
+  it("C-5: 502 com o número reservado é 'numero_reservado', com o número", async () => {
+    vi.stubGlobal("fetch", mockFetch(502, { status: "pendente", chave: "CHAVE44", numero: 57, detalhe: "Número fiscal reservado, mas a emissão falhou." }));
+    expect(await emitirDocumentoFiscal(VENDA)).toMatchObject({ status: "numero_reservado", numero: 57, chave: "CHAVE44" });
+  });
+
+  it("502 sem número (a função fora do ar) é 'erro' do servidor", async () => {
+    vi.stubGlobal("fetch", mockFetch(502, {}));
+    expect(await emitirDocumentoFiscal(VENDA)).toMatchObject({ status: "erro", causa: "servidor" });
+  });
+
+  it("400 é uma recusa que tentar de novo não resolve", async () => {
+    vi.stubGlobal("fetch", mockFetch(400, { error: "Venda sem identificação, não dá para emitir a nota." }));
+    expect((await emitirDocumentoFiscal(VENDA)).status).toBe("recusada");
+  });
+});
+
+describe("situacaoDaEmissaoFiscal", () => {
+  it("com a emissão desligada não lê a ficha do certificado", async () => {
+    configFiscalMock.mockResolvedValueOnce({ data: { ativo: false }, error: null });
+    expect(await situacaoDaEmissaoFiscal()).toEqual({ ligada: false, certificado: null });
+    expect(fichaCertificadoMock).not.toHaveBeenCalled();
+  });
+
+  it("ficha sem validade não conta como vencida", async () => {
+    fichaCertificadoMock.mockResolvedValueOnce({ data: { valido_ate: null }, error: null });
+    expect(await situacaoDaEmissaoFiscal()).toEqual({ ligada: true, certificado: null });
+  });
+
+  it("falha ao ler a ficha não trava a emissão", async () => {
+    fichaCertificadoMock.mockResolvedValueOnce({ data: null, error: { message: "permission denied" } });
+    expect(await situacaoDaEmissaoFiscal()).toEqual({ ligada: true, certificado: null });
+  });
+});
+
+describe("vendaTemNotaAutorizada", () => {
+  it("autorizada devolve true e tira o pedido de nota da venda da fila (C-4)", async () => {
+    nfceEmitidasMock.mockResolvedValueOnce({ data: [{ id: "n1" }], error: null });
+    expect(await vendaTemNotaAutorizada("v1")).toBe(true);
+    expect(tirarNotaDaVendaDaFilaMock).toHaveBeenCalledWith("v1");
+  });
+
+  it("C-4: nota de contingência com XML assinado esperando a SEFAZ devolve 'pendente'", async () => {
+    nfceEmitidasMock
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: [{ id: "n2" }], error: null });
+    expect(await vendaTemNotaAutorizada("v1")).toBe("pendente");
+    expect(nfceEmitidasMock.mock.calls[1][0]).toEqual([["venda_id", "v1"], ["status", "pendente"], ["xml_tipo", "assinado"]]);
+  });
+
+  it("sem nota devolve false; falha de leitura devolve null", async () => {
+    expect(await vendaTemNotaAutorizada("v1")).toBe(false);
+    nfceEmitidasMock.mockResolvedValueOnce({ data: null, error: { message: "JWT expired" } });
+    expect(await vendaTemNotaAutorizada("v1")).toBeNull();
+    nfceEmitidasMock
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "JWT expired" } });
+    expect(await vendaTemNotaAutorizada("v1")).toBeNull();
   });
 });
 

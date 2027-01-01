@@ -6,11 +6,13 @@ const lerFichaCertificado = vi.fn();
 const enviarCertificado = vi.fn();
 const enviarCsc = vi.fn();
 const removerCertificado = vi.fn();
+const testarConexaoSefaz = vi.fn();
 vi.mock("@/features/fiscal/dados/certificadoFiscal", () => ({
   lerFichaCertificado: (...a) => lerFichaCertificado(...a),
   enviarCertificado: (...a) => enviarCertificado(...a),
   enviarCsc: (...a) => enviarCsc(...a),
   removerCertificado: (...a) => removerCertificado(...a),
+  testarConexaoSefaz: (...a) => testarConexaoSefaz(...a),
   arquivoParaBase64: async () => "UEZY",
 }));
 
@@ -99,5 +101,58 @@ describe("CertificadoDigital", () => {
     lerFichaCertificado.mockResolvedValue({ data: { ...FICHA, valido_ate: "2020-01-01T00:00:00Z" }, error: null });
     render(<CertificadoDigital podeEditar />);
     expect(await screen.findByText("Vencido")).toBeTruthy();
+  });
+
+  it("gerência não vê o botão de testar a conexão; sem certificado, o dono também não", async () => {
+    lerFichaCertificado.mockResolvedValue({ data: FICHA, error: null });
+    const { unmount } = render(<CertificadoDigital podeEditar={false} />);
+    expect(await screen.findByText("CASA COFFEE COLAB LTDA")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Testar conexão com a Sefaz/i })).toBeNull();
+    unmount();
+    lerFichaCertificado.mockResolvedValue({ data: null, error: null });
+    render(<CertificadoDigital podeEditar />);
+    await screen.findByRole("button", { name: /Enviar certificado/i });
+    expect(screen.queryByRole("button", { name: /Testar conexão com a Sefaz/i })).toBeNull();
+  });
+
+  it("testar conexão: mostra carregando e depois o sucesso em português", async () => {
+    lerFichaCertificado.mockResolvedValue({ data: FICHA, error: null });
+    let responder;
+    testarConexaoSefaz.mockReturnValue(new Promise((ok) => { responder = ok; }));
+    render(<CertificadoDigital podeEditar />);
+    fireEvent.click(await screen.findByRole("button", { name: /Testar conexão com a Sefaz/i }));
+    const botao = await screen.findByRole("button", { name: /Testando a conexão/i });
+    expect(botao).toBeDisabled();
+    expect(screen.getByRole("status").textContent).toMatch(/Falando com a Sefaz/);
+    responder({ ok: true, conectou: true, tom: "sucesso", mensagem: "Conexão com a Sefaz funcionando." });
+    expect((await screen.findByText("Conexão com a Sefaz funcionando.")).getAttribute("role")).toBe("status");
+    expect(screen.getByRole("button", { name: /Testar conexão com a Sefaz/i })).toBeEnabled();
+    expect(testarConexaoSefaz).toHaveBeenCalledTimes(1);
+  });
+
+  it("falha de conexão aparece como alerta com a mensagem do servidor", async () => {
+    lerFichaCertificado.mockResolvedValue({ data: FICHA, error: null });
+    testarConexaoSefaz.mockResolvedValue({ ok: true, conectou: false, tom: "erro", mensagem: "A Sefaz recusou a conexão com este certificado." });
+    render(<CertificadoDigital podeEditar />);
+    fireEvent.click(await screen.findByRole("button", { name: /Testar conexão com a Sefaz/i }));
+    expect((await screen.findByRole("alert")).textContent).toContain("recusou a conexão");
+  });
+
+  it("aviso da Sefaz (serviço parado) aparece como aviso, não como erro", async () => {
+    lerFichaCertificado.mockResolvedValue({ data: FICHA, error: null });
+    testarConexaoSefaz.mockResolvedValue({ ok: true, conectou: true, tom: "aviso", mensagem: "A Sefaz avisou que o serviço está parado agora." });
+    render(<CertificadoDigital podeEditar />);
+    fireEvent.click(await screen.findByRole("button", { name: /Testar conexão com a Sefaz/i }));
+    const aviso = await screen.findByText(/serviço está parado/);
+    expect(aviso.className).toContain("certificado-digital__teste--aviso");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("erro do servidor (sem internet, sem permissão) também aparece como alerta", async () => {
+    lerFichaCertificado.mockResolvedValue({ data: FICHA, error: null });
+    testarConexaoSefaz.mockResolvedValue({ ok: false, erro: "Sem conexão com o servidor. Confira a internet e tente de novo." });
+    render(<CertificadoDigital podeEditar />);
+    fireEvent.click(await screen.findByRole("button", { name: /Testar conexão com a Sefaz/i }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Sem conexão com o servidor");
   });
 });

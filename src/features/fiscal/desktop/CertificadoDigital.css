@@ -126,3 +126,17 @@
   text-transform: uppercase;
   color: var(--gm-green, #16a34a);
 }
+
+/* Teste de conexão com a Sefaz (rodada 233). */
+.certificado-digital__conexao { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--gm-border); }
+.certificado-digital__conexao-topo { display: flex; align-items: center; gap: 8px; color: var(--gm-text); }
+.certificado-digital__teste {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  max-width: 640px;
+}
+.certificado-digital__teste--sucesso { background: color-mix(in srgb, var(--gm-green) 10%, transparent); color: var(--gm-green); }
+.certificado-digital__teste--aviso { background: color-mix(in srgb, var(--gm-warn) 14%, transparent); color: var(--gm-text); border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent); }
+.certificado-digital__teste--erro { background: color-mix(in srgb, var(--gm-red) 10%, transparent); color: var(--gm-red); }

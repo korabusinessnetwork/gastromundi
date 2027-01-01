@@ -17,6 +17,12 @@ vi.mock("@/lib/supabase", () => ({
   supabase: { rpc: vi.fn(() => Promise.resolve({ data: null, error: null })) },
 }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
+// Emissão de nota desligada: este teste é do fiado. Desde a decisão 054 a nota
+// não depende do adicional nfe, então é a emissão desligada que a tira do caminho.
+vi.mock("@/features/fiscal/dados/fiscal", async () => {
+  const actual = await vi.importActual("@/features/fiscal/dados/fiscal");
+  return { ...actual, emissaoFiscalLigada: vi.fn(() => Promise.resolve(false)) };
+});
 
 const criarLancamentoMock = vi.fn(() => Promise.resolve({ data: { id: "lanc-1" }, error: null }));
 vi.mock("@/features/financeiro/dados/financeiro", () => ({ criarLancamento: (...args) => criarLancamentoMock(...args) }));
@@ -126,9 +132,13 @@ describe("useFinalizarPagamento, fiado recusado porque o cliente foi excluído",
 
     await finalizarPagamento(comanda, [], { ...payloadFiado, pagamentos: [{ metodo: "pix", valor: 30 }] }, {});
 
-    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    // Com o login trocado, o pedido da nota também vai para a fila (quem decide
+    // se a emissão está ligada é o dreno, com a sessão de quem vendeu); aqui
+    // conta só a receita.
+    const receitas = () => appMock.enfileirarOffline.mock.calls.map((c) => c[0]).filter((op) => op.tipo !== "emitir_nfce");
+    await waitFor(() => expect(receitas()).toHaveLength(1));
     expect(criarLancamentoMock).toHaveBeenCalledTimes(1);
-    expect(appMock.enfileirarOffline.mock.calls[0][0]).toEqual({
+    expect(receitas()[0]).toEqual({
       tipo: "insert_lancamento",
       dados: { ...criarLancamentoMock.mock.calls[0][0], cliente_id: null },
       usuario: "maria",

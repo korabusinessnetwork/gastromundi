@@ -1,9 +1,11 @@
 /**
  * Certificado digital A1 do estabelecimento (e-CNPJ da ICP-Brasil).
  *
- * Duas funções, usadas pelo servidor (Edge Functions) ao guardar e ao usar o
- * certificado:
+ * Usadas pelo servidor (Edge Functions) ao guardar e ao usar o certificado:
  *
+ * - `abrirPfxA1` abre o .pfx e entrega o par chave privada e certificado que
+ *   combinam, mais a cadeia do arquivo (rodada 233, E-4). É o que assina e
+ *   abre o TLS, na Edge.
  * - `lerDadosDoCertificado` abre o .pfx com a senha e tira CNPJ, titular e
  *   validade. A biblioteca (node-forge) entra por parâmetro: no Deno vem do
  *   esm.sh, no teste vem do node_modules. Este arquivo não importa nada.
@@ -72,21 +74,58 @@ function partesDoNome(cn) {
   return { titular: texto, cnpj: null };
 }
 
+const MENSAGEM_ARQUIVO_INVALIDO = "Este arquivo não é um certificado digital (.pfx ou .p12).";
+
+/** Chave privada RSA e certificado com a mesma chave pública (módulo e expoente). */
+function chaveCombina(chave, cert) {
+  const pub = cert?.publicKey;
+  if (!chave?.n || !chave?.e || !pub?.n || !pub?.e) return false;
+  return chave.n.compareTo(pub.n) === 0 && chave.e.compareTo(pub.e) === 0;
+}
+
 /**
- * Abre o .pfx e tira os dados públicos do certificado.
- *
- * @param {object} forge - node-forge
- * @param {string} pfxBase64
- * @param {string} senha
- * @returns {{ok:true, cnpj:string, titular:string, validoDe:string, validoAte:string}
- *          | {ok:false, motivo:"arquivo_invalido"|"senha_errada"|"sem_chave"|"sem_cnpj", mensagem:string}}
+ * Ordena a cadeia: o titular primeiro, depois quem emitiu cada um, e por fim o
+ * que sobrar do arquivo (sem repetir). É a ordem que o TLS espera.
  */
-export function lerDadosDoCertificado(forge, pfxBase64, senha) {
+function ordenarCadeia(titular, certs) {
+  const cadeia = [titular];
+  const resto = certs.filter((c) => c !== titular);
+  let atual = titular;
+  while (resto.length > 0) {
+    const i = resto.findIndex((c) => {
+      // forge: x.isIssuer(y) é "y emitiu x"; aqui se procura quem emitiu o atual.
+      try { return atual.isIssuer(c); } catch { return false; }
+    });
+    if (i < 0) break;
+    atual = resto.splice(i, 1)[0];
+    cadeia.push(atual);
+    if (atual.isIssuer?.(atual)) break; // raiz: emitiu a si mesma
+  }
+  return cadeia.concat(resto);
+}
+
+/**
+ * Abre o .pfx com a senha e devolve a chave privada, o certificado que
+ * combina com ela e a cadeia inteira do arquivo (titular primeiro).
+ *
+ * E-4 (rodada 233): o arquivo A1 exportado com a cadeia traz também os
+ * certificados das certificadoras, em qualquer ordem. Ficar com "o último"
+ * ou "o que tem CNPJ" pode entregar um certificado que não é o da chave; aqui
+ * vale só o par chave e certificado que combinam. A biblioteca (node-forge)
+ * entra por parâmetro, como em lerDadosDoCertificado.
+ *
+ * Fronteira de segredo: a chave privada sai daqui só para quem assina ou abre
+ * o TLS, na Edge. Nunca para resposta nem log.
+ *
+ * @returns {{ok:true, privateKey:object, certificado:object, cadeia:object[]}
+ *          | {ok:false, motivo:"arquivo_invalido"|"senha_errada"|"sem_chave"|"chave_nao_combina", mensagem:string}}
+ */
+export function abrirPfxA1(forge, pfxBase64, senha) {
   let asn1;
   try {
     asn1 = forge.asn1.fromDer(forge.util.decode64(String(pfxBase64 ?? "")));
   } catch {
-    return { ok: false, motivo: "arquivo_invalido", mensagem: "Este arquivo não é um certificado digital (.pfx ou .p12)." };
+    return { ok: false, motivo: "arquivo_invalido", mensagem: MENSAGEM_ARQUIVO_INVALIDO };
   }
   let p12;
   try {
@@ -96,25 +135,47 @@ export function lerDadosDoCertificado(forge, pfxBase64, senha) {
     if (/password|mac|invalid/i.test(msg)) {
       return { ok: false, motivo: "senha_errada", mensagem: "A senha não abre este certificado. Confira a senha e tente de novo." };
     }
-    return { ok: false, motivo: "arquivo_invalido", mensagem: "Este arquivo não é um certificado digital (.pfx ou .p12)." };
+    return { ok: false, motivo: "arquivo_invalido", mensagem: MENSAGEM_ARQUIVO_INVALIDO };
   }
-  let chave = null;
-  let cert = null;
-  let certTemCnpj = false;
+  const chaves = [];
+  const certs = [];
   for (const conteudo of p12.safeContents ?? []) {
     for (const bag of conteudo.safeBags ?? []) {
-      if (bag.key) chave = bag.key;
-      // O .pfx pode trazer a cadeia da certificadora junto; o do titular é o
-      // que tem CNPJ. Fica com o primeiro que tiver, senão com o primeiro.
-      if (bag.cert) {
-        const temCnpj = Boolean(cnpjDoOtherName(forge, bag.cert) || partesDoNome(bag.cert.subject?.getField?.("CN")?.value).cnpj);
-        if (!cert || (temCnpj && !certTemCnpj)) { cert = bag.cert; certTemCnpj = temCnpj; }
-      }
+      if (bag.key) chaves.push(bag.key);
+      if (bag.cert) certs.push(bag.cert);
     }
   }
-  if (!chave || !cert) {
+  if (chaves.length === 0 || certs.length === 0) {
     return { ok: false, motivo: "sem_chave", mensagem: "Este arquivo não traz a chave do certificado. Exporte de novo marcando a opção de exportar a chave privada." };
   }
+  for (const chave of chaves) {
+    const certificado = certs.find((c) => chaveCombina(chave, c));
+    if (certificado) {
+      return { ok: true, privateKey: chave, certificado, cadeia: ordenarCadeia(certificado, certs) };
+    }
+  }
+  return {
+    ok: false,
+    motivo: "chave_nao_combina",
+    mensagem: "A chave deste arquivo não combina com o certificado que vem nele. Exporte de novo o certificado da empresa, marcando a opção de exportar a chave privada.",
+  };
+}
+
+/**
+ * Abre o .pfx e tira os dados públicos do certificado. Lê o MESMO certificado
+ * que vai assinar e abrir o TLS (o que combina com a chave, abrirPfxA1), para
+ * a tela nunca dizer "certificado certo" de um par que não assina.
+ *
+ * @param {object} forge - node-forge
+ * @param {string} pfxBase64
+ * @param {string} senha
+ * @returns {{ok:true, cnpj:string, titular:string, validoDe:string, validoAte:string}
+ *          | {ok:false, motivo:"arquivo_invalido"|"senha_errada"|"sem_chave"|"chave_nao_combina"|"sem_cnpj", mensagem:string}}
+ */
+export function lerDadosDoCertificado(forge, pfxBase64, senha) {
+  const aberto = abrirPfxA1(forge, pfxBase64, senha);
+  if (!aberto.ok) return aberto;
+  const cert = aberto.certificado;
   const cn = cert.subject?.getField?.("CN")?.value ?? "";
   const nome = partesDoNome(cn);
   const cnpj = cnpjDoOtherName(forge, cert) ?? nome.cnpj;
@@ -177,4 +238,64 @@ export function situacaoDoCertificado(validoAte, agora = new Date()) {
   if (!Number.isFinite(fim) || fim < agora.getTime()) return { tipo: "vencido", dias: 0 };
   const dias = Math.floor((fim - agora.getTime()) / DIA_MS);
   return { tipo: dias <= DIAS_AVISO_VENCIMENTO ? "vence_logo" : "valido", dias };
+}
+
+// ── Registro de quem mexeu no certificado (rodada 233, S-11) ────────────
+
+const ACOES_DO_CERTIFICADO = {
+  enviar: { tipo: "fiscal:certificado_enviar", texto: "Certificado digital enviado" },
+  trocar: { tipo: "fiscal:certificado_trocar", texto: "Certificado digital trocado" },
+  remover: { tipo: "fiscal:certificado_remover", texto: "Certificado digital removido" },
+  csc: { tipo: "fiscal:csc_salvar", texto: "Senha do CSC guardada" },
+};
+
+const dataCurta = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && Number.isFinite(d.getTime()) ? d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : null;
+};
+
+/** Só os campos públicos da ficha; nada mais passa. */
+function fichaPublica(f) {
+  if (!f) return null;
+  return {
+    titular: f.titular ?? null,
+    cnpj: f.cnpj ? somenteDigitos(f.cnpj) : null,
+    valido_ate: f.valido_ate ?? f.validoAte ?? null,
+  };
+}
+
+/**
+ * Linha de operator_logs para envio, troca ou remoção do certificado e para
+ * a senha do CSC. Quem fez vem do perfil lido com a sessão; o que entra é só
+ * a ficha pública (titular, CNPJ, validade). Lista fechada de campos: o
+ * arquivo, a senha e o CSC nunca passam, mesmo que venham no objeto.
+ *
+ * @param {{ acao:"enviar"|"trocar"|"remover"|"csc", usuario:{username?:string,name?:string,role?:string}|null,
+ *   ficha?:object|null, anterior?:object|null, tenantId:string }} p
+ * @returns {{ tenant_id:string, operator_id:string, action_type:string, payload:object }}
+ */
+export function registroDoCertificado({ acao, usuario, ficha = null, anterior = null, tenantId }) {
+  const def = ACOES_DO_CERTIFICADO[acao];
+  if (!def) throw new Error(`Registro do certificado: ação desconhecida "${acao}".`);
+  const atual = fichaPublica(ficha);
+  const antes = fichaPublica(anterior);
+  const sobre = acao === "remover" ? antes : atual;
+  const partes = [def.texto];
+  if (acao !== "csc" && sobre?.titular) {
+    const ate = dataCurta(sobre.valido_ate);
+    partes.push(`: A1 de ${sobre.titular}${ate ? `, vale até ${ate}` : ""}`);
+  }
+  const payload = {
+    msg: partes.join(""),
+    name: usuario?.name ?? null,
+    role: usuario?.role ?? null,
+  };
+  if (acao !== "remover" && acao !== "csc" && atual) payload.certificado = atual;
+  if (antes && acao !== "csc") payload.anterior = antes;
+  return {
+    tenant_id: tenantId,
+    operator_id: String(usuario?.username ?? "desconhecido"),
+    action_type: def.tipo,
+    payload,
+  };
 }

@@ -246,8 +246,10 @@ describe("Brasil NFe: NotaFiscalEnvio a partir da mesma venda do caminho da Sefa
     expect(p2).toMatchObject({ ValorTotal: 8, ValorOutrasDespesas: 0.8 });
     expect("ValorDesconto" in p2).toBe(false);
     expect(p1.Imposto.ICMS).toEqual({ CodSituacaoTributaria: "102" });
-    expect(p1.Imposto.PIS).toEqual({ CodSituacaoTributaria: "07" });
-    expect(p1.Imposto.COFINS).toEqual({ CodSituacaoTributaria: "07" });
+    // Sem CST cadastrado, os dois caminhos usam o padrão do Simples (49,
+    // CST_PIS_COFINS_PADRAO, frente 1 do raio-x), até o contador confirmar.
+    expect(p1.Imposto.PIS).toEqual({ CodSituacaoTributaria: "49" });
+    expect(p1.Imposto.COFINS).toEqual({ CodSituacaoTributaria: "49" });
 
     const somaProdutos = envio.Produtos.reduce((s, p) => s + p.ValorTotal, 0);
     expect(somaProdutos).toBe(Number(tagDoXml(xml, "vProd", "ICMSTot")));
@@ -270,7 +272,7 @@ describe("Brasil NFe: NotaFiscalEnvio a partir da mesma venda do caminho da Sefa
     expect(envio.Produtos[0].Imposto.COFINS).toEqual({ CodSituacaoTributaria: "01", BaseCalculo: 20, Aliquota: 3 });
     const { xml } = montarXmlNfce({
       ide: { serie: 1, numero: 57, dataEmissao, codigoNumerico: "12345678", tpAmb: 2 },
-      emit: { cnpj: config.cnpj, xNome: "R", ie: "1", crt: 3, uf: "RS", cMun: "4314902", xMun: "P", xLgr: "A", nro: "1", xBairro: "C", cep: "90000000" },
+      emit: { cnpj: config.cnpj, xNome: "R", ie: "1234567890", crt: 3, uf: "RS", cMun: "4314902", xMun: "P", xLgr: "A", nro: "1", xBairro: "C", cep: "90000000" },
       itens: venda.itens, pagamentos: venda.pagamentos,
     });
     expect(Number(tagDoXml(xml, "vBC", "ICMS00"))).toBe(icms.BaseCalculo);
