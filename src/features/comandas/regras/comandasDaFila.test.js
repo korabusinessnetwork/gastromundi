@@ -374,6 +374,11 @@ describe("a conta paga que ainda está na fila", () => {
     expect(naTela(comanda(CERVEJA), paga([linha("x", 1, { cancelado: true })]))).toEqual(["cerveja×3 = 0"]);
   });
 
+  it("a unidade cancelada de uma linha não conta como paga", () => {
+    const cancelada = linha("cerveja", 1, { cancelado: true });
+    expect(fica(comanda(linha("cerveja", 4), cancelada), paga([CERVEJA, cancelada]))).toBe("cerveja×1 = 10");
+  });
+
   // O banco tira o cliente com a conta dele (excluir_comanda_conferida): a que sobra é do cliente seguinte, e a tela de receber
   // já viria com o nome, o CPF e o fiado de quem pagou e foi embora.
   it("o cliente vinculado sai com a conta que pagou, e o que foi vinculado aqui depois dela fica", () => {

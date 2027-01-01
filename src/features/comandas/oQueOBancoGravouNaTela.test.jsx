@@ -21,6 +21,7 @@ vi.mock("@/features/tenant/dados/tenant", () => ({
 }));
 
 import { AppProvider } from "@/context/AppContext";
+import { reenviarItensComanda } from "@/features/comandas/dados/comandas";
 import { totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
 import { filaOffline } from "@/lib/offline/filaApp";
@@ -122,6 +123,20 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
       expect(lado("c5").tela).toEqual(lado("c5").banco);
     });
 
+    // O Suco do garçom parte da comanda como o banco a tem, com o que já foi para a 6. Mandado depois dela, trazia tudo de volta.
+    it.each([["na mesma hora", false], ["com a internet falhando na entrada", true]])("o garçom lança sem internet enquanto ela espera, e o caixa entra %s: o que foi para a 6 não volta para a 5", async (_quando, falha) => {
+      banco.online = false;
+      await lancarSuco("c5");
+      banco.online = true;
+      if (falha) banco.falhas.assinatura_atual_ativa = SEM_REDE;
+      await entrar(CAIXA);
+      expect([naFila().length, resumo(daTela("c5")), daTela("c5").total]).toEqual([falha ? 2 : 0, "Cerveja×3 | Suco×1", 57]);
+      await passarAFila();
+      expect(naFila()).toEqual([]);
+      expect(lado("c5")).toEqual(igual("Cerveja×3 | Suco×1", 57));
+      expect(lado("c6")).toEqual(igual("Cerveja×1 | Batata×1", 36));
+    });
+
     it("sem ninguém mexer nela, também: cada item fica numa conta só", async () => {
       banco.falhas.assinatura_atual_ativa = SEM_REDE;
       await entrar(CAIXA);
@@ -166,15 +181,25 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
   });
 });
 
-it("a conta paga que o garçom não pode tirar: a comanda aparece aberta, com os itens, e some quando o caixa entra", async () => {
+it.each([["", false], [", também a que a versão antiga do app guardou", true]])("a conta paga que o garçom não pode tirar%s: a comanda aparece aberta, com os itens, e some quando o caixa entra", async (_qual, antiga) => {
   banco.online = false;
   await act(async () => { await app.current.removePending("c5"); });
+  if (antiga) {
+    filaOffline.atualizarPorUid(filaOffline.listar()[0].uid, { linhas: undefined });
+    banco.falhas.delete = { code: "GMC09", message: "O garçom não apaga comanda com item lançado." };
+  }
   banco.online = true;
   await entrar(GARCOM);
   expect(naFila()).toEqual([["c5", "espera_o_caixa"]]);
   expect(lado("c5")).toEqual(igual("Cerveja×4 | Batata×1", 84));
   await entrar(CAIXA);
   expect([naFila(), daTela("c5"), aberta("c5")]).toEqual([[], undefined, undefined]);
+});
+
+it("o que o banco gravou para outro estabelecimento não muda a comanda desta tela", async () => {
+  banco.eco = null;
+  await act(async () => { await reenviarItensComanda({ uid: "x", tipo: "update_itens", id: "c5", items: [SUCO], baseUids: ["u1", "u2"], total: 9, __tenant: "outro" }); });
+  expect([resumo(aberta("c5")), resumo(daTela("c5"))]).toEqual(["Suco×1", "Cerveja×4 | Batata×1"]);
 });
 
 // O lançamento manda antes o que estava na fila, e a tela passa a mostrar o que o banco respondeu disso: o que a pessoa acabou

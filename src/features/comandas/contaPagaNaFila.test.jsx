@@ -197,6 +197,32 @@ describe.each(["antes", "depois"])("com o tempo real chegando %s da resposta", (
     expect([com("5"), naTela("5")]).toEqual([[], []]);
   });
 
+  it("e se outro aparelho tira o que tinha sobrado, a comanda sai da tela", async () => {
+    Object.assign(aberta("c5"), { items: [CERVEJA, BATATA, AGUA], total: 73 });
+    await clienteSeguinte();
+    await lancar();
+    Object.assign(aberta("c5"), { items: [CERVEJA, BATATA], total: 68 });
+    await act(async () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) }); });
+    expect(naTela("5")).toEqual([]);
+  });
+
+  // A tela já tem a comanda sem a conta: posta a fila inteira por cima, a conta sairia dela duas vezes.
+  it("a internet cai com o lançamento a caminho, e outro computador tinha somado duas Cervejas: elas ficam na tela", async () => {
+    Object.assign(aberta("c5"), { items: [CERVEJA, BATATA, AGUA], total: 73 });
+    await clienteSeguinte();
+    banco.antes.gravar_itens_comanda = () => {
+      Object.assign(aberta("c5"), { items: [{ ...CERVEJA, qty: 5 }, BATATA, AGUA], total: 105 });
+      banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c5")) });
+      banco.online = false;
+    };
+    banco.falhas.gravar_itens_comanda = { message: "TypeError: Failed to fetch" };
+    await lancar();
+    expect(naTela("5").map(([,, itens, total]) => [itens, total])).toEqual([["Cerveja×2 | Água×1 | Suco×1", 46]]);
+    banco.online = true;
+    await passarAFila();
+    expect(com("5").map(([,, itens, total]) => [itens, total])).toEqual([["Água×1 | Suco×1 | Cerveja×2", 46]]);
+  });
+
   it("a página aberta de novo antes da passada não traz de volta a conta paga", async () => {
     let soltar;
     banco.antes.assinatura_atual_ativa = () => new Promise((r) => { soltar = r; });

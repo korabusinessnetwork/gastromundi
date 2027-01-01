@@ -668,11 +668,12 @@ describe("a espera de uma comanda que mudou de mão antes do envio", () => {
       expect(com("9")).toEqual(["Cerveja×1 | Cerveja×1"]);
     });
 
-    it("a da comanda certa, quando há duas abertas com o mesmo número", async () => {
+    it.each([["avisado pelo tempo real", false], ["com a página recarregada", true]])("a da comanda certa, quando há duas abertas com o mesmo número: %s", async (_como, recarregar) => {
       await porEmEspera("5");
       const outra = { id: "c5b", comanda: "5", mesa: "8", apelido: "Ana", status: "open", items: [], total: 0 };
       banco.comandas.push(outra);
-      await act(async () => { banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(outra) }); });
+      if (recarregar) await abrir();
+      else await act(async () => { banco.ouvintes.pending({ eventType: "INSERT", new: structuredClone(outra) }); });
       await enviar();
       expect([resumo(aberta("c5")), resumo(aberta("c5b"))]).toEqual(["Batata×1 | Cerveja×1", ""]);
     });

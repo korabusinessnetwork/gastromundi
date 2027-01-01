@@ -162,7 +162,7 @@ export function ComandasProvider({ lockIndisponivelRef, children }) {
   // da fila é a de quem estava no aparelho: só entra na tela do mesmo estabelecimento.
   const porDeVolta = useFuncaoEstavel((doBanco, ops) => {
     const comanda = comoFicaNaTela(doBanco, ops);
-    if (!comanda) { tirarDaTela(doBanco.id); return; }
+    if (!comanda) return;
     setPendingLocal(prev => (
       prev.some(o => o.id === comanda.id) ? prev.map(o => (o.id === comanda.id ? { ...o, ...comanda } : o)) : [comanda, ...prev]
     ));

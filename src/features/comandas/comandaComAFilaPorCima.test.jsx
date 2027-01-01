@@ -257,6 +257,19 @@ it("o eco que chega com a gravação a caminho, quando ela acaba na fila: a tela
   expect([naTela("c6"), totalNaTela("c6")]).toEqual(["Suco×1", 9]);
 });
 
+it("e com a mesa mudada sem internet ainda na fila, também", async () => {
+  await abrir();
+  banco.online = false;
+  await act(async () => { await app.current.updatePending("c6", { mesa: "9" }); });
+  banco.online = true;
+  banco.antes.gravar_itens_comanda = () => { banco.ouvintes.pending({ eventType: "UPDATE", new: structuredClone(aberta("c6")) }); };
+  banco.falhas.gravar_itens_comanda = { message: "TypeError: Failed to fetch" };
+  const suco = { uid: "s1", id: 9, name: "Suco", price: 9, qty: 1 };
+  await act(async () => { await app.current.updatePending("c6", { items: [suco], total: 9 }, { baseItems: [] }); });
+  await respirar();
+  expect([naTela("c6"), app.current.pending.find((c) => c.id === "c6").mesa]).toEqual(["Suco×1", "9"]);
+});
+
 // Tudo que traz a comanda do banco para a tela passa pela mesma conta. Um Suco lançado aqui sem internet ainda está na fila, e o
 // servidor não o aceitou agora.
 describe("o que o banco devolve com um pedido ainda na fila", () => {

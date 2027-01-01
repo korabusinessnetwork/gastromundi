@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { assinarMudancas } from "@/lib/dados/tempoReal";
 import { CODIGO_SO_O_CAIXA_TIRA } from "@/features/comandas/regras/transferirItens";
 import { MOTIVO_ESPERA_O_CAIXA, esperaOCaixa, faltaRefazer, vezesQueEsperou } from "@/features/comandas/regras/comandasDaFila";
-import { refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
+import { comASoltaJaFeita, refazerGravacaoQueEsperou } from "@/features/comandas/regras/gravacaoQueEsperou";
 import { COMANDA_FECHADA } from "@/features/comandas/regras/pedidoQueNaoEntrou";
 import { COLUNAS_COMANDA } from "@/features/comandas/dados/comandaPorNumero";
 import { esperaOPassoAnterior } from "@/features/comandas/regras/transferenciaNaFila";
@@ -45,7 +45,13 @@ const esperaQuemPode = (resposta) => {
 export function soltarOQueEsperaOCaixa(tenant) {
   if (!tenant) return [];
   const soltas = filaOffline.listar().filter((op) => esperaOCaixa(op) && op.__tenant === tenant);
-  for (const { uid } of soltas) filaOffline.atualizarPorUid(uid, { retida: null });
+  for (const solta of soltas) {
+    filaOffline.atualizarPorUid(solta.uid, { retida: null });
+    // Ela sobe antes do que foi lançado na comanda enquanto esperava, e isso partiu da lista sem ela.
+    const ops = filaOffline.listar();
+    const depois = ops.slice(ops.findIndex(({ uid }) => uid === solta.uid) + 1).filter((op) => op.tipo === "update_itens" && op.id === solta.id);
+    filaOffline.atualizarVarios(new Map(depois.map((op) => [op.uid, comASoltaJaFeita(op, solta) ?? {}])));
+  }
   return soltas.map((op) => ({ ...op, retida: null }));
 }
 

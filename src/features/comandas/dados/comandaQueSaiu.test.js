@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("@/lib/supabase", async () => ({ supabase: (await import("@/test/bancoDasComandas")).supabase }));
 
 import { lerRastroDaComanda, porQueNaoGravou, semAComanda } from "./comandaQueSaiu";
-import { atualizarComanda, enviarOpsDaComanda, excluirComanda, reenviarItensComanda, reenviarMudancaDaComanda } from "./comandas";
+import { atualizarComanda, buscarComandaAbertaPorNumero, enviarOpsDaComanda, excluirComanda, reenviarItensComanda, reenviarMudancaDaComanda } from "./comandas";
 import { marcasDaTransferencia } from "@/features/comandas/regras/transferenciaNaFila";
 import { drenarFila } from "@/lib/offline/fila";
 import { isErroDeRede } from "@/lib/offline/rede";
@@ -45,6 +45,15 @@ describe("por que a gravação de agora não achou a comanda", () => {
     expect((await porQueNaoGravou("c5", { deItens: true })).message).toContain("o pedido não foi lançado");
     expect((await porQueNaoGravou("c5", { deItens: false })).message).toContain("nada foi gravado");
   });
+});
+
+it("no banco sem as colunas da trava, a busca pelo número acha a comanda sem elas", async () => {
+  banco.falhas["ler:pending"] = { code: "42703", message: "column pending.editando_por does not exist" };
+  const { data, error } = await buscarComandaAbertaPorNumero("5");
+  expect([data.id, "editando_por" in data, error]).toEqual(["c5", false, null]);
+  // E qualquer outra falha volta como veio.
+  banco.falhas["ler:pending"] = DA_REDE;
+  expect(await buscarComandaAbertaPorNumero("5")).toEqual({ data: null, error: DA_REDE });
 });
 
 describe("o rastro da comanda", () => {
