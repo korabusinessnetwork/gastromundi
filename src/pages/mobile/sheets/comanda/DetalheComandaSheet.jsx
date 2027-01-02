@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
 import {
   LuUser, LuClock, LuLock, LuPlus, LuX,
-  LuTrash2, LuEye, LuEyeOff, LuLoaderCircle, LuTriangleAlert,
+  LuTrash2, LuLoaderCircle, LuTriangleAlert, LuArrowLeftRight, LuRefreshCw, LuPencil,
 } from "react-icons/lu";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
-import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { ehLinha, numeroDoItem } from "@/features/comandas/regras/comandaItens";
+import { RECUSAS_DA_SENHA, linhaDaJanela, textoDaQuantidadeQueMudou } from "@/features/comandas/regras/cancelamentoNaComanda";
+import { mesaEApelido } from "@/features/comandas/regras/mesaDaComanda";
+import ContaDaComanda from "./ContaDaComanda";
+import DetalhesNaComanda from "./DetalhesNaComanda";
+import SenhaDaGerencia from "./SenhaDaGerencia";
 import "./DetalheComandaSheet.css";
 
 /**
@@ -20,7 +25,25 @@ import "./DetalheComandaSheet.css";
  * sessão do garçom, e guarda quem autorizou. O item não é apagado de fato:
  * fica cancelado (riscado) para a trilha de auditoria, igual ao PDV.
  * Com a comanda travada por outro dispositivo, a lixeira some (não dá pra
- * excluir o que outro está editando).
+ * excluir o que outro está editando). Se o outro entra com o pop-up já aberto,
+ * o pop-up fecha e a folha diz por quê: excluir ali mudaria o total no meio do
+ * pagamento. `onJanelaExcluir(aberta)` avisa o shell, que segura a comanda
+ * enquanto o pop-up está aberto.
+ *
+ * A lista pode mudar com o pop-up aberto (rodada 348): ele fala da linha, com o que ela tem agora, e não do lugar dela, e é
+ * essa que a senha cancela. Se a quantidade mudou sem a pessoa ver, o toque diz e espera outro. Se a linha saiu da comanda,
+ * nada é cancelado, e a frase aparece na folha, porque o aviso do alto fica atrás dela.
+ *
+ * Transferir itens (rodada 342): `transferir` é `{ semInternet, enviando, aConferir, onAbrir }`, ou null quando não há o
+ * que transferir por aqui (comanda travada, sem item ativo, ou o banco ainda sem a função). A janela é da
+ * TransferirItensSheet. Sem internet o botão fica parado e diz por quê, antes de a pessoa preencher; `enviando` é o
+ * pedido que este aparelho lançou e ainda não mandou, e ele espera também. Com `aConferir`, a transferência anterior
+ * ainda não teve resposta, e o botão só confere. Até lá não se lança nesta comanda: `naoLancar` é a frase que diz por
+ * quê e o que fazer (ajuste 3).
+ *
+ * Mudar mesa (rodada 347): `mudarMesa` é `{ salvando, onAbrir }`, ou null quando não se muda por aqui (comanda em uso por
+ * outro aparelho, ou devendo a resposta de uma transferência), e aí a mesa é só texto. O botão é a própria mesa escrita no
+ * alto da folha: quem vai trocar olha para ela. A janela é da MudarMesaSheet, e a resposta volta em `recado`, embaixo do cabeçalho.
  *
  * Fica sempre montado pelo shell — anima entrando/saindo conforme
  * `visivel`, sem desmontar no meio da transição de saída.
@@ -51,7 +74,11 @@ function formatHora(iso) {
 }
 
 function LinhaItem({ item, podeExcluir, onExcluir }) {
-  const { name, qty, price, launched_at, cancelado, motivoCancelamento, autorizadoPor } = item;
+  const { name, launched_at, lancado_em, cancelado, motivoCancelamento, autorizadoPor } = item;
+  // O que veio de outra comanda pelo celular guarda a hora em `lancado_em` (rodada 342).
+  const lancado = launched_at || lancado_em;
+  const qty = numeroDoItem(item.qty, 1);
+  const price = numeroDoItem(item.price, 0);
 
   return (
     <li
@@ -62,7 +89,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
       }
     >
       <div className="detalhe-comanda-sheet__item-qtd">
-        <span className="detalhe-comanda-sheet__item-qtd-num">{qty}</span>
+        <span className="detalhe-comanda-sheet__item-qtd-num">{Number.isFinite(qty) ? qty : "?"}</span>
         <span className="detalhe-comanda-sheet__item-qtd-un">un</span>
       </div>
 
@@ -70,6 +97,7 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
         <span className="detalhe-comanda-sheet__item-nome">
           {name}
         </span>
+        <DetalhesNaComanda item={item} />
         <div className="detalhe-comanda-sheet__item-sub">
           {cancelado ? (
             <span className="detalhe-comanda-sheet__item-badge-cancelado">
@@ -77,10 +105,10 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
             </span>
           ) : (
             <>
-              {launched_at ? (
+              {lancado ? (
                 <span className="detalhe-comanda-sheet__item-hora">
                   <LuClock aria-hidden="true" />
-                  {formatHora(launched_at)}
+                  {formatHora(lancado)}
                 </span>
               ) : null}
               {qty > 1 ? (
@@ -113,25 +141,41 @@ function LinhaItem({ item, podeExcluir, onExcluir }) {
 
 export default function DetalheComandaSheet({
   order,
+  conta = null, // pedir a conta (rodada 252); null quando não há conta a pedir
+  mudarMesa = null,
+  recado = null, // { texto, erro }
+  transferir = null,
+  naoLancar = "",
   visivel,
   onFechar,
   onAdicionar,
   onExcluirItem,
+  onJanelaExcluir,
   travada,
   nomeTrava,
 }) {
   // Pop-up de exclusão: qual item está em confirmação + os campos do fluxo.
-  // `excluindo` guarda o índice (posição em order.items) e o item, para o
-  // shell cancelar o item certo mesmo com cancelados intercalados na lista.
-  const [excluindo, setExcluindo] = useState(null); // { indice, item } | null
+  // { indice, item, lida } | null: a linha e o lugar dela quando ele abriu, e a quantidade que a pessoa leu, ou null se a
+  // última recusa já contou que a lista mudou.
+  const [excluindo, setExcluindo] = useState(null);
   const [motivo, setMotivo] = useState("");
   const [senha, setSenha] = useState("");
-  const [senhaVis, setSenhaVis] = useState(false);
   // Texto: "senha errada" e "não deu para verificar agora" são coisas diferentes.
   const [senhaErro, setSenhaErro] = useState("");
   // A recusa que não é da senha (sem internet, mensalidade, falha).
   const [erroGeral, setErroGeral] = useState("");
   const [verificando, setVerificando] = useState(false);
+  // Por que o pop-up fechou sem excluir, para a folha contar.
+  const [interrompido, setInterrompido] = useState("");
+
+  const janelaExcluir = excluindo !== null;
+  useEffect(() => { onJanelaExcluir?.(janelaExcluir); }, [janelaExcluir, onJanelaExcluir]);
+  // Com a senha já a caminho do banco, espera a resposta.
+  useEffect(() => {
+    if (!janelaExcluir || !travada || verificando) return;
+    setExcluindo(null);
+    setInterrompido(`O item não foi excluído, porque ${nomeTrava} abriu a comanda. Tente de novo quando ela for liberada.`);
+  }, [janelaExcluir, travada, verificando, nomeTrava]);
 
   // Ao fechar a folha, descarta qualquer confirmação pela metade — abrir
   // outra comanda nunca herda o pop-up nem a senha digitada antes.
@@ -140,26 +184,29 @@ export default function DetalheComandaSheet({
       setExcluindo(null);
       setMotivo("");
       setSenha("");
-      setSenhaVis(false);
       setSenhaErro("");
       setErroGeral("");
       setVerificando(false);
+      setInterrompido("");
     }
   }, [visivel]);
 
   if (!order) return null;
 
   const { comanda, mesa, garcom, created_at, total, items = [] } = order;
+  const ondeEsta = mesaEApelido(order);
   const podeExcluir = !travada && typeof onExcluirItem === "function";
+  const alvo = excluindo && linhaDaJanela(items, excluindo);
+  const doPopup = alvo?.linha ?? excluindo?.item;
 
   const abrirExcluir = (indice, item) => {
-    setExcluindo({ indice, item });
+    setExcluindo({ indice, item, lida: numeroDoItem(item.qty, 1) });
     setMotivo("");
     setSenha("");
-    setSenhaVis(false);
     setSenhaErro("");
     setErroGeral("");
     setVerificando(false);
+    setInterrompido("");
   };
 
   const fecharExcluir = () => {
@@ -172,15 +219,22 @@ export default function DetalheComandaSheet({
 
   // A senha vai junto e o banco confere no mesmo passo em que cancela (TD036).
   // Recusa da senha fica no campo da senha; sem internet e as outras recusas,
-  // no pop-up, que continua aberto; o item que mudou em outro aparelho fecha o
-  // pop-up, e o aviso sai pela tela.
+  // no pop-up, que continua aberto; o item que já não está na comanda fecha o
+  // pop-up, e a folha diz por quê; a comanda que fechou fecha a folha, e o aviso
+  // sai pela tela.
   const confirmarExclusao = async () => {
     if (!excluindo || confirmarDesabilitado) return;
+    const agora = numeroDoItem(doPopup.qty, 1);
+    if (alvo && excluindo.lida !== null && !Object.is(excluindo.lida, agora)) {
+      setExcluindo((atual) => ({ ...atual, lida: agora }));
+      setErroGeral(textoDaQuantidadeQueMudou(agora));
+      return;
+    }
     setVerificando(true);
     setErroGeral("");
     let resultado;
     try {
-      resultado = await onExcluirItem(excluindo.indice, motivo.trim(), senha);
+      resultado = await onExcluirItem(alvo?.indice ?? -1, motivo.trim(), senha);
     } catch {
       resultado = { error: { message: "Não foi possível excluir o item. Tente de novo." } };
     } finally {
@@ -188,6 +242,8 @@ export default function DetalheComandaSheet({
     }
     const error = resultado?.error;
     if (error && RECUSAS_DA_SENHA.includes(error.code)) { setSenhaErro(error.message); return; }
+    if (error?.code === "itens_voltaram") setExcluindo((atual) => atual && { ...atual, lida: null });
+    if (error?.code === "item_mudou") setInterrompido(error.message);
     if (error && !["item_mudou", "comanda_fechada"].includes(error.code)) {
       setErroGeral(error.message || "Não foi possível excluir o item. Tente de novo.");
       return;
@@ -223,11 +279,18 @@ export default function DetalheComandaSheet({
             <h2 className="detalhe-comanda-sheet__numero">
               {fmtComanda(comanda)}
             </h2>
-            <div className="detalhe-comanda-sheet__meta">
-              {mesa ? (
-                <span className="detalhe-comanda-sheet__meta-item">
-                  Mesa {mesa}
+            {mudarMesa ? (
+              <button type="button" className="detalhe-comanda-sheet__mesa" onClick={mudarMesa.onAbrir} disabled={mudarMesa.salvando}>
+                <span className="detalhe-comanda-sheet__mesa-atual">{mesa ? ondeEsta : ["Sem mesa", ondeEsta].filter(Boolean).join(" · ")}</span>
+                <span className="detalhe-comanda-sheet__mesa-mudar">
+                  {mudarMesa.salvando ? null : <LuPencil aria-hidden="true" />}
+                  {mudarMesa.salvando ? "Salvando…" : mesa ? "Mudar mesa" : "Informar mesa"}
                 </span>
+              </button>
+            ) : null}
+            <div className="detalhe-comanda-sheet__meta">
+              {ondeEsta && !mudarMesa ? (
+                <span className="detalhe-comanda-sheet__meta-item detalhe-comanda-sheet__meta-item--mesa">{ondeEsta}</span>
               ) : null}
               {garcom ? (
                 <span className="detalhe-comanda-sheet__meta-item">
@@ -260,17 +323,45 @@ export default function DetalheComandaSheet({
             Em uso por {nomeTrava}
           </div>
         ) : null}
+        {recado ? (
+          <p className={recado.erro ? "detalhe-comanda-sheet__interrompido" : "detalhe-comanda-sheet__recado"} role={recado.erro ? "alert" : "status"}>
+            {recado.texto}
+          </p>
+        ) : null}
+        {interrompido ? <p className="detalhe-comanda-sheet__interrompido" role="alert">{interrompido}</p> : null}
 
         <ul className="detalhe-comanda-sheet__lista">
-          {items.map((item, indice) => (
+          {/* O índice é o da comanda: o que não é linha é pulado, e não tirado antes. */}
+          {items.map((item, indice) => (ehLinha(item) ? (
             <LinhaItem
               key={`${item.name}-${indice}`}
               item={item}
               podeExcluir={podeExcluir}
               onExcluir={() => abrirExcluir(indice, item)}
             />
-          ))}
+          ) : null))}
         </ul>
+
+        {/* A chave zera o recado de erro ao trocar de comanda e ao reabrir. */}
+        {conta ? <ContaDaComanda key={`${order.id}-${visivel}`} items={items} {...conta} /> : null}
+
+        {transferir ? (
+          <button
+            type="button"
+            className="detalhe-comanda-sheet__transferir"
+            onClick={transferir.onAbrir}
+            disabled={transferir.semInternet || transferir.enviando}
+          >
+            {transferir.aConferir ? <LuRefreshCw aria-hidden="true" /> : <LuArrowLeftRight aria-hidden="true" />}
+            {transferir.aConferir ? "Conferir a transferência" : "Transferir itens"}
+            {transferir.semInternet || transferir.aConferir || transferir.enviando ? (
+              <span className="detalhe-comanda-sheet__transferir-aviso">
+                {transferir.semInternet ? "Precisa de internet" : transferir.aConferir ? "Ainda sem resposta" : "Enviando o pedido que você lançou"}
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+        {naoLancar ? <p className="detalhe-comanda-sheet__nao-lancar">{naoLancar}</p> : null}
 
         <footer className="detalhe-comanda-sheet__footer">
           <div className="detalhe-comanda-sheet__total">
@@ -292,8 +383,9 @@ export default function DetalheComandaSheet({
           ) : (
             <button
               type="button"
-              className="detalhe-comanda-sheet__adicionar"
+              className={naoLancar ? "detalhe-comanda-sheet__adicionar detalhe-comanda-sheet__adicionar--travado" : "detalhe-comanda-sheet__adicionar"}
               onClick={onAdicionar}
+              disabled={naoLancar !== ""}
             >
               <LuPlus aria-hidden="true" />
               Adicionar itens
@@ -320,9 +412,10 @@ export default function DetalheComandaSheet({
               </div>
 
               <h3 className="detalhe-comanda-sheet__excluir-titulo">Excluir item</h3>
-              <p className="detalhe-comanda-sheet__excluir-item">
-                {excluindo.item.qty}× {excluindo.item.name}
-              </p>
+              <div className="detalhe-comanda-sheet__excluir-item">
+                {doPopup.qty}× {doPopup.name}
+                <DetalhesNaComanda item={doPopup} />
+              </div>
               <p className="detalhe-comanda-sheet__excluir-ajuda">
                 Só administrador ou gerente autoriza. O item fica cancelado na
                 comanda (registrado para conferência), não sai da conta por conta própria.
@@ -342,38 +435,12 @@ export default function DetalheComandaSheet({
                 autoComplete="off"
               />
 
-              <label className="detalhe-comanda-sheet__excluir-rotulo" htmlFor="excluir-senha">
-                <LuLock aria-hidden="true" /> Senha do administrador / gerente
-              </label>
-              <div className="detalhe-comanda-sheet__excluir-senha-wrap">
-                <input
-                  id="excluir-senha"
-                  type={senhaVis ? "text" : "password"}
-                  placeholder="Digite a senha…"
-                  className={
-                    senhaErro
-                      ? "detalhe-comanda-sheet__excluir-input detalhe-comanda-sheet__excluir-input--erro"
-                      : "detalhe-comanda-sheet__excluir-input"
-                  }
-                  value={senha}
-                  onChange={(e) => { setSenha(e.target.value); setSenhaErro(""); setErroGeral(""); }}
-                  aria-invalid={senhaErro ? true : undefined}
-                  autoComplete="off"
-                />
-                <button
-                  type="button"
-                  className="detalhe-comanda-sheet__excluir-olho"
-                  onClick={() => setSenhaVis((v) => !v)}
-                  aria-label={senhaVis ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {senhaVis ? <LuEyeOff aria-hidden="true" /> : <LuEye aria-hidden="true" />}
-                </button>
-              </div>
-              {senhaErro ? (
-                <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
-                  {senhaErro}
-                </p>
-              ) : null}
+              <SenhaDaGerencia
+                id="excluir-senha"
+                senha={senha}
+                onSenha={(valor) => { setSenha(valor); setSenhaErro(""); setErroGeral(""); }}
+                erro={senhaErro}
+              />
               {erroGeral ? (
                 <p className="detalhe-comanda-sheet__excluir-erro" role="alert">
                   {erroGeral}

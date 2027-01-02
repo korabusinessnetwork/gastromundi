@@ -50,6 +50,12 @@ export function criarFila({ storage, chave = CHAVE_FILA_PENDING }) {
     atualizarPorUid(uid, patch) {
       gravar(ler().map((op) => (op.uid === uid ? { ...op, ...patch } : op)));
     },
+    // Muda várias ops numa gravação só (rodada 317): a venda guardada e o que
+    // depende dela saem da guarda juntas ou não saem. `mudancas` é um Map de uid
+    // para os campos daquela op.
+    atualizarVarios(mudancas) {
+      gravar(ler().map((op) => (mudancas.has(op.uid) ? { ...op, ...mudancas.get(op.uid) } : op)));
+    },
     limpar() { gravar([]); },
   };
 }
@@ -164,7 +170,9 @@ export async function drenarFila({
     }
     let error;
     try {
-      ({ error } = await executar(op));
+      // Como está na fila agora, e não na lista do começo da passada: quem muda a mesa enquanto ela corre atualiza a
+      // operação que ainda vai subir (rodada 347).
+      ({ error } = await executar(fila.listar().find((atual) => atual.uid === op.uid) ?? op));
     } catch (erro) {
       error = recusaDaExcecao(op, erro);
     }

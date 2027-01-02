@@ -268,3 +268,25 @@ describe("SacolaModal, teto de unidades da linha", () => {
     expect(onAlterarQtd).toHaveBeenCalledWith("L1", +1);
   });
 });
+
+// Ajuste da revisão da rodada 232: a linha chega de revisarSacola já com o que
+// vem nela hoje.
+describe("SacolaModal, o que vem na linha hoje", () => {
+  it("o combo diz o que vem nele, antes das escolhas", () => {
+    abrir({ itens: [linha({ nome: "Combo do dia", vemNoCombo: "Peixe frito, Suco", complementosEscolhidos: [{ nome: "Guaraná", qtd: 1 }] })] });
+
+    const conteudo = screen.getByText("Vem no combo: Peixe frito, Suco");
+    expect(conteudo.compareDocumentPosition(screen.getByText("Guaraná"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("a linha refeita mostra a descrição de hoje", () => {
+    abrir({ itens: [linha({ descricaoHoje: "Molho, mussarela e calabresa" })] });
+    expect(screen.getByText("Molho, mussarela e calabresa")).toBeInTheDocument();
+  });
+
+  it("sem conteúdo, nenhuma linha em branco nem rótulo solto", () => {
+    abrir({ itens: [linha({ vemNoCombo: "", descricaoHoje: "" })] });
+    expect(screen.queryByText(/Vem no combo/)).toBeNull();
+    expect(document.querySelectorAll(".linha-sacola__extra")).toHaveLength(0);
+  });
+});

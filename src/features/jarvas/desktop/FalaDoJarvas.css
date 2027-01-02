@@ -1,0 +1,88 @@
+/**
+ * Fala do Jarvas na conversa (rodada 217). O balão é o .jarvas-message do
+ * painel; aqui ficam os botões de cada tipo de fala, com as variáveis --gm-*
+ * do tema do estabelecimento e alvos de toque de pelo menos 36px.
+ */
+.jarvas-fala {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  white-space: normal;
+}
+.jarvas-fala__paragrafo { margin: 0; }
+.jarvas-fala__entendi,
+.jarvas-fala__titulo {
+  margin: 0;
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+.jarvas-fala--erro { border-color: color-mix(in srgb, var(--gm-red) 40%, transparent); }
+
+.jarvas-fala__opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jarvas-fala__opcao,
+.jarvas-fala__destino,
+.jarvas-fala__sim,
+.jarvas-fala__nao {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.jarvas-fala__opcao {
+  border: 1px solid color-mix(in srgb, var(--gm-accent) 33%, transparent);
+  background: var(--gm-card);
+  color: var(--gm-text);
+}
+.jarvas-fala__opcao--ia {
+  border-style: dashed;
+  color: var(--gm-muted);
+}
+.jarvas-fala__destino {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--gm-accent) 33%, transparent);
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+}
+.jarvas-fala__acoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.jarvas-fala__sim {   /* como o botão Enviar do painel */
+  border: none;
+  background: var(--gm-accent);
+  color: #fff;
+}
+.jarvas-fala__nao {
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+}
+.jarvas-fala__link {
+  align-self: flex-start;
+  min-height: 32px;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: var(--gm-accent);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.jarvas-fala button:disabled {
+  color: var(--gm-faint);
+  border-color: var(--gm-border);
+  background: var(--gm-surface);
+  cursor: default;
+}

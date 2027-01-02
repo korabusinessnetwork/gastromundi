@@ -7,11 +7,18 @@ import {
   alternarProdutoId, vincularGrupoProduto, desvincularGrupoProduto, salvarGrupoComplemento, removerGrupoComplemento, salvarComplemento, removerComplemento, subgrupoCriaCiclo, vincularSubgrupo, desvincularSubgrupo, reordenarSubgrupos, formatarReais
 } from "@/features/delivery/deliveryAdmin";
 import ListaArrastavel from "@/components/shared/ListaArrastavel";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import SeletorProdutoComplemento from "./SeletorProdutoComplemento";
 import SeletorSubgrupo from "./SeletorSubgrupo";
 import SeletorProdutosMulti from "./SeletorProdutosMulti";
 import { explicarEscolhas } from "@/features/delivery/regras/escolhasDoGrupo";
+
+// O que o campo travado diz ao passar o mouse para quem não é da gerência, que
+// abre o grupo só para conferir (reteste 3 pela tela da rodada 298).
+const SO_GERENCIA_CAMPO = "Só a gerência muda este campo.";
+const SO_GERENCIA_ESCOLHA = "Só a gerência muda esta escolha.";
 
 // Menu de edição LIMPO de um grupo. Abre a partir de um card da grade
 // (GrupoCardMini). Header com "voltar" + nome; corpo com regras (mín/máx),
@@ -31,7 +38,9 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
   // Subgrupos aninhados (estilo iFood): ids dos grupos-filho, em ordem.
   const [subgrupoIds, setSubgrupoIds] = useState(() => (grupo.subgrupoIds ?? []).map(String));
   const [selecionadoProd, setSelecionadoProd] = useState(null);
-  const [novoPreco, setNovoPreco] = useState("");
+  // O preço do item a pôr é o campo de dinheiro (rodada 330): número, vazio
+  // (null, o item sai grátis) ou NaN (não põe; a frase fica junto do campo).
+  const [novoPreco, setNovoPreco] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [confirmarVoltar, setConfirmarVoltar] = useState(false);
   const [confirmarRemover, setConfirmarRemover] = useState(false);
@@ -47,7 +56,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
     setProdutoIds(grupo.produtoIds ?? []);
     setSubgrupoIds((grupo.subgrupoIds ?? []).map(String));
     setSelecionadoProd(null);
-    setNovoPreco("");
+    setNovoPreco(null);
   }, [grupo]);
 
   // Há algo diferente do que está salvo? Controla o botão "Salvar" e o
@@ -87,23 +96,24 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
     setSelecionadoProd(prod);
     // Pré-preenche o preço com o do PDV, mas fica editável (preço do
     // delivery pode ser diferente do balcão — decisão do dono).
-    setNovoPreco(prod?.price != null ? String(prod.price) : "");
+    setNovoPreco(prod?.price ?? null);
   };
 
   // Adiciona o item só ao rascunho (o id nasce quando "Salvar" gravar).
+  const precoIlegivel = Number.isNaN(valorGuardado(novoPreco));
   const addItem = () => {
-    if (!selecionadoProd) return;
+    if (!selecionadoProd || precoIlegivel) return;
     setItens((prev) => [
       ...prev,
       {
         _tempId: `novo-${Date.now()}`,
         produto_id: selecionadoProd.id,
         nome: selecionadoProd.name,
-        preco: parseFloat(String(novoPreco).replace(",", ".")) || 0,
+        preco: valorGuardado(novoPreco) ?? 0,
       },
     ]);
     setSelecionadoProd(null);
-    setNovoPreco("");
+    setNovoPreco(null);
   };
 
   // Remove o item do rascunho (some do banco só quando "Salvar" rodar).
@@ -286,6 +296,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
           value={nome}
           onChange={(e) => setNome(e.target.value)}
           disabled={!isAdmin}
+          title={isAdmin ? undefined : SO_GERENCIA_CAMPO}
           maxLength={60}
         />
         {/* Obrigatório × Opcional — o cliente é obrigado a marcar este grupo?
@@ -308,6 +319,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
                 type="button"
                 aria-pressed={ativo}
                 disabled={!isAdmin}
+                title={isAdmin ? undefined : SO_GERENCIA_ESCOLHA}
                 onClick={() => isAdmin && setMin(opt.obrig ? String(Math.max(1, Number(min) || 0)) : "0")}
                 className={`delivery-view__editor-toggle${ativo ? " delivery-view__editor-toggle--ativo" : ""}`}
               >
@@ -328,7 +340,7 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
             value={max}
             onChange={(e) => setMax(e.target.value)}
             disabled={!isAdmin}
-            title="0 = sem limite"
+            title={isAdmin ? "0 = sem limite" : SO_GERENCIA_CAMPO}
           />
         </label>
         {isAdmin && (
@@ -381,17 +393,24 @@ export default function GrupoEditor({ isAdmin, grupo, biblioteca = [], products,
                 <span className="delivery-view__selecionado-nome">{selecionadoProd.name}</span>
                 <button aria-label="Trocar item"
                   type="button"
-                  onClick={() => { setSelecionadoProd(null); setNovoPreco(""); }}
+                  onClick={() => { setSelecionadoProd(null); setNovoPreco(null); }}
                   className="delivery-view__modal-fechar delivery-view__modal-fechar--accent"
                   title="Trocar item"
                 >
                   <LuX size={14} />
                 </button>
               </div>
-              <input className="delivery-view__input delivery-view__input--preco" type="number" min="0" step="0.01" value={novoPreco} onChange={(e) => setNovoPreco(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addItem()} placeholder="R$ 0,00" />
-              <button onClick={addItem} className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario delivery-view__btn--add-item">
-                <LuPlus size={13} /> Adicionar
-              </button>
+              <CampoDinheiro className="delivery-view__input delivery-view__input--preco" valor={novoPreco} onValor={setNovoPreco} onKeyDown={(e) => e.key === "Enter" && addItem()} placeholder="R$ 0,00" aria-label={`Preço de ${selecionadoProd.name} neste grupo`}>
+                {(campo, aviso) => (
+                  <>
+                    {campo}
+                    <button onClick={addItem} disabled={precoIlegivel} className="delivery-view__btn delivery-view__btn--sm delivery-view__btn--primario delivery-view__btn--add-item">
+                      <LuPlus size={13} /> Adicionar
+                    </button>
+                    {aviso}
+                  </>
+                )}
+              </CampoDinheiro>
             </>
           ) : (
             // Ainda escolhendo: menu de busca dos produtos já criados.

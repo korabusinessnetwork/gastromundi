@@ -53,6 +53,14 @@ describe("MaisTab, hub de módulos do Palm", () => {
     expect(screen.getByText(/melhor no computador/i)).toBeInTheDocument();
   });
 
+  // T-12: ícone próprio para cada cartão. O livro aberto já é o do Cardápio.
+  it("o cartão Manuais tem ícone próprio (rodada 341)", () => {
+    const cartoes = ["cardapio", "manuais", "sem-icone"].map((icone) => ({ chave: icone, rotulo: icone, icone, onClick: vi.fn() }));
+    render(<MaisTab {...baseProps} modulos={cartoes} />);
+    const desenhos = cartoes.map((c) => screen.getByRole("button", { name: c.rotulo }).querySelector("svg").innerHTML);
+    expect(new Set(desenhos).size).toBe(3);
+  });
+
   it("apaga o card apenas quando o módulo está de fato desabilitado", () => {
     render(
       <MaisTab

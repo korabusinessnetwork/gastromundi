@@ -89,10 +89,25 @@ describe("SubprodutosView, ativar/desativar", () => {
     expect(screen.queryByRole("button", { name: "Inativo" })).not.toBeInTheDocument();
   });
 
+  // Rodada 290: a regra do banco recusa o UPDATE sem dar erro, só não pega linha
+  // nenhuma. É o caso de quem perdeu o cargo com a tela aberta.
+  it("banco que não muda linha nenhuma volta o status e diz o que fazer", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "update" ? { data: [], error: null } : undefined));
+
+    await user.click(screen.getByRole("button", { name: "Ativo" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nada foi gravado. Seu acesso pode ter mudado: saia do sistema e entre de novo.");
+    expect(screen.getByRole("button", { name: "Ativo" })).toBeInTheDocument();
+  });
+
   it("gravação boa deixa Inativo e não avisa", async () => {
     const user = userEvent.setup();
     render(<SubprodutosView sz={SZ} />);
     await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "update" ? { data: [{ id: 1 }], error: null } : undefined));
 
     await user.click(screen.getByRole("button", { name: "Ativo" }));
 
@@ -158,6 +173,31 @@ describe("SubprodutosView, exclusão", () => {
     // a busca é pela célula).
     expect(screen.getByRole("cell", { name: "Batata média" })).toBeInTheDocument();
   });
+
+  it("banco que não apaga linha nenhuma mantém o subproduto na lista e diz o que fazer (rodada 290)", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByTitle("Excluir subproduto"));
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "delete" ? { data: [], error: null } : undefined));
+
+    await user.click(await screen.findByRole("button", { name: /sim, excluir/i }));
+
+    expect(await screen.findByText(/nada foi gravado. seu acesso pode ter mudado/i)).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Batata média" })).toBeInTheDocument();
+  });
+
+  it("exclusão que pegou tira o subproduto da lista", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByTitle("Excluir subproduto"));
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "delete" ? { data: [{ id: 1 }], error: null } : undefined));
+
+    await user.click(await screen.findByRole("button", { name: /sim, excluir/i }));
+
+    await waitFor(() => expect(screen.queryByText("Batata média")).not.toBeInTheDocument());
+  });
 });
 
 // Tarefa 1.6 do plano de refatoração: subproduto e saldo gravam pela RPC
@@ -181,6 +221,32 @@ describe("SubprodutosView, salvar", () => {
     await user.type(screen.getByPlaceholderText("0,00"), "7.5");
     await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
   }
+
+  // Rodada 330 (TD096): o preço agora é o campo de dinheiro, com vírgula.
+  it("\"7,50\" no preço grava R$ 7,50", async () => {
+    mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-1", error: null });
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7,50");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+    await waitFor(() => expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_subproduto")).toHaveLength(1));
+    expect(mockSupabase.current.calls.find((c) => c.rpc === "salvar_subproduto").args[0]).toMatchObject({ p_preco: 7.5 });
+  });
+
+  it("preço que não é valor não grava e diz por quê junto do campo", async () => {
+    const user = userEvent.setup();
+    render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+    expect(mockSupabase.current.calls.filter((c) => c.rpc === "salvar_subproduto")).toHaveLength(0);
+  });
 
   it("criar faz uma chamada só, à RPC, e fecha o modal", async () => {
     mockSupabase.current.setRpcResult("salvar_subproduto", { data: "sp-1", error: null });
@@ -586,5 +652,80 @@ describe("SubprodutosView, ajuste da revisão do ajuste da rodada 214", () => {
     await waitFor(() => expect(screen.queryByText("Editar Subproduto")).not.toBeInTheDocument());
 
     expect(screen.getByRole("button", { name: "Estoque liberado por Gil Gerente · Bloquear" })).toBeInTheDocument();
+  });
+});
+
+// Rodada 300, item 1: a recusa de acesso nos subprodutos pede a releitura do
+// cadastro, como no Cadastro de Produtos.
+describe("SubprodutosView, recusa de acesso pede a releitura do cadastro (rodada 300)", () => {
+  it("o liga e desliga que não pega linha nenhuma pede a releitura", async () => {
+    const user = userEvent.setup();
+    const aoRecusarAcesso = vi.fn();
+    render(<SubprodutosView sz={SZ} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "update" ? { data: [], error: null } : undefined));
+
+    await user.click(screen.getByRole("button", { name: "Ativo" }));
+
+    await waitFor(() => expect(aoRecusarAcesso).toHaveBeenCalledTimes(1));
+  });
+
+  it("a exclusão que não apaga linha nenhuma pede a releitura", async () => {
+    const user = userEvent.setup();
+    const aoRecusarAcesso = vi.fn();
+    render(<SubprodutosView sz={SZ} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Batata média");
+    mockSupabase.current.setTableHandler("subprodutos", ({ method }) => (method === "delete" ? { data: [], error: null } : undefined));
+
+    await user.click(screen.getByTitle(/excluir/i));
+    await user.click(screen.getByRole("button", { name: /sim, excluir/i }));
+
+    await waitFor(() => expect(aoRecusarAcesso).toHaveBeenCalledTimes(1));
+  });
+
+  it("o salvar recusado pela regra do banco pede a releitura e mantém a janela aberta", async () => {
+    const user = userEvent.setup();
+    const aoRecusarAcesso = vi.fn();
+    mockSupabase.current.setRpcError("salvar_subproduto", {
+      code: "42501",
+      message: 'new row violates row-level security policy for table "subprodutos"',
+    });
+    render(<SubprodutosView sz={SZ} aoRecusarAcesso={aoRecusarAcesso} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /novo subproduto/i }));
+    await user.type(screen.getByPlaceholderText(/ex: fritas p/i), "Fritas P");
+    await user.type(screen.getByPlaceholderText("0,00"), "7.5");
+    await user.click(screen.getByRole("button", { name: /criar subproduto/i }));
+
+    await screen.findByText(/peça a um gerente ou ao administrador/i);
+    expect(aoRecusarAcesso).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /criar subproduto/i })).toBeInTheDocument();
+  });
+});
+
+// Ajuste da revisão da rodada 300, ponto 10: o caixa com o Cadastro de Produtos
+// liberado pela matriz vê a aba, mas o banco só deixa a gerência mudar
+// subprodutos (20270331). Cada toque era uma recusa que relia o cadastro.
+describe("SubprodutosView, quem não é da gerência só vê (ajuste da revisão da rodada 300)", () => {
+  it("sem Novo Subproduto, Editar nem Excluir, e a situação não muda no toque", async () => {
+    render(<SubprodutosView sz={SZ} podeMudar={false} />);
+    await screen.findByText("Batata média");
+
+    expect(screen.queryByRole("button", { name: /Novo Subproduto/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Editar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Excluir subproduto" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Ativo" })).toBeDisabled();
+  });
+
+  it("a janela do subproduto aberta fecha quando a pessoa deixa de ser da gerência", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<SubprodutosView sz={SZ} />);
+    await screen.findByText("Batata média");
+    await user.click(screen.getByRole("button", { name: /Novo Subproduto/ }));
+    expect(await screen.findByText("Novo Subproduto", { selector: ".subprodutos-view__modal-titulo" })).toBeInTheDocument();
+
+    rerender(<SubprodutosView sz={SZ} podeMudar={false} />);
+
+    await waitFor(() => expect(screen.queryByText("Novo Subproduto", { selector: ".subprodutos-view__modal-titulo" })).toBeNull());
   });
 });

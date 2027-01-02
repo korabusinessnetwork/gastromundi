@@ -1,0 +1,206 @@
+/**
+ * QR Code da cobrança em Pix (rodada 230): caixa do computador, venda rápida do
+ * celular e teste do cadastro. Cores só por tokens --gm-*. O desenho traz o
+ * próprio fundo branco e módulos pretos, que não seguem o tema de propósito:
+ * em tema escuro, um QR Code nas cores da casa não é lido pela câmera.
+ */
+
+.qr-pix {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  /* Não estica nem encolhe dentro das colunas que rolam. */
+  flex-shrink: 0;
+}
+
+/* Valor e quem recebe de um lado, copiar do outro: o QR Code fica com a altura. */
+.qr-pix__cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.qr-pix__textos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* O valor nunca quebra em duas linhas: se faltar largura, o copiar desce. */
+  flex: 1 1 0;
+  min-width: min-content;
+}
+
+.qr-pix__titulo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  color: var(--gm-muted);
+}
+
+.qr-pix__valor {
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-3xl);
+  line-height: var(--lh-3xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.qr-pix__nome {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* O lugar do desenho já nasce reservado: a tela não pula quando ele chega. É
+   ele que vem para a tela, e a margem traz junto o texto de baixo. */
+.qr-pix__quadro {
+  scroll-margin-bottom: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 320px);
+  aspect-ratio: 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--gm-surface);
+}
+
+.qr-pix__codigo {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qr-pix__falha {
+  margin: 0;
+  padding: 16px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  color: var(--gm-red);
+}
+
+.qr-pix__conferir,
+.qr-pix__guardada {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-text);
+  text-align: left;
+}
+
+.qr-pix__conferir svg,
+.qr-pix__guardada svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--gm-warn);
+}
+
+/* A chave guardada no aparelho: informa sem disputar com o valor. */
+.qr-pix__guardada {
+  color: var(--gm-muted);
+}
+
+.qr-pix__guardada svg {
+  color: var(--gm-muted);
+}
+
+/* Só o painel baixo do caixa troca a frase inteira por esta (CheckoutView.css). */
+.qr-pix__guardada-curta {
+  display: none;
+}
+
+/* No lugar do QR Code enquanto a chave não chega. */
+.qr-pix__carregando {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.qr-pix__carregando svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  animation: qr-pix-girar 0.9s linear infinite;
+}
+
+@keyframes qr-pix-girar {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-pix__carregando svg {
+    animation: none;
+  }
+}
+
+.qr-pix__copiar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  border: 1px solid var(--gm-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qr-pix__copiar:hover {
+  border-color: var(--gm-accent);
+  color: var(--gm-accent);
+}
+
+.qr-pix__copiar svg {
+  width: 16px;
+  height: 16px;
+}
+
+.qr-pix__manual {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  font-size: var(--fs-sm);
+  color: var(--gm-muted);
+  text-align: left;
+}
+
+.qr-pix__manual textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1.5px solid var(--gm-input-border);
+  border-radius: 8px;
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font-family: var(--gm-font-mono);
+  font-size: var(--fs-xs);
+  resize: none;
+}

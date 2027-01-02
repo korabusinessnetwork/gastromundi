@@ -16,6 +16,7 @@ vi.mock("@/lib/supabase", () => {
 });
 
 import { executarAnaliseJarvas } from "./jarvasEngine";
+import { registrarInsight, encerrarAvisos } from "./jarvas";
 
 const GERENTE = { role: "gerente", permissions: {} };
 const ctx = (tenantId, currentUser = GERENTE) => ({ products: [], estoque: {}, estoqueMinimos: {}, sales: [], fechamentos: [], currentUser, tenantId });
@@ -40,6 +41,39 @@ describe("pausa da análise do Jarvas por estabelecimento", () => {
     buscarAvisosParaRepeticao.mockResolvedValueOnce({ data: null, error: { message: "rede" } });
     await executarAnaliseJarvas(ctx("C"));
     expect(localStorage.getItem("jarvas_ultima_analise:C")).toBeNull();
+  });
+});
+
+// Rodada 235: a análise leva alguns segundos e grava com o login da hora. Quem
+// saiu no meio dela deixaria "Sem estoque: ..." no sino de quem entrou depois.
+describe("a pessoa sai com a análise a caminho", () => {
+  // Um produto ativo e nada controlado: sem a saída, o motor grava o convite.
+  const comProduto = { ...ctx("E"), products: [{ id: "p1", name: "Prato", active: true }] };
+  beforeEach(() => { registrarInsight.mockClear(); encerrarAvisos.mockClear(); });
+
+  it("com a pessoa ainda logada, o aviso é gravado", async () => {
+    await executarAnaliseJarvas({ ...comProduto, continuar: () => true });
+    expect(registrarInsight).toHaveBeenCalled();
+  });
+
+  it("depois da saída nada é gravado nem encerrado, e a pausa de seis horas não fica", async () => {
+    let logada = true;
+    buscarAvisosParaRepeticao.mockImplementationOnce(async () => {
+      logada = false;
+      return { data: [{ id: 1, status: "novo", origem: { chave: "estoque:ruptura:2026-12-20" } }], error: null };
+    });
+    await executarAnaliseJarvas({ ...comProduto, continuar: () => logada });
+    expect(registrarInsight).not.toHaveBeenCalled();
+    expect(encerrarAvisos).not.toHaveBeenCalled();
+    expect(localStorage.getItem("jarvas_ultima_analise:E")).toBeNull();
+  });
+
+  it("a saída no meio das regras para antes da próxima gravação", async () => {
+    let logada = true;
+    registrarInsight.mockImplementation(async () => { logada = false; return { error: null }; });
+    await executarAnaliseJarvas({ ...comProduto, continuar: () => logada });
+    expect(registrarInsight).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("jarvas_ultima_analise:E")).toBeNull();
   });
 });
 

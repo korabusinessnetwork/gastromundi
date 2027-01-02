@@ -209,8 +209,14 @@
   padding: 10px 14px 0;
   flex-shrink: 0;
 }
+/* Três abas (Avisos, Perguntar ao Jarvas, Tutoriais): cada uma com a largura
+   do nome, numa linha só, dividindo a sobra. */
 .jarvas-tabs__button {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
@@ -382,4 +388,29 @@
     right: 12px;
     bottom: 12px;
   }
+}
+
+/* ── Cadastro do cardápio pelo PDF (rodada 218, ligado na 217) ── */
+.jarvas-cardapio__abrir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 14px 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--gm-accent) 45%, transparent);
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.jarvas-cardapio {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }

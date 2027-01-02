@@ -10,6 +10,7 @@ import {
 import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 import { movimentosDaSessao, dinheiroDisponivel } from "@/features/caixa/regras/caixaMovimentos";
 import { totalPorMetodo } from "@/utils/pagamentos";
+import { ehGerencia } from "@/constants/roles";
 
 const ATUALIZA_MS = 60 * 1000;
 
@@ -22,6 +23,9 @@ export function useDashboard() {
   const { pending } = useComandas();
   const { products, estoque, estoqueMinimos } = useCatalogo();
   const { metodosCustom } = useConfig();
+  // O custo dos pratos é só da gerência (rodada 346), e o banco não o mostra a mais
+  // ninguém. O Caixa com Relatórios também abre o Painel: para ele, nem se pede.
+  const gerencia = ehGerencia(currentUser);
 
   const [periodo, setPeriodo] = useState("hoje");
   const [vendas, setVendas] = useState(null);
@@ -82,9 +86,13 @@ export function useDashboard() {
   useEffect(() => {
     lerMetaMensal().then(({ data }) => setMeta(data ?? null));
     lerFichaCertificado().then(({ data }) => setCertificado(data ?? null)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!gerencia) return;
     recarregarFichas();
     lerCmvMaximo().then(({ data }) => { if (data) setCmvMaximo(data); }).catch(() => {});
-  }, []);
+  }, [gerencia]);
 
   // Fichas que não carregam: o alerta de custo acima do esperado sumia como se
   // estivesse tudo certo (achado na rodada 185). Vira um aviso que tenta de novo.
@@ -114,7 +122,7 @@ export function useDashboard() {
     return { ok: true };
   };
 
-  const cmv = useMemo(() => cmvAcimaDoEsperado(products, fichas, cmvMaximo), [products, fichas, cmvMaximo]);
+  const cmv = useMemo(() => (gerencia ? cmvAcimaDoEsperado(products, fichas, cmvMaximo) : null), [gerencia, products, fichas, cmvMaximo]);
 
   const rotulosMetodo = useMemo(
     () => Object.fromEntries((metodosCustom ?? []).map((m) => [m.id, m.label])),
@@ -140,7 +148,7 @@ export function useDashboard() {
 
   return {
     periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado,
-    rotulosMetodo, aoVivo, podeDefinirMeta: currentUser?.role === "admin",
-    cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas,
+    rotulosMetodo, aoVivo, podeDefinirMeta: currentUser?.role === "admin", veHistorico: gerencia,
+    cmv, definirCmvMaximo, custoNaoConferido: gerencia && custoNaoConferido, recarregarFichas,
   };
 }

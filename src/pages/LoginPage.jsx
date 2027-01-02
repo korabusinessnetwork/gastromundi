@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { matchPath, useNavigate, useLocation } from "react-router-dom";
 import { useSessao } from "@/context/AppContext";
 import { useResponsive } from "@/utils/hooks";
 import { getSizes } from "@/constants/sizes";
@@ -150,8 +150,12 @@ export default function LoginPage() {
     // balcão/desktop; no celular até o admin cai no Palm. Quem só tem PDV
     // (caixa, sem palm) segue o fluxo normal pro /app.
     if (isMobile && p.palm) { navigate("/palm", { replace: true }); return; }
-    navigate(from, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- o redirecionamento acontece quando o login termina; depender de `navigate`, `from` ou `isMobile` redirecionaria de novo a cada mudança de tela
+    // Os Manuais pedem só o login (rodada 341): quem digitou o usuário aqui, depois de alguém
+    // que saiu com eles abertos, vai para a tela inicial do cargo, e não para eles. A sessão
+    // que só voltou, numa aba nova, segue para o endereço que a pessoa abriu. Quem compara é a
+    // regra do roteador, que também abre com a barra no fim e com maiúscula.
+    navigate(username && matchPath("/app/manuais", from) ? "/app" : from, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o redirecionamento acontece quando o login termina; depender de `navigate`, `from`, `username` ou `isMobile` redirecionaria de novo a cada mudança de tela
   }, [currentUser]);
 
   // O contador de tentativas não é desta aba: mora no navegador (localStorage),
@@ -233,8 +237,9 @@ export default function LoginPage() {
 
         <div className="login-page__card">
           <div className="login-page__field">
-            <label className="login-page__label">Usuário</label>
-            <input type="text" value={username} placeholder="Digite seu usuário" maxLength={30} autoComplete="username" disabled={loading}
+            {/* Rodada 297 (g27): o rótulo dá nome ao campo, para o leitor de tela. */}
+            <label className="login-page__label" htmlFor="login-usuario">Usuário</label>
+            <input id="login-usuario" type="text" value={username} placeholder="Digite seu usuário" maxLength={30} autoComplete="username" disabled={loading}
               onChange={(e) => { setUsername(e.target.value); setError(""); }}
               onKeyDown={(e) => e.key === "Enter" && submit()}
               className="login-page__input"
@@ -242,9 +247,9 @@ export default function LoginPage() {
           </div>
 
           <div className="login-page__field login-page__field--senha">
-            <label className="login-page__label">Senha</label>
+            <label className="login-page__label" htmlFor="login-senha">Senha</label>
             <div className="login-page__senha-wrap">
-              <input type={showPass ? "text" : "password"} value={password} placeholder="Digite sua senha" maxLength={100} autoComplete="current-password" disabled={loading}
+              <input id="login-senha" type={showPass ? "text" : "password"} value={password} placeholder="Digite sua senha" maxLength={100} autoComplete="current-password" disabled={loading}
                 onChange={(e) => { setPassword(e.target.value); setError(""); }}
                 onKeyDown={(e) => e.key === "Enter" && submit()}
                 className="login-page__input login-page__input--senha"

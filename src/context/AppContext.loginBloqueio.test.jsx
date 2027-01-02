@@ -297,4 +297,48 @@ describe("AppContext, o bloqueio de login vem do servidor (TD008)", () => {
     expect(r.error).toBe("Não conseguimos confirmar que você não é um robô. Tente de novo.");
     expect(chamadas("login_tentativas_falha")).toHaveLength(0);
   });
+
+  // Ajuste final da rodada 235: sem internet a senha nem chegou a ser conferida.
+  describe("o servidor que não respondeu não é senha errada", () => {
+    const SEM_SERVIDOR = {
+      "a internet caiu": { name: "AuthRetryableFetchError", message: "Failed to fetch", status: 0 },
+      "a conexão demorou demais": { name: "AuthRetryableFetchError", message: "A conexão com o servidor demorou demais (tempo limite). Verifique a internet e tente de novo.", status: 0 },
+      "o servidor de login falhou": { name: "AuthApiError", message: "Internal Server Error", status: 500 },
+      "o servidor de login está fora do ar": { name: "AuthRetryableFetchError", message: "HTTP 503", status: 503 },
+    };
+    for (const [motivo, error] of Object.entries(SEM_SERVIDOR)) {
+      it(`${motivo}: diz que não falou com o servidor, sem gastar tentativa nem bloquear`, async () => {
+        mockSupabase.auth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error });
+        const app = await montar();
+
+        let r;
+        for (let i = 0; i < 6; i++) {
+          await act(async () => { r = await app.current.login("admin", "SenhaCerta#123"); });
+        }
+
+        expect(r.error).toBe("Não conseguimos falar com o servidor. Confira a internet e tente de novo.");
+        expect(mockSupabase.auth.signInWithPassword).toHaveBeenCalledTimes(6);
+        expect(chamadas("login_tentativas_falha")).toHaveLength(0);
+        expect(getAttempts("admin")).toEqual({});
+      });
+    }
+
+    it("a recusa que o servidor mandou continua contando, mesmo com o navegador se dizendo sem internet", async () => {
+      vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+      const RECUSAS = [
+        { name: "AuthApiError", message: "Invalid login credentials", status: 400, code: "invalid_credentials" },
+        { name: "AuthApiError", message: "Request rate limit reached", status: 429, code: "over_request_rate_limit" },
+      ];
+      const app = await montar();
+      for (const error of RECUSAS) {
+        mockSupabase.auth.signInWithPassword.mockResolvedValue({ data: { user: null, session: null }, error });
+        let r;
+        await act(async () => { r = await app.current.login("admin", "errada"); });
+        expect(r.error).toMatch(/Usuário ou senha incorretos/);
+      }
+      expect(chamadas("login_tentativas_falha")).toHaveLength(2);
+      expect(getAttempts("admin").count).toBe(1);
+      vi.restoreAllMocks();
+    });
+  });
 });

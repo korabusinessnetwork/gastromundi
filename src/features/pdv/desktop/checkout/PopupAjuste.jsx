@@ -1,8 +1,9 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { LuX, LuLock, LuEye, LuEyeOff } from "react-icons/lu";
 import { createPortal } from "react-dom";
-import { AJUSTE_PERCENTUAL_MAX } from "@/features/caixa/regras/vendas";
 import { formatarReais } from "@/lib/dinheiro";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { CASAS_DO_PERCENTUAL } from "@/features/caixa/regras/vendas";
 // TD015: no split, cada entrada de pagamento é adicionada e removida do meio da
 // lista, e cada uma carrega estado próprio de tela (o método selecionado, o campo de
 // valor com foco). A chave não pode ser a posição. O `uid` vive só no state daqui:
@@ -62,23 +63,37 @@ export default function PopupAjuste({ tela }) {
                 <div className="checkout-view__modal-input-label pag-janela__rotulo">
                   {ajusteMode === "percentual" ? "Percentual de " : "Valor de "}{ajusteTipo === "desconto" ? "desconto" : "acréscimo"}
                 </div>
-                <div className="checkout-view__modal-input-wrap">
-                  <span className="checkout-view__modal-input-prefixo ajuste__prefixo">
-                    {ajusteMode === "percentual" ? "%" : "R$"}
-                  </span>
-                  <input
-                    autoFocus
-                    type="number"
-                    min="0"
-                    max={ajusteMode === "percentual" ? String(AJUSTE_PERCENTUAL_MAX) : undefined}
-                    step={ajusteMode === "percentual" ? "1" : "0.01"}
-                    value={ajusteValor}
-                    onChange={e => setAjusteValor(e.target.value)}
-                    placeholder="0"
-                    onKeyDown={e => { if (e.key === "Enter") aplicarAjuste(); }}
-                    className="checkout-view__modal-input ajuste__valor"
-                  />
-                </div>
+                {/* O campo de dinheiro (rodada 330), também no percentual: com a
+                    interface do navegador em inglês, o campo de número lia
+                    "2,5" como 25. O limite de 100% continua no validarAjuste.
+                    O percentual aceita quatro casas, as que a autorização do
+                    desconto guarda (autorizacoes_desconto.valor, numeric(14,4),
+                    migration 20270213: "33,333%"); em reais, duas (ajuste 3
+                    da revisão da rodada 330). */}
+                <CampoDinheiro
+                  key={ajusteMode}
+                  autoFocus
+                  percentual={ajusteMode === "percentual"}
+                  casas={ajusteMode === "percentual" ? CASAS_DO_PERCENTUAL : 2}
+                  valor={ajusteValor}
+                  onValor={setAjusteValor}
+                  placeholder="0"
+                  aria-label={`${ajusteMode === "percentual" ? "Percentual" : "Valor"} de ${ajusteTipo === "desconto" ? "desconto" : "acréscimo"}`}
+                  onKeyDown={e => { if (e.key === "Enter") aplicarAjuste(); }}
+                  className="checkout-view__modal-input ajuste__valor"
+                >
+                  {(campo, aviso) => (
+                    <>
+                      <div className="checkout-view__modal-input-wrap">
+                        <span className="checkout-view__modal-input-prefixo ajuste__prefixo">
+                          {ajusteMode === "percentual" ? "%" : "R$"}
+                        </span>
+                        {campo}
+                      </div>
+                      {aviso}
+                    </>
+                  )}
+                </CampoDinheiro>
               </div>
 
               {/* Motivo de não dar para aplicar — some sozinho ao corrigir */}

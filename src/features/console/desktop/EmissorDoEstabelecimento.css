@@ -1,0 +1,106 @@
+/**
+ * Como o estabelecimento emite nota, no Console (rodada 241).
+ * CSS separado do JSX (decisão 018), tokens --gm-* (ADR-007).
+ * As duas opções são botões grandes lado a lado, a atual com a cor de
+ * destaque; a confirmação da troca tem a borda de aviso.
+ */
+.emissor-estab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+
+.emissor-estab__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.emissor-estab__ajuda {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gm-muted);
+}
+
+.emissor-estab__opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.emissor-estab__opcao {
+  flex: 1 1 160px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--gm-border);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.emissor-estab__opcao:hover:not(:disabled) { border-color: var(--gm-muted); }
+.emissor-estab__opcao:disabled { cursor: not-allowed; opacity: 0.6; }
+.emissor-estab__opcao--ativa {
+  border-color: var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 12%, transparent);
+  color: var(--gm-accent);
+}
+
+.emissor-estab__confirma {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 60%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 10%, transparent);
+}
+.emissor-estab__confirma-texto {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gm-text);
+}
+.emissor-estab__confirma-texto svg { flex-shrink: 0; color: var(--gm-warn); margin-top: 2px; }
+.emissor-estab__confirma-acoes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+.emissor-estab__situacao {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}
+.emissor-estab__situacao--cadastrada { border-color: color-mix(in srgb, var(--gm-green) 45%, transparent); }
+.emissor-estab__situacao--nao_cadastrada { border-color: color-mix(in srgb, var(--gm-warn) 60%, transparent); }
+.emissor-estab__situacao--recusada { border-color: color-mix(in srgb, var(--gm-red) 60%, transparent); }
+
+.emissor-estab__sucesso,
+.emissor-estab__erro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.emissor-estab__sucesso { background: color-mix(in srgb, var(--gm-green) 10%, transparent); color: var(--gm-green); }
+.emissor-estab__erro { background: color-mix(in srgb, var(--gm-red) 10%, transparent); color: var(--gm-red); }

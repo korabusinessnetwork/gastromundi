@@ -3,6 +3,7 @@ import {
   cargoGravaOp,
   cargoGravaVenda,
   opEsperaQuemGrava,
+  vendaAindaNaFila,
   opNaoSobeAgora,
   recusaPelaMensalidade,
   resumoDaEspera,
@@ -110,6 +111,29 @@ describe("opEsperaQuemGrava, sem falso positivo", () => {
   });
 });
 
+// Rodada 317: a venda recusada e solta no meio da mesma passada (o toque em outra
+// aba) ainda não está no banco. A receita que vem logo atrás bateria na chave
+// estrangeira da venda (23503) e sairia da fila de vez.
+describe("vendaAindaNaFila, a venda que tem de subir antes da receita e da nota", () => {
+  it("a venda na fila que não subiu nesta passada segura a receita e a nota", () => {
+    const ops = [venda("v"), receita("v"), nota("v")];
+    expect(vendaAindaNaFila(ops[1], ops)).toBe("v");
+    expect(vendaAindaNaFila(ops[2], ops)).toBe("v");
+  });
+
+  it("a que já subiu nesta passada (a op só sai da fila no fim) e a que não está na fila não seguram", () => {
+    const ops = [venda("v"), receita("v"), receita("w")];
+    expect(vendaAindaNaFila(ops[1], ops, new Set(["v"]))).toBeNull();
+    expect(vendaAindaNaFila(ops[2], ops)).toBeNull();
+  });
+
+  it("a própria venda, a comanda, a baixa e a receita sem venda não dependem de ninguém", () => {
+    const ops = [venda("v"), { tipo: "update", id: "v", changes: {} }, { tipo: "rpc_baixar_estoque", produtoId: 1, qtd: 1 }, receita(null)];
+    expect(ops.map((op) => vendaAindaNaFila(op, ops))).toEqual([null, null, null, null]);
+    expect(vendaAindaNaFila(receita("v"), null)).toBeNull();
+  });
+});
+
 describe("opNaoSobeAgora (a releitura das comandas ao voltar para o app)", () => {
   it("a guardada e a que espera quem grava não sobem; a comanda que vai subir sim", () => {
     const ops = [venda("v", { retida: { motivo: "x" } }), venda("w"), { tipo: "update", id: "c", changes: {} }];
@@ -173,14 +197,60 @@ describe("resumoDaEspera e textoDaEspera", () => {
       .toEqual({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 3 });
     expect(resumoDaEspera([], { tenant: T, cargo: "caixa", loginDaSessao: false })).toEqual({ motivo: null, quantidade: 0 });
     expect(textoDaEspera({ motivo: MOTIVO_ESPERA_LOGIN, quantidade: 2 }))
-      .toBe("2 registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
+      .toBe("Há registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho");
   });
 
-  it("o texto do aviso diz quantos registros esperam e o quê", () => {
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 1 })).toBe("1 registro guardado esperando a mensalidade ser regularizada");
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 3 })).toBe("3 registros guardados esperando a mensalidade ser regularizada");
-    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 2 })).toBe("2 registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+  // Rodada 342, ajuste 3 (R-4): a exclusão da comanda paga que o banco recusou ao garçom fica parada na fila, com a
+  // comanda aparecendo aberta para o salão. O aparelho não dizia nada a ninguém.
+  describe("a operação de comanda que espera o caixa", () => {
+    const parada = { tipo: "delete", id: "c5", __tenant: T, retida: { motivo: "espera_o_caixa" } };
+
+    it("com o garçom no aparelho, o indicador diz que ela espera o caixa, e não que está enviando", () => {
+      const espera = resumoDaEspera([parada], { tenant: T, cargo: "garcom" });
+      expect(espera).toEqual({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 1 });
+      expect(textoDaEspera(espera)).toBe("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+      // O que está "enviando" é o que a sessão tem para mandar menos o que espera.
+      expect(pendenciasDaSessao([parada], T) - espera.quantidade).toBe(0);
+    });
+
+    it("soma com a venda que espera, e a guardada pelo desconto continua fora", () => {
+      expect(resumoDaEspera([...ops, parada], { tenant: T, cargo: "garcom" })).toEqual({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 3 });
+      expect(pendenciasDaSessao([...ops, parada], T)).toBe(pendenciasDaSessao(ops, T) + 1);
+    });
+
+    it("a de outro estabelecimento não aparece aqui", () => {
+      expect(resumoDaEspera([{ ...parada, __tenant: "t-b" }], { tenant: T, cargo: "garcom" })).toEqual({ motivo: null, quantidade: 0 });
+    });
+
+    it("e continua sem segurar a releitura das comandas", () => {
+      expect(opNaoSobeAgora(parada, [parada], "garcom")).toBe(true);
+    });
+  });
+
+  // Rodada 348: o pedido lançado numa comanda que já tinha fechado tem aviso próprio, e ninguém entrar no aparelho o
+  // resolve. O indicador não diz que ele espera o caixa, nem que está sendo enviado.
+  it("o pedido que não entrou na comanda não é espera nem envio, e não segura a releitura", () => {
+    const guardado = { tipo: "update_itens", id: "c5", __tenant: T, retida: { motivo: "comanda_fechada" } };
+    for (const cargo of ["garcom", "caixa"]) {
+      expect(resumoDaEspera([guardado], { tenant: T, cargo })).toEqual({ motivo: null, quantidade: 0 });
+      expect(opNaoSobeAgora(guardado, [guardado], cargo)).toBe(true);
+    }
+    expect(pendenciasDaSessao([guardado], T)).toBe(0);
+  });
+
+  // Ajuste da revisão da rodada 293 (g19): a quantidade conta as operações da
+  // fila, e uma venda sem internet são seis. Com a mensalidade bloqueada, a
+  // pessoa lia "6 registros guardados" depois de uma venda só. O aviso diz o
+  // que espera e por quê, sem número, como o resto do indicador.
+  it("o texto do aviso diz o que espera e por quê, sem o número de operações da fila", () => {
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 1 })).toBe("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 6 })).toBe("Há registros guardados esperando a mensalidade ser regularizada");
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade: 2 })).toBe("Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho");
+    for (const motivo of [MOTIVO_ESPERA_MENSALIDADE, MOTIVO_ESPERA_QUEM_GRAVA, MOTIVO_ESPERA_LOGIN]) {
+      expect(textoDaEspera({ motivo, quantidade: 6 })).not.toMatch(/\d/);
+    }
     expect(textoDaEspera({ motivo: null, quantidade: 0 })).toBeNull();
+    expect(textoDaEspera({ motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: 0 })).toBeNull();
     expect(textoDaEspera(undefined)).toBeNull();
   });
 });

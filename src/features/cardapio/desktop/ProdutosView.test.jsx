@@ -19,23 +19,18 @@ vi.mock("@/lib/supabase", async () => {
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
 
 import { setAppMock } from "@/test/mockApp";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import ProdutosView from "./ProdutosView";
 
 const PRODUTO = { id: 1, name: "X-Burguer", price: 20, category: "Lanches", emoji: "🍔" };
 
-/** Responde a leitura de `config` (categorias extras) e trava/libera o upsert. */
+/** Responde a leitura de `config` (categorias extras; `null` é quem não criou nenhuma) e trava/libera o upsert. */
 function configuracao({ extras = ["Lanches"], erroLeitura = null, erroGravacao = null } = {}) {
-  mockSupabase.current.setTableHandler("config", ({ method }) => {
-    if (method === "select") {
-      return erroLeitura
-        ? { data: null, error: erroLeitura }
-        : { data: { value: extras }, error: null };
-    }
-    if (method === "upsert") {
-      return { data: null, error: erroGravacao };
-    }
-    return undefined;
-  });
+  const banco = instalarBancoDaConfig(mockSupabase.current);
+  banco.produtos = [PRODUTO];
+  if (extras) banco.t1.categorias_extra = extras;
+  if (erroLeitura) banco.aoLer = () => ({ data: null, error: erroLeitura });
+  if (erroGravacao) banco.aoGravar = () => ({ data: null, error: erroGravacao });
 }
 
 async function abrirCategorias(user) {
@@ -64,9 +59,9 @@ describe("ProdutosView, categorias com leitura falha", () => {
     expect(screen.getByRole("button", { name: "Adicionar" })).toBeDisabled();
   });
 
-  it("linha sem resultado (PGRST116) é lista vazia, não falha", async () => {
+  it("linha sem resultado, com o login valendo, é lista vazia, não falha", async () => {
     const user = userEvent.setup();
-    configuracao({ erroLeitura: { message: "no rows", code: "PGRST116" } });
+    configuracao({ extras: null });
     render(<ProdutosView />);
     await abrirCategorias(user);
 
@@ -385,9 +380,11 @@ describe("ProdutosView, excluir produto que o banco recusa", () => {
     expect(logAction).not.toHaveBeenCalledWith(expect.anything(), "produto:remover", expect.anything());
   });
 
+  // A recusa sem linha (quem perdeu o acesso) tem frase própria desde a rodada 300
+  // (ProdutosView.acessoMudado.test.jsx): tentar de novo nunca a resolve.
   it("outra recusa: a janela fica aberta, diz que nada foi apagado", async () => {
     const user = userEvent.setup();
-    const removeProduct = vi.fn(() => Promise.resolve({ error: { code: "no_rows_deleted", message: "Nenhuma linha removida" } }));
+    const removeProduct = vi.fn(() => Promise.resolve({ error: { message: "TypeError: Failed to fetch" } }));
     await excluir(user, removeProduct);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para excluir o produto. Nada foi apagado, tente de novo.");
@@ -413,5 +410,108 @@ describe("ProdutosView, excluir produto que o banco recusa", () => {
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     await user.click(screen.getByRole("button", { name: "Excluir" }));
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// Rodada 231: o produto que a cozinha avisou que acabou está "À venda" no
+// cadastro e não aparece para vender. O cadastro explica, com o caminho de volta.
+describe("ProdutosView, produto que a cozinha avisou que acabou", () => {
+  const agora = new Date();
+  const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(agora);
+  const ACABOU = { ...PRODUTO, active: true, acabou: { id: "a1", produto_id: 1, acabou_por: "Bea", acabou_em: agora.toISOString(), volta_em: "2999-01-01T03:00:00Z" } };
+  let marcarVoltou;
+  const preparar = (cozinha, produto = ACABOU) => {
+    marcarVoltou = vi.fn(() => Promise.resolve({ error: null }));
+    setAppMock({
+      products: [produto], updateProduct, marcarVoltou,
+      currentUser: { id: 1, name: "Ana", username: "ana", role: "admin", permissions: { cozinha } },
+    });
+    render(<ProdutosView />);
+  };
+
+  it("a lista diz que acabou, quem avisou e até quando, e o Voltou devolve", async () => {
+    preparar(true);
+    const linha = screen.getByRole("row", { name: /X-Burguer/ });
+    expect(within(linha).getByRole("switch")).toHaveTextContent("Acabou");
+    expect(linha).toHaveTextContent(`Bea avisou às ${hora}`);
+    expect(linha).toHaveTextContent("Só hoje, volta sozinho amanhã");
+    await userEvent.setup().click(within(linha).getByRole("button", { name: "Voltou, X-Burguer" }));
+    expect(marcarVoltou).toHaveBeenCalledWith(ACABOU);
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("o Voltou que falha avisa na tela", async () => {
+    preparar(true);
+    marcarVoltou.mockResolvedValue({ error: { message: "Não deu para avisar agora. Toque de novo." } });
+    await userEvent.setup().click(screen.getByRole("button", { name: "Voltou, X-Burguer" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não deu para avisar agora. Toque de novo.");
+  });
+
+  it("sem a permissão Cozinha não há botão, e a tela diz quem pode", () => {
+    preparar(false);
+    expect(screen.queryByRole("button", { name: /Voltou/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /X-Burguer/ })).toHaveTextContent(/Quem tem a permissão Cozinha pode avisar que voltou/);
+  });
+
+  it("a janela de edição também avisa", async () => {
+    preparar(true);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Editar" }));
+    expect(await screen.findByText("Editar Produto")).toBeInTheDocument();
+    expect(screen.getAllByText(`Bea avisou às ${hora}`)).toHaveLength(2);
+  });
+
+  it("sem aviso, a situação é a de sempre", () => {
+    preparar(true, { ...PRODUTO, active: true });
+    expect(screen.getByRole("switch")).toHaveTextContent("À venda");
+    expect(screen.queryByText(/avisou/)).not.toBeInTheDocument();
+  });
+});
+
+// Rodada 330 (TD096): o preço do cadastro era o campo de número do navegador, que
+// com a interface em inglês descartava a vírgula ("8,50" virava 850).
+describe("ProdutosView, preço digitado com vírgula (rodada 330)", () => {
+  async function editarPreco(user, texto) {
+    mockSupabase.current.setTableResult("grupos_escolha", { data: [], error: null });
+    setAppMock({ products: [{ ...PRODUTO, unidade_estoque: "un" }], updateProduct });
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    await screen.findByRole("button", { name: /salvar alterações/i });
+    const campo = document.querySelector(".produtos-view__preco-input");
+    await user.clear(campo);
+    await user.type(campo, texto);
+    return campo;
+  }
+
+  it("\"8,50\" grava o produto a R$ 8,50", async () => {
+    const user = userEvent.setup();
+    await editarPreco(user, "8,50");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    await waitFor(() => expect(updateProduct).toHaveBeenCalled());
+    expect(updateProduct.mock.calls[0][1]).toMatchObject({ price: 8.5 });
+  });
+
+  it("preço que não é valor não grava e diz por quê junto do campo", async () => {
+    const user = userEvent.setup();
+    await editarPreco(user, "8,5o");
+    expect(screen.getByRole("alert")).toHaveTextContent("Digite só números, com vírgula nos centavos. Exemplo: 8,50");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    expect(updateProduct).not.toHaveBeenCalled();
+  });
+
+  it("a opção de escolha com acréscimo que não é valor não deixa salvar o produto", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableResult("grupos_escolha", {
+      data: [{ id: "g1", nome: "Extras", minimo: 0, maximo: 0, origem: "lista", categoria: null, regra_preco: "soma", ordem: 0,
+        grupo_escolha_itens: [{ id: "i1", produto_id: 1, preco_customizado: 2, ativo: true, ordem: 0 }] }],
+      error: null,
+    });
+    render(<ProdutosView />);
+    await user.click(screen.getByRole("button", { name: "Editar" }));
+    const acrescimo = await screen.findByLabelText("Acréscimo de X-Burguer");
+    await user.clear(acrescimo);
+    await user.type(acrescimo, "2,5o");
+    await user.click(await screen.findByRole("button", { name: /salvar alterações/i }));
+    expect(updateProduct).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Confira o valor das opções de escolha/)).toBeInTheDocument();
   });
 });

@@ -1103,6 +1103,13 @@
   box-shadow: none;
 }
 
+.nf-tab__voltar-btn:disabled,
+.nf-assist__sucesso .nf-tab__btn-secundario:disabled,
+.nf-assist__sucesso .nf-tab__btn-primario:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .nf-assist__sucesso {
   display: flex;
   flex-direction: column;

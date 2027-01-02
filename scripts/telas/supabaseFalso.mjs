@@ -433,6 +433,20 @@ async function responder(route) {
       const { p_password: senha } = JSON.parse(req.postData() || "{}");
       return json(route, 200, senha === "1234");
     }
+    // Rodada 346: a receita como o banco a manda para a cozinha, sem o custo.
+    if (funcao === "fichas_da_cozinha") {
+      const fichas = tabelas.config.find((c) => c.key === "fichas_tecnicas").value;
+      return json(route, 200, fichas.map(({ produtoId, nome, categoria, rendimento, preparo, ingredientes }) => ({
+        produtoId: String(produtoId), nome, categoria, rendimento, preparo,
+        ingredientes: ingredientes.map((i) => ({ nome: i.nome, qtd: i.qtd, unidade: i.unidade })),
+      })));
+    }
+    if (funcao === "gestao_ativa_no_cadastro") return json(route, 200, true);
+    // Rodada 348: a comanda aberta devolve a lista gravada. O nulo é a que já fechou, e o app não o lê mais como gravado.
+    if (funcao === "gravar_itens_comanda") {
+      const { p_id: id, p_items: items, p_total: total } = JSON.parse(req.postData() || "{}");
+      return json(route, 200, tabelas.pending.some((c) => c.id === id) ? { items, total, houve_mescla: false } : null);
+    }
     return json(route, 200, null);
   }
 

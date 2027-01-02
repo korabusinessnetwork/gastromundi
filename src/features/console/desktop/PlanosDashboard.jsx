@@ -43,7 +43,7 @@ import "./PlanosDashboard.css";
  * registrar pagamento fica na MESMA linha em que se lê o vencimento, então
  * dá para ver o que vai mudar antes de clicar.
  */
-export default function PlanosDashboard({ tenants, planos, assinaturas, confirmadoPor, onAtualizado }) {
+export default function PlanosDashboard({ tenants, planos, assinaturas, confirmadoPor, onAtualizado, onVerPagamentos }) {
   const { kpis, precisamAtencao, distribuicaoPlano, linhas } = useMemo(
     () => resumirPlataforma(tenants ?? [], planos ?? [], assinaturas ?? []),
     [tenants, planos, assinaturas]
@@ -228,7 +228,7 @@ export default function PlanosDashboard({ tenants, planos, assinaturas, confirma
                         <button
                           type="button"
                           className="pdash__ver"
-                          onClick={() => setLinhaHistorico(l)}
+                          onClick={() => { onVerPagamentos?.(); setLinhaHistorico(l); }}
                           aria-label={`Ver pagamentos de ${l.nome}`}
                         >
                           <LuReceipt size={14} aria-hidden /> Ver pagamentos

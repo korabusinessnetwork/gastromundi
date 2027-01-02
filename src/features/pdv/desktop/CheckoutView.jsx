@@ -7,7 +7,9 @@ import ModalCpfNota from "./ModalCpfNota";
 // `buildPayloadPagamentos` e `buildPrintPagamentos` montam campo a campo, então ele
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
+import { contarUnidades } from "@/features/comandas/regras/comandaItens";
 import { useCheckout } from "@/features/pdv/hooks/useCheckout";
+import { useCobrancaPix } from "@/features/pdv/hooks/useCobrancaPix";
 import PopupAjuste from "./checkout/PopupAjuste";
 import PopupRemocao from "./checkout/PopupRemocao";
 import ResumoPedido from "./checkout/ResumoPedido";
@@ -17,8 +19,9 @@ import "./CheckoutView.css";
 
 export default function CheckoutView({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem }) {
   const tela = useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onRemoverItem });
+  const pix = useCobrancaPix();
   const {
-    confirmando, clienteFiado, cpfNotaAberto, setCpfNotaAberto, showAjuste, ajusteAplicado, remocao, itensVisiveis, total, abrirAjuste, confirmarCpfNota, montarVendaParaImpressao, isMob,
+    confirmando, clienteFiado, cpfNotaAberto, setCpfNotaAberto, showAjuste, ajusteAplicado, remocao, contaIlegivel, total, abrirAjuste, confirmarCpfNota, montarVendaParaImpressao, isMob,
     vendaConcluida, statusImpressao, erroImpressao, imprimirComprovanteConcluido, concluir,
   } = tela;
 
@@ -51,7 +54,7 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           <div className="checkout-view__header-info">
             <div className="checkout-view__titulo">Finalizar comanda</div>
             <div className="checkout-view__subtitulo">
-              {fmtComanda(comanda?.comanda)} · {itensVisiveis.reduce((s, i) => s + i.qty, 0)} {itensVisiveis.reduce((s, i) => s + i.qty, 0) === 1 ? "item" : "itens"}
+              {fmtComanda(comanda?.comanda)} · {contarUnidades(items)} {contarUnidades(items) === 1 ? "item" : "itens"}
             </div>
           </div>
 
@@ -64,7 +67,7 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           </button>
 
           {/* F015 — imprimir comprovante ou pré-nota */}
-          <ImpressaoAcoes montarVenda={montarVendaParaImpressao} />
+          <ImpressaoAcoes montarVenda={montarVendaParaImpressao} semConta={Boolean(contaIlegivel)} />
         </div>
 
         {/* ── Body ── */}
@@ -74,7 +77,7 @@ export default function CheckoutView({ comanda, items, onConfirm, onBack, onConc
           <ResumoPedido tela={tela} />
 
           {/* ── Sidebar de pagamento ── */}
-          <PainelPagamento tela={tela} />
+          <PainelPagamento tela={tela} pix={pix} />
         </div>
       </div>
       {/* ── Popup Desconto / Acréscimo ── */}

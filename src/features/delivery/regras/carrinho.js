@@ -356,6 +356,72 @@ export function achatarGrupos(grupos) {
 }
 
 /**
+ * Os grupos da árvore, cada um UMA vez. O mesmo subgrupo pode estar pendurado
+ * em dois grupos do produto, e o servidor o conta uma vez só (o conjunto de
+ * grupos_do_produto); contar duas dobraria a escolha e o preço.
+ * @param {Array} grupos
+ * @returns {Array}
+ */
+export function gruposSemRepetir(grupos) {
+  const vistos = new Set();
+  return achatarGrupos(grupos).filter((g) => {
+    if (vistos.has(g.id)) return false;
+    vistos.add(g.id);
+    return true;
+  });
+}
+
+/**
+ * As escolhas marcadas, no formato que a sacola guarda. O grupo e a REGRA
+ * dele viajam junto com a escolha: é o que faz "escolha 4 sabores" cobrar uma
+ * pizza em vez de quatro. Grupo de complemento comum não manda regra e cai em
+ * 'soma', que é o que ele sempre fez.
+ * @param {Array} grupos árvore de grupos do produto ou combo
+ * @param {Record<string, Record<string, number>>} selecoes grupoId → { opcaoId: quantas }
+ * @returns {Array<{id: (string|number), nome: string, preco: number, qtd: number, grupoId: string, regra: string}>}
+ */
+export function complementosDasSelecoes(grupos, selecoes) {
+  const escolhidos = [];
+  for (const g of gruposSemRepetir(grupos)) {
+    const doGrupo = selecoes?.[g.id] ?? {};
+    for (const c of g.itens ?? []) {
+      const quantas = doGrupo[String(c.id)] ?? 0;
+      if (quantas > 0) {
+        escolhidos.push({
+          id: c.id,
+          nome: c.nome,
+          preco: c.preco,
+          qtd: quantas,
+          grupoId: g.id,
+          regra: g.regra ?? "soma",
+        });
+      }
+    }
+  }
+  return escolhidos;
+}
+
+/**
+ * Uma linha da sacola a partir do produto (ou combo) do cardápio de agora e
+ * do que foi escolhido nele. O único lugar que sabe esse formato: o
+ * ProdutoModal e o "Pedir de novo" montam por aqui.
+ * @param {{produto_id?: number, combo_id?: string, nome: string, preco: number, grupos?: Array}} produto
+ * @param {Record<string, Record<string, number>>} selecoes
+ * @param {{qtd: number, obs?: string}} pedido
+ */
+export function montarLinhaDaSacola(produto, selecoes, { qtd, obs }) {
+  return {
+    produto_id: produto.produto_id,
+    combo_id: produto.combo_id ?? null,
+    nome: produto.nome,
+    preco: Number(produto.preco) || 0,
+    qtd,
+    complementosEscolhidos: complementosDasSelecoes(produto.grupos ?? [], selecoes),
+    obs: String(obs ?? "").trim(),
+  };
+}
+
+/**
  * Uma árvore de grupo está satisfeita quando o PRÓPRIO grupo respeita seu
  * min/max E todos os subgrupos (recursivamente) também estão satisfeitos.
  * Cada grupo é chaveado pelo próprio id no mapa plano de seleções.
@@ -537,6 +603,32 @@ function mesmoId(a, b) {
 }
 
 /**
+ * O produto ou combo do cardápio de agora a que um item se refere, ou
+ * undefined quando ele saiu. Vale para a linha da sacola e para o item de um
+ * pedido antigo: os dois guardam produto_id ou combo_id.
+ * @param {{produto_id?: (number|null), combo_id?: (string|null)}} item
+ * @param {{produtos?: Array, combos?: Array}|null} cardapio
+ */
+export function itemNoCardapio(item, cardapio) {
+  const ehCombo = item?.combo_id !== null && item?.combo_id !== undefined;
+  return ehCombo
+    ? (cardapio?.combos ?? []).find((c) => mesmoId(c?.combo_id, item.combo_id))
+    : (cardapio?.produtos ?? []).find((p) => mesmoId(p?.produto_id, item?.produto_id));
+}
+
+/**
+ * O que a linha da sacola conta de si, pelo cardápio de agora. O combo diz
+ * sempre o que vem nele: o dono troca o "Combo do dia" sem trocar o nome, e a
+ * pessoa confirmaria sem saber o que leva. A descrição entra só na linha que
+ * veio do Pedir de novo (`refeita`); quem adicionou pelo cardápio acabou de ler.
+ */
+function conteudoDeHoje(item, atual) {
+  const vemNoCombo = textoDoCombo(atual.inclui);
+  const descricaoHoje = item.refeita && !vemNoCombo ? String(atual.descricao ?? "").trim() : "";
+  return { vemNoCombo, descricaoHoje };
+}
+
+/**
  * Confere a sacola guardada contra o cardápio que está no ar AGORA.
  *
  * A sacola vive em sessionStorage e sobrevive a recarregar a aba; o cardápio
@@ -556,7 +648,8 @@ function mesmoId(a, b) {
  * @param {{produtos?: Array, combos?: Array}|null} cardapio resposta de cardapio_publico
  * @returns {{linhas: Array, temFora: boolean, temPrecoNovo: boolean, subtotal: number}}
  *   cada linha é o item + `situacao`: "ok" | "fora" | "preco". Nas linhas que
- *   sobrevivem, `preco` e `complementosEscolhidos` já vêm com o valor de agora.
+ *   sobrevivem, `preco` e `complementosEscolhidos` já vêm com o valor de agora,
+ *   e `vemNoCombo` e `descricaoHoje` com o texto de agora (vazio quando não há).
  */
 export function revisarSacola(itens, cardapio) {
   const lista = itens ?? [];
@@ -568,14 +661,8 @@ export function revisarSacola(itens, cardapio) {
     return { linhas, temFora: false, temPrecoNovo: false, subtotal: calcularSubtotal(linhas) };
   }
 
-  const produtos = cardapio.produtos ?? [];
-  const combos = cardapio.combos ?? [];
-
   const linhas = lista.map((item) => {
-    const ehCombo = item?.combo_id !== null && item?.combo_id !== undefined;
-    const atual = ehCombo
-      ? combos.find((c) => mesmoId(c?.combo_id, item.combo_id))
-      : produtos.find((p) => mesmoId(p?.produto_id, item?.produto_id));
+    const atual = itemNoCardapio(item, cardapio);
 
     // Sumiu do cardápio: desativado, esgotado ou fora do delivery.
     if (!atual) return { ...item, situacao: "fora" };
@@ -607,6 +694,7 @@ export function revisarSacola(itens, cardapio) {
       ...item,
       preco: Number(atual.preco) || 0,
       complementosEscolhidos: complementosAtuais,
+      ...conteudoDeHoje(item, atual),
       situacao: precoMudou || complementoMudouPreco ? "preco" : "ok",
     };
   });

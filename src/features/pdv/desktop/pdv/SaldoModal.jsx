@@ -2,13 +2,13 @@ import { comandasDoSalao } from "@/features/delivery/dados/deliveryPedidos";
 import { useState, useEffect } from "react";
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useResponsive } from "@/utils/hooks";
-import { totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
+import { somarPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
 import { getSizes } from "@/constants/sizes";
 import { LuLock, LuX, LuChartBar, LuEye, LuEyeOff } from "react-icons/lu";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { listarComandasCanceladasDesde } from "@/features/comandas/dados/comandas";
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { contarUnidades, itensCancelados, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 
 import { formatarReais } from "@/lib/dinheiro";
 import { diaLocalISO, hojeLocalISO, inicioDoDiaNoFuso } from "@/utils/datas";
@@ -49,17 +49,12 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
 
   const abertas = comandasDoSalao(pending).filter(p => p.status !== "closed");
   const totalAberto = abertas.reduce((s, p) => {
-    const ativos = itensNaoCancelados(p.items);
-    return s + ativos.reduce((x, i) => x + (i.price ?? 0) * (i.qty ?? 1), 0);
+    return s + totalItensAtivos(p.items);
   }, 0);
 
   // Cancelamentos: itens cancelados em comandas abertas + em vendas do dia + comandas inteiras canceladas
-  const canceladosAbertos = abertas.flatMap(p =>
-    (Array.isArray(p.items) ? p.items : []).filter(i => i.cancelado)
-  );
-  const canceladosFechados = vendasHoje.flatMap(v =>
-    (Array.isArray(v.items) ? v.items : []).filter(i => i.cancelado)
-  );
+  const canceladosAbertos = abertas.flatMap(p => itensCancelados(p.items));
+  const canceladosFechados = vendasHoje.flatMap(v => itensCancelados(v.items));
   // Itens das comandas inteiras canceladas hoje. Cada item já guarda o
   // motivo, quem cancelou e quem autorizou (o dono da senha).
   const canceladosComanda = comandasCanceladas.flatMap(c => {
@@ -70,8 +65,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
   const totalCancelado  = todosCancelados.reduce((s, i) => s + (i.price ?? 0) * (i.qty ?? 1), 0);
   const qtdCancelados   = todosCancelados.reduce((s, i) => s + (i.qty ?? 1), 0);
 
-  const porMetodo = {};
-  vendasHoje.forEach(v => { Object.entries(totalPorMetodo(v)).forEach(([m, val]) => { porMetodo[m] = (porMetodo[m] ?? 0) + val; }); });
+  const porMetodo = somarPorMetodo(vendasHoje);
 
   const customLabels = Object.fromEntries((metodosCustom ?? []).map(m => [m.id, m.label]));
   // Cor de cada meio de fábrica no CSS (`pdv__saldo-metodo-pill--<meio>`);
@@ -324,8 +318,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
                 </div>
                 <div className="pdv__saldo-comandas">
                   {abertas.map(p => {
-                    const ativos = itensNaoCancelados(p.items);
-                    const subtotal = ativos.reduce((s, i) => s + (i.price ?? 0) * (i.qty ?? 1), 0);
+                    const subtotal = totalItensAtivos(p.items);
                     return (
                       <div key={p.id} className="pdv__saldo-comanda">
                         <div className="pdv__saldo-comanda-info">
@@ -337,7 +330,7 @@ export default function SaldoModal({ onClose, senha, setSenha, senhaErro, setSen
                             {subtotal > 0 ? `${formatarReais(subtotal)}` : "Sem itens"}
                           </div>
                           <div className="pdv__saldo-comanda-meta">
-                            {ativos.reduce((s, i) => s + (i.qty ?? 1), 0)} item(ns)
+                            {contarUnidades(p.items)} item(ns)
                           </div>
                         </div>
                       </div>

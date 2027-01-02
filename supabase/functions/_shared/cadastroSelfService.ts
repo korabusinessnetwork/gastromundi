@@ -34,6 +34,7 @@
 
 import { MAX_NOME, MAX_USERNAME, MIN_USERNAME, normalizarSlug, normalizarUsername } from "./validacaoProvisionamento.ts";
 import type { ProvedorPagamento, SituacaoCobranca } from "./pagamento.ts";
+import { loginReservado } from "./loginReservado.ts";
 
 /** Mesmo mínimo do banco (CHECK de `slug_desejado`) e do site. */
 export const MIN_ENDERECO = 2;
@@ -139,11 +140,16 @@ export function validarDadosEstabelecimento(body: unknown): ResultadoValidacao {
  * Usuário de acesso do dono: o primeiro nome, sem acento e em minúsculas
  * ("Maria José" vira "maria"). Nome que não rende 3 caracteres vira "admin".
  * O estabelecimento acabou de nascer, então não há com quem colidir.
+ *
+ * O login delivery é reservado para os pedidos do delivery (ajuste da revisão
+ * da rodada 335): o primeiro nome que daria esse login também vira "admin".
+ * Aqui ninguém digita o login, e ele nasce depois do pagamento, então não há
+ * frase de recusa: recusar deixaria sem acesso quem já pagou.
  */
 export function usuarioDoResponsavel(nome: unknown): string {
   const primeiro = String(nome ?? "").trim().split(/\s+/)[0] ?? "";
   const usuario = normalizarUsername(primeiro).slice(0, MAX_USERNAME);
-  return usuario.length >= MIN_USERNAME ? usuario : "admin";
+  return usuario.length >= MIN_USERNAME && !loginReservado(usuario) ? usuario : "admin";
 }
 
 /** E-mail do Auth no namespace do estabelecimento (ADR-009), o mesmo que o login monta. */

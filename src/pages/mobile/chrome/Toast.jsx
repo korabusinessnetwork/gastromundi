@@ -8,7 +8,9 @@ import './Toast.css';
  * - msg: string | null (quando definida, mostra; quando null, fade out)
  *
  * Mantém a mensagem anterior em display durante fade-out, para evitar
- * que o texto desapareça mid-animação.
+ * que o texto desapareça mid-animação. Com mensagem, mostra ela mesma: o ref
+ * só é atualizado depois do desenho, e o aviso que trocava outro ainda visível
+ * mostrava o texto do anterior (ajuste 2 da revisão da rodada 281).
  */
 export default function Toast({ msg }) {
   const msgRef = useRef('');
@@ -34,7 +36,7 @@ export default function Toast({ msg }) {
 
   return (
     <div className={`toast ${isVisible ? 'toast--visible' : ''}`} role="status" aria-live="polite">
-      {msgRef.current}
+      {msg || msgRef.current}
     </div>
   );
 }

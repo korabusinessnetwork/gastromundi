@@ -36,6 +36,7 @@ vi.mock("@/lib/supabase", () => ({
 import {
   verificarSenhaAdmin,
   verificarSenhaUsuario,
+  verificarSenhaDoRelatorio,
   criarAuthUsuario,
   atualizarSenhaAuth,
   deletarAuthUsuario,
@@ -188,6 +189,52 @@ describe("verificarSenhaUsuario", () => {
   });
 });
 
+// Rodada 312: o cadeado do Relatório confere pela verificar_senha_relatorio
+// (20270425), que também exige a permissão Relatórios de quem digita a senha.
+describe("verificarSenhaDoRelatorio", () => {
+  it("manda o usuário e a senha à função do cadeado, e libera só com 'liberado'", async () => {
+    mockRpc.mockResolvedValue({ data: "liberado", error: null });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: true, semPermissao: false, erro: null });
+    expect(mockRpc).toHaveBeenCalledWith("verificar_senha_relatorio", { p_usuario: "gerente1", p_senha: "1234" });
+  });
+
+  it("a senha certa sem a permissão Relatórios não libera, e diz que é a permissão", async () => {
+    mockRpc.mockResolvedValue({ data: "sem_permissao", error: null });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: true, erro: null });
+  });
+
+  it("senha incorreta, e qualquer outra resposta, é recusa sem erro (falha fechado)", async () => {
+    for (const data of ["senha_incorreta", true, null, "LIBERADO", ""]) {
+      mockRpc.mockResolvedValue({ data, error: null });
+      expect(await verificarSenhaDoRelatorio("gerente1", "1234"), String(data)).toEqual({ ok: false, semPermissao: false, erro: null });
+    }
+  });
+
+  it("o bloqueio por tentativas chega à tela com o texto do aviso", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { message: MSG_RATE_LIMIT } });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_RATE_LIMIT });
+  });
+
+  it("a função que ainda não existe no banco não libera e não mostra texto técnico", async () => {
+    mockRpc.mockResolvedValue({ data: null, error: { code: "PGRST202", message: "Could not find the function public.verificar_senha_relatorio" } });
+
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_INDISPONIVEL });
+  });
+
+  it("sem internet diz que é falta de internet, e a RPC que rejeita recusa em vez de estourar", async () => {
+    porOffline();
+    mockRpc.mockResolvedValue({ data: null, error: { message: "Failed to fetch" } });
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_SEM_REDE });
+    delete window.navigator.onLine;
+
+    mockRpc.mockRejectedValue(new Error("socket hang up"));
+    expect(await verificarSenhaDoRelatorio("gerente1", "1234")).toEqual({ ok: false, semPermissao: false, erro: MSG_INDISPONIVEL });
+  });
+});
+
 describe("gestão de usuários via Edge Function", () => {
   it("criar manda a ação, o corpo e o token da sessão", async () => {
     fetchMock.mockResolvedValue(resposta(200, { user: { id: "AUTH1" } }));
@@ -228,7 +275,7 @@ describe("gestão de usuários via Edge Function", () => {
     mockGetSession.mockResolvedValue({ data: null });
     fetchMock.mockResolvedValue(resposta(401, { error: "Não autenticado." }));
 
-    expect(await deletarAuthUsuario("AUTH1")).toEqual({ error: "Não autenticado." });
+    expect(await deletarAuthUsuario("AUTH1")).toEqual({ error: "Não autenticado.", status: 401 });
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer ");
   });
 
@@ -264,6 +311,7 @@ describe("gestão de usuários via Edge Function", () => {
 
     expect(await deletarAuthUsuario("AUTH1")).toEqual({
       error: "Acesso restrito a administradores.",
+      status: 403,
     });
   });
 
@@ -272,7 +320,19 @@ describe("gestão de usuários via Edge Function", () => {
 
     expect(await deletarAuthUsuario("AUTH1")).toEqual({
       error: "Erro na Edge Function (HTTP 502).",
+      status: 502,
     });
+  });
+
+  // Rodada 297 (g21): a recusa por permissão (401 e 403) leva o status, para a
+  // tela pedir à sessão que releia o cadastro de quem está logado: ele pode ter
+  // perdido o cargo de administrador em outro aparelho.
+  it("a recusa do servidor leva o status junto do motivo, nas três ações", async () => {
+    fetchMock.mockResolvedValue(resposta(403, { error: "Acesso restrito a administradores." }));
+
+    expect((await criarAuthUsuario({ username: "maria", password: "Abc12345", name: "Maria", role: "caixa" })).status).toBe(403);
+    expect((await atualizarSenhaAuth("AUTH1", "Abc12345")).status).toBe(403);
+    expect((await deletarAuthUsuario("AUTH1")).status).toBe(403);
   });
 
   it("sucesso com corpo vazio é sucesso, não erro", async () => {

@@ -1,0 +1,57 @@
+/* No alto da página, fora da área que rola (`.mobile-page__alto`): com a lista de comandas rolada, no começo
+   dela ninguém o veria. */
+.aviso-por-ler {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  /* No celular o botão desce para baixo da frase: ao lado, ele a espremia em metade da largura. */
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 16px 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--gm-warn);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gm-warn) 14%, var(--gm-card));
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: 1.4;
+}
+
+.aviso-por-ler > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* A frase pode dizer a observação do cliente, de até 120 letras (rodada 343). A altura para antes de empurrar a barra do
+   carrinho para fora da tela (em 360x640 cabem seis linhas, e a sétima, cortada ao meio, mostra que há mais), e a frase
+   maior rola. */
+.aviso-por-ler__texto {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-height: max(6.5 * 1.4em, 22vh);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.aviso-por-ler__botao {
+  flex: none;
+  margin-left: auto;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Por cima da página, com o Entendi, só nos primeiros instantes: segura o segundo toque do mesmo gesto. */
+.aviso-por-ler__segura {
+  position: fixed;
+  inset: 0;
+}

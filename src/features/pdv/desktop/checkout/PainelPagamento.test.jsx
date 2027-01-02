@@ -75,9 +75,11 @@ describe("PainelPagamento, desconto que ficou maior que a conta", () => {
 });
 
 // Rodada 1.3 da revisão (R-11): 33,333 + 33,333 + 33,334 somava 100 na tela,
-// mas o banco guarda centavos e ficava 99,99 contra uma venda de 100.
+// mas o banco guarda centavos e ficava 99,99 contra uma venda de 100. Desde a
+// rodada 330 o campo é o de dinheiro único: a terceira casa não é arredondada
+// calada, o campo recusa e diz por quê, e a parte só vale com centavos.
 describe("PainelPagamento, valor de cada parte do pagamento dividido", () => {
-  it("o valor digitado vai arredondado a centavos", () => {
+  it("o valor digitado vale em centavos, e a terceira casa é recusada em vez de arredondada", () => {
     const updatePagamento = vi.fn();
     const tela = {
       pagamentos: [{ metodo: "pix", valor: 50, recebido: 0, uid: "a" }, { metodo: "pix", valor: 50, recebido: 0, uid: "b" }],
@@ -92,7 +94,10 @@ describe("PainelPagamento, valor de cada parte do pagamento dividido", () => {
     };
     const { container } = render(<PainelPagamento tela={tela} />);
     const campo = container.querySelector(".checkout-view__split-input");
-    fireEvent.change(campo, { target: { value: "33.333" } });
+    fireEvent.change(campo, { target: { value: "33,333" } });
+    expect(Number.isNaN(updatePagamento.mock.lastCall[1].valor)).toBe(true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Use no máximo dois números depois da vírgula. Exemplo: 8,50");
+    fireEvent.change(campo, { target: { value: "33,33" } });
     expect(updatePagamento).toHaveBeenLastCalledWith(0, { valor: 33.33 });
   });
 });
@@ -104,7 +109,8 @@ describe("PainelPagamento, dinheiro rápido", () => {
     const cinquenta = screen.getByRole("button", { name: /50,00/ });
     fireEvent.click(cinquenta);
     expect(cinquenta.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByLabelText(/Valor recebido/)).toHaveValue(50);
+    // O recebido é o campo de dinheiro (rodada 330): texto, com vírgula.
+    expect(screen.getByLabelText(/Valor recebido/)).toHaveValue("50,00");
   });
 
   it("no computador o campo continua digitável e o teclado de toque não aparece", () => {
@@ -120,7 +126,7 @@ describe("PainelPagamento, dinheiro rápido", () => {
       render(<Painel inicial="dinheiro" />);
       expect(screen.getByRole("group", { name: /Teclado numérico/ })).toBeTruthy();
       for (const t of ["4", "5", "0", "0"]) fireEvent.click(screen.getByRole("button", { name: t }));
-      expect(screen.getByLabelText(/Valor recebido/)).toHaveValue(45);
+      expect(screen.getByLabelText(/Valor recebido/)).toHaveValue("45,00");
     } finally {
       window.matchMedia = original;
     }

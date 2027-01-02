@@ -10,6 +10,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { TAMANHO_LOTE, planejarImportacaoClientes, paraPayloadCliente } from "../regras/plano";
+import { SESSAO_MUDOU } from "../regras/sessaoMudou";
 
 export { planejarImportacaoClientes, paraPayloadCliente };
 
@@ -19,15 +20,18 @@ export { planejarImportacaoClientes, paraPayloadCliente };
  * @param {ReturnType<typeof planejarImportacaoClientes>} plano
  * @param {(feitos:number, total:number) => void} [onProgresso]
  * @param {string} [usuario] - vai em criado_por (auditoria simples)
+ * @param {() => boolean} [continuar] - conferido antes de cada gravação: falso
+ *   quando a pessoa saiu e o resto iria com o login de quem entrou depois
  * @returns {Promise<{criados:number, atualizados:number, error:object|null}>}
  */
-export async function aplicarImportacaoClientes(plano, onProgresso, usuario) {
+export async function aplicarImportacaoClientes(plano, onProgresso, usuario, continuar = () => true) {
   const total = plano.criar.length + plano.atualizar.length;
   let feitos = 0;
   let criados = 0;
   let atualizados = 0;
 
   for (let i = 0; i < plano.criar.length; i += TAMANHO_LOTE) {
+    if (!continuar()) return { criados, atualizados, error: SESSAO_MUDOU };
     const lote = plano.criar.slice(i, i + TAMANHO_LOTE).map((item) => paraPayloadCliente(item, usuario));
     const { error } = await supabase.from("clientes").insert(lote);
     if (error) return { criados, atualizados, error };
@@ -37,6 +41,7 @@ export async function aplicarImportacaoClientes(plano, onProgresso, usuario) {
   }
 
   for (const { id, changes } of plano.atualizar) {
+    if (!continuar()) return { criados, atualizados, error: SESSAO_MUDOU };
     const { error } = await supabase
       .from("clientes")
       .update({ ...changes, updated_at: new Date().toISOString() })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fmtComanda } from "./rotuloComanda";
+import { fmtComanda, rotuloNaFrase } from "./rotuloComanda";
 
 describe("fmtComanda", () => {
   it("número puro vira 'Comanda N', mesmo com espaço em volta", () => {
@@ -18,5 +18,12 @@ describe("fmtComanda", () => {
     expect(fmtComanda("")).toBe("");
     expect(fmtComanda(null)).toBeNull();
     expect(fmtComanda(undefined)).toBeUndefined();
+  });
+});
+
+describe("rotuloNaFrase", () => {
+  it("número vira 'Comanda N', e o nome livre ganha 'comanda' na frente", () => {
+    expect(rotuloNaFrase("12")).toBe("Comanda 12");
+    expect(rotuloNaFrase("Balcão")).toBe("comanda Balcão");
   });
 });

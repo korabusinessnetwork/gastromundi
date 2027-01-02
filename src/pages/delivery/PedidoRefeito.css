@@ -1,0 +1,82 @@
+/**
+ * PedidoRefeito: decisão 018 (CSS separado do JSX) + tokens --gm-* (ADR-007).
+ * Classes próprias, sem sobrescrever nada de vitrine.css nem de
+ * SacolaModal.css.
+ */
+
+.pedido-refeito {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.pedido-refeito__linha {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+.pedido-refeito__linha--fora {
+  border-color: color-mix(in srgb, var(--gm-red) 40%, var(--gm-border));
+}
+
+/* O que espera a pessoa chama mais atenção que os recados: é a única parte
+   daqui que pede uma ação. */
+.pedido-refeito__pendentes {
+  padding: 12px;
+  border: 1px solid var(--gm-accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--gm-accent) 8%, transparent);
+}
+.pedido-refeito__titulo {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 800;
+}
+.pedido-refeito__item {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--gm-border);
+}
+.pedido-refeito__nome {
+  margin: 0;
+  font-weight: 800;
+}
+.pedido-refeito__recado {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+  overflow-wrap: anywhere;
+}
+
+.pedido-refeito__acoes {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pedido-refeito__conferir,
+.pedido-refeito__deixar {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  cursor: pointer;
+}
+.pedido-refeito__conferir {
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+}
+.pedido-refeito__deixar {
+  border: 1px solid var(--gm-border);
+  background: transparent;
+  color: var(--gm-text);
+}

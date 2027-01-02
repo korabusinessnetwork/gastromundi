@@ -4,7 +4,7 @@ import { instrucaoGrupo, textoRegra, regraValida } from "@/features/cardapio/dad
 import { resumoDoQueVemNoCombo } from "@/features/cardapio/regras/combos";
 import { useSelecaoDeEscolhas, tetoDoGrupo, unidadesEscolhidas } from "@/features/pdv/hooks/useSelecaoDeEscolhas";
 import { formatarReais as fmtBRL } from "@/lib/dinheiro";
-import { LuX, LuCheck, LuMinus } from "react-icons/lu";
+import { LuX, LuCheck, LuMinus, LuCircleOff } from "react-icons/lu";
 import "./SeletorEscolhas.css";
 
 /**
@@ -20,16 +20,21 @@ import "./SeletorEscolhas.css";
  * cartões grandes de tocar, o que já foi escolhido aparece marcado, o
  * total muda na hora, e o botão de confirmar só habilita quando todas as
  * escolhas obrigatórias foram feitas — o operador não consegue errar.
+ *
+ * O catálogo muda com a janela aberta (rodada 231): a opção que acabou sai da
+ * seleção com o aviso no grupo dela, e `foraDaVenda` é a frase de quando o
+ * próprio item não pode mais ser vendido, que trava o confirmar.
  */
 
-export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], products = [], jaVemCom = [], onConfirmar, onClose }) {
+export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], products = [], jaVemCom = [], foraDaVenda = "", onConfirmar, onClose }) {
   // A seleção e a conta moram no gancho, o mesmo da folha de escolhas do
   // celular (rodada 195): as duas telas não podem divergir na regra.
-  const { gruposResolvidos, selecao, alterar, escolhas, total, podeConfirmar } =
+  const { gruposResolvidos, selecao, avisos, avisoGeral, alterar, escolhas, total, podeConfirmar } =
     useSelecaoDeEscolhas({ grupos, products, precoBase });
+  const liberado = podeConfirmar && !foraDaVenda;
 
   const confirmar = () => {
-    if (!podeConfirmar) return;
+    if (!liberado) return;
     onConfirmar(escolhas);
   };
 
@@ -82,6 +87,12 @@ export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], pr
                   <div className="seletor-escolhas__grupo-regra">
                     {textoRegra(g.regraPreco).titulo}, {textoRegra(g.regraPreco).curto}
                   </div>
+                )}
+
+                {avisos[gi] && (
+                  <p className="seletor-escolhas__acabou" role="alert">
+                    <LuCircleOff size={18} aria-hidden="true" /> <span>{avisos[gi]}</span>
+                  </p>
                 )}
 
                 {g.opcoes.length === 0 ? (
@@ -144,6 +155,17 @@ export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], pr
 
         {/* Rodapé: total + confirmar */}
         <div className="seletor-escolhas__rodape">
+          {foraDaVenda && (
+            <p className="seletor-escolhas__acabou seletor-escolhas__acabou--item" role="alert">
+              <LuCircleOff size={18} aria-hidden="true" /> <span>{foraDaVenda}</span>
+            </p>
+          )}
+          {/* Sem `alert`: o do grupo já foi lido em voz alta. */}
+          {avisoGeral && !foraDaVenda && (
+            <p className="seletor-escolhas__acabou seletor-escolhas__acabou--item">
+              <LuCircleOff size={18} aria-hidden="true" /> <span>{avisoGeral}</span>
+            </p>
+          )}
           <div className="seletor-escolhas__total">
             <span className="seletor-escolhas__total-label">Total</span>
             <span className="seletor-escolhas__total-valor">{fmtBRL(total)}</span>
@@ -151,10 +173,10 @@ export default function SeletorEscolhas({ titulo, precoBase = 0, grupos = [], pr
           <button
             type="button"
             onClick={confirmar}
-            disabled={!podeConfirmar}
+            disabled={!liberado}
             className="seletor-escolhas__confirmar"
           >
-            {podeConfirmar ? "Adicionar ao pedido" : "Faça as escolhas obrigatórias"}
+            {foraDaVenda ? "Fora da venda" : podeConfirmar ? "Adicionar ao pedido" : "Faça as escolhas obrigatórias"}
           </button>
         </div>
       </div>

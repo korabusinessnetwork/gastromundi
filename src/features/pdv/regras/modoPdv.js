@@ -14,6 +14,20 @@ export function modoPdvValido(valor) {
   return MODOS_PDV.includes(valor) ? valor : MODO_PDV_PADRAO;
 }
 
+/**
+ * O estabelecimento já respondeu como atende? Só a escolha gravada conta: o
+ * padrão vale para operar, mas não é resposta (Primeiros passos, rodada 234).
+ */
+export function modoPdvFoiEscolhido(valor) {
+  return MODOS_PDV.includes(valor);
+}
+
+/** Os modos como a tela os mostra, em Configurações e nos Primeiros passos. */
+export const ATENDIMENTOS = [
+  { id: "salao",  nome: "Salão, com mesa",  ajuda: "Pede a mesa ao abrir a comanda. Em destaque: Lançar pedido, que manda para a cozinha." },
+  { id: "balcao", nome: "Balcão, sem mesa", ajuda: "A mesa é opcional. Em destaque: Finalizar comanda, que cobra na hora." },
+];
+
 export const PERCENTUAL_TAXA_PADRAO = 10;
 export const PERCENTUAL_TAXA_MAXIMO = 30;
 

@@ -1,0 +1,8 @@
+/* A página rola por dentro, como as outras telas do computador. A margem é a mesma da
+   Gestão, de onde os manuais vieram, e encolhe na janela estreita. */
+.pagina-dos-manuais {
+  flex: 1;
+  overflow-y: auto;
+  padding: clamp(16px, 2vw, 32px);
+  background: var(--gm-bg);
+}

@@ -1,0 +1,10 @@
+/* A escolha e a observação do item já lançado, como no carrinho do celular. */
+.detalhes-na-comanda {
+  display: block;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+  overflow-wrap: anywhere;
+}

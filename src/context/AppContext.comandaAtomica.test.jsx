@@ -46,7 +46,8 @@ vi.mock("@/features/jarvas/dados/jarvas", () => ({
 }));
 vi.mock("@/features/jarvas/dados/jarvasEngine", () => ({ executarAnaliseJarvas: vi.fn() }));
 vi.mock("@/features/auditoria/dados/logger", () => ({ logAction: vi.fn() }));
-vi.mock("@/lib/observabilidade", () => ({
+vi.mock("@/lib/observabilidade", async (original) => ({
+  ...(await original()),
   reportarFalha: vi.fn(),
   reportarInconsistencia: vi.fn(),
   setTenantObservabilidade: vi.fn(),

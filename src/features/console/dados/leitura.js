@@ -8,7 +8,8 @@ import { supabase } from "@/lib/supabase";
  * estabelecimento. Só quem tem papel 'plataforma' (tenant_id NULL) chega
  * aqui (rota protegida por ConsoleRoute) — e a autorização REAL vive no
  * banco: as leituras dependem do ramo `OR is_super_admin()` das policies
- * de `tenants` (Leva 4, 20260726) e a escrita passa pela Edge Function
+ * de `tenants` (Leva 4, 20260726), que confere o cargo no token e o cadastro
+ * ativo na hora (20270314), e a escrita passa pela Edge Function
  * `provisionar-estabelecimento`, que reconfirma o papel. O front aqui é
  * só a casca; nenhuma decisão de acesso é tomada no cliente.
  */
@@ -40,6 +41,28 @@ export async function listarEstabelecimentos() {
     return { data: data ?? [], error: null };
   } catch (err) {
     return { data: [], error: { message: err?.message ?? "Falha ao listar estabelecimentos." } };
+  }
+}
+
+/**
+ * O banco ainda considera quem está logado super-admin? Para a tela saber se a
+ * lista vazia é base vazia ou acesso desligado: quando a pessoa perde o acesso, a
+ * regra de `tenants` esconde as linhas sem dar erro (rodada 260).
+ *
+ * O token vai preso no pedido. Sem sessão valendo, o supabase-js perguntaria como
+ * visitante, e o "não" da visitante não quer dizer que alguém desligou a pessoa.
+ *
+ * @returns {Promise<boolean|null>} `null` é "não deu para saber" (sem sessão ou sem
+ *   internet), e nunca vira acusação de desligamento
+ */
+export async function conferirAcessoAoConsole() {
+  try {
+    const token = (await supabase.auth.getSession()).data?.session?.access_token;
+    if (!token) return null;
+    const { data, error } = await supabase.rpc("is_super_admin").setHeader("Authorization", `Bearer ${token}`);
+    return !error && typeof data === "boolean" ? data : null;
+  } catch {
+    return null;
   }
 }
 

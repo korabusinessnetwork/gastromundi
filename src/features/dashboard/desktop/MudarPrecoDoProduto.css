@@ -1,0 +1,65 @@
+/* O preço novo, dentro da linha do produto (rodada 322). */
+.mudar-preco {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+}
+
+.mudar-preco__campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+.mudar-preco__campo > input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-input-border);
+  background: var(--gm-input-bg);
+  color: var(--gm-text);
+  font: inherit;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  box-sizing: border-box;
+}
+
+.mudar-preco__resumo {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  font-variant-numeric: tabular-nums;
+}
+
+.mudar-preco__resumo > span {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.mudar-preco__confirmar {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mudar-preco__confirmar:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 620px) {
+  .mudar-preco { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+}

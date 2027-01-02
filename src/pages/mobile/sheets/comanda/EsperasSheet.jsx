@@ -1,5 +1,10 @@
-import { LuPause, LuLock, LuTrash2, LuSend, LuInbox } from "react-icons/lu";
+import { LuPause, LuLock, LuTrash2, LuSend, LuInbox, LuSmartphone, LuTriangleAlert } from "react-icons/lu";
+import { rotuloNaFrase } from "@/features/comandas/regras/rotuloComanda";
+import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import { fmtComanda, fmtDinheiro } from "@/pages/mobile/fmt";
+import AvisoDoCardapio from "@/pages/mobile/sheets/lancamento/AvisoDoCardapio";
+import { useToqueRepetido } from "@/features/contaPedida/hooks/useToqueRepetido";
+import EsperaParada from "./EsperaParada";
 import "./EsperasSheet.css";
 
 /**
@@ -10,9 +15,20 @@ import "./EsperasSheet.css";
  * resumo pronto (`resumo`); aqui só existe layout e callbacks de clique.
  * Fecha ao tocar no backdrop — sem "X" extra, pra não duplicar affordance
  * (o toque fora já é o gesto universal de fechar folha inferior).
+ *
+ * Rodada 315: embaixo de cada pedido, a linha fixa de quando ele pode já ter sido
+ * lançado pela página do Wi-Fi do caixa (`aviso`) e o que mudou no cardápio com ele
+ * em espera (`mudancas`), com o botão de tirar o que não pode ir (`onTirar(id)`) e, no que travou porque a escolha acabou, o
+ * de montar de novo (`onMontar(id, mudanca)`, rodada 350).
+ *
+ * Rodada 348: a que voltou porque a comanda fechou em outro aparelho (`parada`) não vai no envio em lote, e a linha dela
+ * traz a frase e os dois caminhos (`EsperaParada`). O toque que já ia sair quando a frase aparece não vale como lido.
+ * Enquanto o banco responde de quem é a comanda (`parada.andamento`), nada que mudaria o pedido funciona na linha dela.
  */
-function LinhaEspera({ espera, onRemover }) {
-  const { id, nome, itensTexto, total, erro } = espera;
+function LinhaEspera({ espera, onRemover, onTirar, onMontar, onPor, onTrocar, verTroca, enviando, umaPorVez }) {
+  const { id, nome, itensTexto, total, erro, aviso, mudancas = [], parada = null } = espera;
+  const acabouDeAparecer = useToqueRepetido(parada ? `${erro}${parada.botao}` : null);
+  const indo = enviando || Boolean(parada?.andamento);
 
   return (
     <li
@@ -23,7 +39,7 @@ function LinhaEspera({ espera, onRemover }) {
       <div className="esperas-sheet__info">
         <span className="esperas-sheet__nome">{fmtComanda(nome)}</span>
         <span className="esperas-sheet__itens">{itensTexto}</span>
-        {erro ? (
+        {erro && !parada ? (
           <span className="esperas-sheet__erro">
             <LuLock aria-hidden="true" />
             {erro}
@@ -37,15 +53,53 @@ function LinhaEspera({ espera, onRemover }) {
           type="button"
           className="esperas-sheet__remover"
           onClick={() => onRemover(id)}
+          // O envio já está com a lista do toque: apagar agora tiraria o pedido da tela,
+          // e ele iria para a cozinha assim mesmo (integração da rodada 315).
+          disabled={indo}
           aria-label={`Remover ${fmtComanda(nome)} da fila de espera`}
         >
           <LuTrash2 aria-hidden="true" />
         </button>
       </div>
+
+      {parada ? (
+        <EsperaParada
+          nome={nome}
+          frase={erro}
+          botao={parada.botao}
+          deOutro={parada.deOutro}
+          andamento={parada.andamento}
+          desligado={indo}
+          umaPorVez={umaPorVez}
+          onPor={() => { if (!acabouDeAparecer()) onPor(id); }}
+          onTrocar={(para) => onTrocar(id, para)}
+          verTroca={(para) => verTroca(id, para)}
+        />
+      ) : null}
+
+      {aviso || mudancas.length > 0 ? (
+        <div className="esperas-sheet__avisos">
+          <AvisoFixo texto={aviso} />
+          <AvisoDoCardapio
+            mudancas={mudancas}
+            onTirar={() => onTirar(id)}
+            onMontar={(mudanca) => onMontar(id, mudanca)}
+            deQual={`da ${rotuloNaFrase(nome)}`}
+            desligado={indo}
+          />
+        </div>
+      ) : null}
     </li>
   );
 }
 
+/**
+ * `guardado` (rodada 281): `{ ok, texto }`, a linha que diz se as esperas estão
+ * guardadas no celular ou se não deu para guardar. Sem ela, nada aparece.
+ *
+ * `conferindo` (rodada 315): o cardápio ainda está chegando, e o envio espera ele ser
+ * conferido.
+ */
 export default function EsperasSheet({
   aberto,
   esperas,
@@ -53,9 +107,19 @@ export default function EsperasSheet({
   onFechar,
   onRemover,
   onEnviarTodos,
+  onTirar,
+  onMontar,
+  onPor,
+  onTrocar,
+  verTroca,
   enviando,
+  conferindo = false,
+  guardado = null,
 }) {
   const vazio = !esperas || esperas.length === 0;
+  const noLote = vazio ? 0 : esperas.filter((e) => !e.parada).length;
+  // Um pedido por vez: enquanto o de uma parada está a caminho, o das outras e o lote esperam.
+  const umaIndo = !vazio && esperas.some((e) => e.parada?.andamento);
 
   return (
     <div
@@ -84,6 +148,14 @@ export default function EsperasSheet({
             Pedidos em espera
           </h2>
           <span className="esperas-sheet__resumo">{resumo}</span>
+          {guardado && !vazio ? (
+            <span
+              className={`esperas-sheet__guardado${guardado.ok ? "" : " esperas-sheet__guardado--falhou"}`}
+            >
+              {guardado.ok ? <LuSmartphone aria-hidden="true" /> : <LuTriangleAlert aria-hidden="true" />}
+              {guardado.texto}
+            </span>
+          ) : null}
         </header>
 
         {vazio ? (
@@ -103,22 +175,29 @@ export default function EsperasSheet({
                 key={espera.id}
                 espera={espera}
                 onRemover={onRemover}
+                onTirar={onTirar}
+                onMontar={onMontar}
+                onPor={onPor}
+                onTrocar={onTrocar}
+                verTroca={verTroca}
+                enviando={enviando}
+                umaPorVez={umaIndo}
               />
             ))}
           </ul>
         )}
 
-        {vazio ? null : (
+        {noLote === 0 ? null : (
           <footer className="esperas-sheet__footer">
             <button
               type="button"
               className="esperas-sheet__enviar"
               onClick={onEnviarTodos}
-              disabled={enviando}
-              aria-busy={enviando}
+              disabled={enviando || conferindo || umaIndo}
+              aria-busy={enviando || conferindo}
             >
               <LuSend aria-hidden="true" />
-              {enviando ? "Enviando…" : `Enviar todos (${esperas.length})`}
+              {enviando ? "Enviando…" : conferindo ? "Conferindo o cardápio…" : `Enviar todos (${noLote})`}
             </button>
           </footer>
         )}

@@ -133,8 +133,9 @@ describe("PDVView, transferência de itens", () => {
     expect(mudancasOrigem.items).toEqual([CERVEJA_CANCELADA]);
     expect(mudancasOrigem.total).toBe(0);
 
-    // Sem item ativo restante, a origem é encerrada.
-    expect(removePending).toHaveBeenCalledWith("ORIGEM");
+    // Sem item ativo restante, a origem é encerrada, levando só o que o caixa conhecia dela: o que o celular
+    // lançou ou transferiu para ela sem ele ver fica na comanda (rodada 342, ajuste 1 da revisão).
+    expect(removePending).toHaveBeenCalledWith("ORIGEM", { linhas: [CERVEJA_CANCELADA], transferencia: expect.objectContaining({ papel: "vazia" }) });
   });
 
   it("a linha que entra no destino ganha uid próprio: a cerveja já cancelada lá com o mesmo uid não fica repetida", async () => {
@@ -157,6 +158,73 @@ describe("PDVView, transferência de itens", () => {
     expect(mudancasDestino.items[1]).toEqual({ ...naOrigem, uid: expect.any(String) });
     expect(mudancasDestino.items[1].uid).not.toBe("i9");
     expect(mudancasDestino.total).toBe(16.1);
+  });
+
+  // Rodada 340: a linha do pedido que o cliente mandou pela mesa e a do que a equipe acrescentou são do
+  // mesmo produto. Juntas no destino, a observação de uma valeria para as duas, ou sumiria, com a marca.
+  describe("a linha do pedido da mesa e a da pessoa não se juntam no destino", () => {
+    const DO_CLIENTE = { uid: "m1", id: 1, name: "Cerveja", price: 16.1, qty: 2, obs: ["sem gelo"], pedidoDaMesa: "ped1" };
+    const DA_PESSOA = { uid: "p1", id: 1, name: "Cerveja", price: 16.1, qty: 1 };
+    const noDestino = async (naOrigem, jaLa) => {
+      montar([origemCom([...naOrigem, BATATA]), destinoCom(jaLa)]);
+      abrirModalDeTransferencia();
+      naOrigem.forEach((_, n) => fireEvent.click(botoesTodos()[n]));
+      fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
+      await confirmar();
+      return updatePending.mock.calls[0][1].items.map((i) => [i.qty, i.obs, i.pedidoDaMesa]);
+    };
+
+    it("transferidas as duas, chegam as duas", async () => {
+      expect(await noDestino([DO_CLIENTE, DA_PESSOA], [])).toEqual([[2, ["sem gelo"], "ped1"], [1, undefined, undefined]]);
+    });
+
+    it("a do cliente não some dentro da que já estava lá, e a da pessoa não entra na dele", async () => {
+      expect(await noDestino([DO_CLIENTE], [CERVEJA_ATIVA])).toEqual([[1, undefined, undefined], [2, ["sem gelo"], "ped1"]]);
+    });
+
+    it("a da pessoa soma na que já estava lá sem a marca, e o resto do mesmo pedido, na dele", async () => {
+      expect(await noDestino([DO_CLIENTE, DA_PESSOA], [CERVEJA_ATIVA, { ...DO_CLIENTE, uid: "m0", qty: 1 }])).toEqual([[2, undefined, undefined], [3, ["sem gelo"], "ped1"]]);
+    });
+  });
+
+  // TD118 (rodada 342): o Pão "sem glúten" entrava na linha do Pão que já estava lá, e a observação sumia.
+  describe("a linha com outra observação não se junta no destino", () => {
+    const PAO = { uid: "o1", id: 5, name: "Pão", price: 9.1, qty: 2 };
+    const NO_DESTINO = { ...PAO, uid: "d1", qty: 1 };
+    const transferirTudo = async (naOrigem, jaLa) => {
+      montar([origemCom([naOrigem, BATATA]), destinoCom([jaLa], jaLa.price)]);
+      abrirModalDeTransferencia();
+      fireEvent.click(botoesTodos()[0]);
+      fireEvent.click(screen.getByRole("button", { name: /Comanda 8/ }));
+      await confirmar();
+      return updatePending.mock.calls.map(([, mudancas]) => mudancas);
+    };
+
+    it.each([
+      ["a que chega tem alergia escrita", { ...PAO, obs: ["sem glúten"] }, NO_DESTINO],
+      ["a que já estava tem, e a que chega não", PAO, { ...NO_DESTINO, obs: ["sem glúten"] }],
+      ["as duas têm, e são diferentes", { ...PAO, obs: ["sem glúten"] }, { ...NO_DESTINO, obs: ["sem queijo"] }],
+    ])("%s", async (_caso, naOrigem, jaLa) => {
+      const [destino, origem] = await transferirTudo(naOrigem, jaLa);
+      // A que já estava não muda, e a que chega fica separada, com a observação dela.
+      expect(destino.items).toEqual([jaLa, { ...naOrigem, uid: expect.any(String) }]);
+      // O valor das duas comandas é o de antes.
+      expect(destino.total).toBe(27.3);
+      expect(origem.total).toBe(20);
+    });
+
+    it("com a mesma observação continua numa linha só", async () => {
+      const [destino] = await transferirTudo({ ...PAO, obs: ["sem glúten"] }, { ...NO_DESTINO, obs: ["sem glúten"] });
+      expect(destino.items).toEqual([{ ...NO_DESTINO, obs: ["sem glúten"], qty: 3 }]);
+      expect(destino.total).toBe(27.3);
+    });
+
+    // A junção é uma regra só, com a do banco: juntar dois preços trocava o valor da conta.
+    it("a que tem outro preço fica separada, e o valor das duas comandas não muda", async () => {
+      const [destino] = await transferirTudo(PAO, { ...NO_DESTINO, price: 8 });
+      expect(destino.items.map((i) => [i.qty, i.price])).toEqual([[1, 8], [2, 9.1]]);
+      expect(destino.total).toBe(26.2);
+    });
   });
 
   it("para comanda nova, a linha também ganha uid próprio", async () => {

@@ -7,6 +7,7 @@
 .impressao-kora__estado { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 600; color: var(--gm-text); }
 .impressao-kora__estado--ok { color: var(--gm-green); }
 .impressao-kora__estado--alerta { color: var(--gm-warn); }
+.impressao-kora__icone-alerta { flex-shrink: 0; }
 .impressao-kora__acoes { display: flex; flex-wrap: wrap; gap: 8px; }
 .impressao-kora__btn { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--gm-border); background: var(--gm-surface); color: var(--gm-text); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
 .impressao-kora__btn:disabled { opacity: 0.5; cursor: not-allowed; }

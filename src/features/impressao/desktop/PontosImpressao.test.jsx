@@ -8,13 +8,14 @@ vi.mock("@/context/AppContext", async () => {
   return { ...ganchosDoMock, AppProvider: ({ children }) => children };
 });
 
-let configNoBanco = {};
-const buscarConfigImpressaoMock = vi.fn(() => Promise.resolve({ data: configNoBanco, error: null }));
-const salvarConfigImpressaoMock = vi.fn(() => Promise.resolve({ error: null }));
-vi.mock("@/features/impressao/dados/impressao", () => ({
-  buscarConfigImpressao: (...args) => buscarConfigImpressaoMock(...args),
-  salvarConfigImpressao: (...args) => salvarConfigImpressaoMock(...args),
-}));
+// Rodada 254: a tela relê antes de gravar, então o teste olha o que ficou no banco.
+const { mockSupabase } = vi.hoisted(() => ({ mockSupabase: { current: null } }));
+vi.mock("@/lib/supabase", async () => {
+  const { createMockSupabase } = await import("@/test/mockSupabase");
+  mockSupabase.current = createMockSupabase();
+  return { supabase: mockSupabase.current };
+});
+let banco;
 
 // A Ponte não roda no ambiente de teste — o módulo precisa existir para o
 // import resolver, e cada teste decide o que ela responde.
@@ -25,6 +26,7 @@ vi.mock("@/features/ponte/dados/ponte", () => ({
 }));
 
 import { setAppMock } from "@/test/mockApp";
+import { instalarBancoDaConfig } from "@/test/bancoDaConfig";
 import PontosImpressao from "./PontosImpressao";
 
 const DOIS_PONTOS_SALVOS = [
@@ -34,7 +36,8 @@ const DOIS_PONTOS_SALVOS = [
 
 beforeEach(() => {
   vi.clearAllMocks();
-  configNoBanco = {};
+  mockSupabase.current.reset();
+  banco = instalarBancoDaConfig(mockSupabase.current);
   respostaImpressoras = { data: { impressoras: [] }, error: null };
   setAppMock({
     products: [
@@ -51,7 +54,7 @@ async function renderizarPronto() {
 
 describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
   it("não avisa quando todos os pontos exibidos já estão salvos", async () => {
-    configNoBanco = { pontosImpressao: DOIS_PONTOS_SALVOS };
+    banco.t1.config_impressao = { pontosImpressao: DOIS_PONTOS_SALVOS };
     await renderizarPronto();
 
     // A seção de roteamento está de pé (2 pontos), mas nada está pendente.
@@ -65,7 +68,7 @@ describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
     // resolve de volta na leitura mesmo sem estar gravado, então não é
     // pendência. Um segundo ponto é preciso só pra seção de roteamento
     // aparecer — e esse sim tem que ser o único apontado.
-    configNoBanco = { perfilImpressora: { impressora: { tipo: "windows", nome: "EPSON" } } };
+    banco.t1.config_impressao = { perfilImpressora: { impressora: { tipo: "windows", nome: "EPSON" } } };
     await renderizarPronto();
 
     await userEvent.click(screen.getByRole("button", { name: /adicionar ponto/i }));
@@ -75,7 +78,7 @@ describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
   });
 
   it("avisa, com o nome do ponto, ao rotear para um ponto recém-criado e não salvo", async () => {
-    configNoBanco = { pontosImpressao: DOIS_PONTOS_SALVOS };
+    banco.t1.config_impressao = { pontosImpressao: DOIS_PONTOS_SALVOS };
     await renderizarPronto();
 
     await userEvent.click(screen.getByRole("button", { name: /adicionar ponto/i }));
@@ -85,7 +88,7 @@ describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
   });
 
   it("some com o aviso depois que a seção de pontos é salva", async () => {
-    configNoBanco = { pontosImpressao: DOIS_PONTOS_SALVOS };
+    banco.t1.config_impressao = { pontosImpressao: DOIS_PONTOS_SALVOS };
     await renderizarPronto();
 
     await userEvent.click(screen.getByRole("button", { name: /adicionar ponto/i }));
@@ -96,12 +99,12 @@ describe("PontosImpressao, aviso de ponto ainda não salvo", () => {
     await userEvent.click(salvarPontos);
 
     await waitFor(() => expect(screen.queryByText(/ainda não foi salvo/i)).not.toBeInTheDocument());
-    expect(salvarConfigImpressaoMock).toHaveBeenCalledTimes(1);
-    expect(salvarConfigImpressaoMock.mock.calls[0][0].pontosImpressao).toHaveLength(3);
+    expect(banco.gravacoes).toBe(1);
+    expect(banco.t1.config_impressao.pontosImpressao).toHaveLength(3);
   });
 
   it("lista os nomes no plural quando há mais de um ponto pendente", async () => {
-    configNoBanco = { pontosImpressao: DOIS_PONTOS_SALVOS };
+    banco.t1.config_impressao = { pontosImpressao: DOIS_PONTOS_SALVOS };
     await renderizarPronto();
 
     const adicionar = screen.getByRole("button", { name: /adicionar ponto/i });

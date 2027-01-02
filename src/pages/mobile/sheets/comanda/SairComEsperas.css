@@ -1,0 +1,154 @@
+/**
+ * SairComEsperas.css, a pergunta de sair com pedidos em espera (rodada 281).
+ * Decisão 018: CSS separado do JSX. Só tokens --gm, --fs, --lh e --tap-min
+ * (ADR-007), para seguir o tema de cada estabelecimento (decisão 017).
+ * Translucidez via color-mix(). Mesmo desenho de folha inferior das outras
+ * folhas do /palm, por cima de todas elas (inclusive do aviso de caixa fechado).
+ */
+
+.sair-com-esperas {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sair-com-esperas__fundo {
+  position: absolute;
+  inset: 0;
+  border: none;
+  margin: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--gm-bg) 78%, transparent);
+  cursor: pointer;
+}
+
+.sair-com-esperas__painel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  padding: 1.25rem 1.25rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px 20px 0 0;
+  background: var(--gm-card);
+  border: 1px solid var(--gm-border);
+  border-bottom: none;
+  box-shadow: 0 -8px 30px color-mix(in srgb, var(--gm-bg) 55%, transparent);
+  font-family: var(--gm-font-texto);
+  color: var(--gm-text);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sair-com-esperas__painel {
+    animation: sair-com-esperas-sobe 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+@keyframes sair-com-esperas-sobe {
+  from { transform: translateY(30%); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+.sair-com-esperas__icone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-warn) 16%, transparent);
+  color: var(--gm-warn);
+  font-size: var(--fs-xl);
+}
+
+.sair-com-esperas__titulo {
+  margin: 0.75rem 0 0.375rem;
+  font-family: var(--gm-font-titulo, var(--gm-font-texto));
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 700;
+  color: var(--gm-text);
+}
+
+.sair-com-esperas__texto {
+  margin: 0 0 1.125rem;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  color: var(--gm-muted);
+}
+
+/* Sem guardar no celular, a frase é de perda: precisa ser lida. */
+.sair-com-esperas__texto--perde {
+  color: var(--gm-red);
+  font-weight: 600;
+}
+
+/* A ação segura é a mais visível. Texto claro sobre a cor da marca, como o
+   botão principal da Guarda e da folha de esperas. */
+.sair-com-esperas__revisar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: calc(var(--tap-min) + 8px);
+  margin-bottom: 0.625rem;
+  padding: 0 1rem;
+  border: none;
+  border-radius: 14px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sair-com-esperas__acoes {
+  display: flex;
+  gap: 0.625rem;
+}
+
+.sair-com-esperas__cancelar,
+.sair-com-esperas__sair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  flex: 1;
+  min-height: var(--tap-min);
+  padding: 0 1rem;
+  border: 1px solid var(--gm-border);
+  border-radius: 12px;
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sair-com-esperas__sair--perde {
+  border-color: var(--gm-red);
+  color: var(--gm-red);
+}
+
+.sair-com-esperas__revisar:focus-visible,
+.sair-com-esperas__cancelar:focus-visible,
+.sair-com-esperas__sair:focus-visible {
+  outline: 2px solid var(--gm-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sair-com-esperas__revisar:active,
+  .sair-com-esperas__cancelar:active,
+  .sair-com-esperas__sair:active {
+    transform: scale(0.98);
+  }
+}

@@ -47,7 +47,7 @@ describe("itensDeEstoqueDoDelivery", () => {
     ]);
   });
 
-  it("combo sem principal fica sem id e baixa só pelas escolhas", () => {
+  it("combo sem principal fica sem id, com as escolhas", () => {
     const [item] = itensDeEstoqueDoDelivery([MONTE_SEU]);
     expect(item.id).toBeNull();
     expect(item.combo.escolhas).toEqual([{ produtoId: 105, nome: "Coca", qtd: 1 }]);
@@ -81,6 +81,20 @@ describe("baixasDaVendaDelivery (a mesma conta do PDV)", () => {
   it("subproduto só baixa quando controla estoque, vezes a quantidade do combo", () => {
     const { subprodutos } = baixasDaVendaDelivery([{ ...COMBO, qtd: 2 }]);
     expect(subprodutos).toEqual([{ subprodutoId: "s1", nome: "Batata", qtd: 4 }]);
+  });
+
+  // Rodada 331 (TD088): o combo sem principal baixava só as escolhas; os
+  // outros produtos fixos dele ficavam de fora, no PDV e no delivery.
+  it("combo sem principal baixa os outros produtos fixos, as escolhas e os subprodutos, sem repetir", () => {
+    const semPrincipal = {
+      ...MONTE_SEU, qtd: 2,
+      produtos: [{ produto_id: 102, nome: "Refrigerante", quantidade: 1 }, { produto_id: 106, nome: "Batata", quantidade: 2 }],
+      subprodutos: [{ subproduto_id: "s1", nome: "Molho", quantidade: 1, controla_estoque: true }],
+      escolhas: [{ produto_id: 102, nome: "Refrigerante", qtd: 1 }],
+    };
+    const { produtos, subprodutos } = baixasDaVendaDelivery([semPrincipal]);
+    expect(produtos).toEqual({ 102: 4, 106: 4 });
+    expect(subprodutos).toEqual([{ subprodutoId: "s1", nome: "Molho", qtd: 2 }]);
   });
 
   it("venda sem lista (a segunda chamada, que já existia) não baixa nada", () => {

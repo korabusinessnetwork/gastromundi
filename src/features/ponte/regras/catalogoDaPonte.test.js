@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { produtosParaPonte, gruposParaPonte } from "./catalogoDaPonte";
+import { validarPedido } from "../../../../ponte/lib/pedidos.js";
+import { resolverOpcoes } from "../../../../ponte/lib/escolhas.js";
 
 // TD034, item 2. O caixa mandava para a Ponte o produto com todas as colunas e
 // o grupo de escolha com todos os campos, contra o teto de 1 MB do corpo na
@@ -79,5 +81,34 @@ describe("gruposParaPonte", () => {
   it("mapa vazio ou estranho vira mapa vazio, e entrada que não é grupo fica de fora", () => {
     expect(gruposParaPonte(null)).toEqual({});
     expect(gruposParaPonte({ 1: "lixo", 2: [null, grupo] })).toEqual({ 1: [], 2: [expect.objectContaining({ id: "g1" })] });
+  });
+});
+
+// Ajuste 1 da rodada 231: a página do Wi-Fi do caixa é o celular do garçom
+// quando falta internet. O catálogo ia sem o aviso da cozinha, e ela vendia o
+// prato que o caixa mostrava travado. Conferido com a Ponte de verdade.
+describe("prato que a cozinha avisou que acabou, na página do Wi-Fi do caixa", () => {
+  const aviso = { id: "a1", acabou_por: "Bea", acabou_em: "2026-12-22T22:00:00Z", volta_em: null };
+  const produto = (id, name, category, acabou) => ({ ...linhaDoBanco(id), name, category, price: 12, ...(acabou ? { acabou: aviso } : {}) });
+  const PIZZA = produto(1, "Pizza grande", "Pizzas");
+  const daLista = { id: "g1", nome: "Sabor", minimo: 1, maximo: 1, origem: "lista", categoria: null, regraPreco: "maior", ordem: 0, itens: [{ id: "i1", produtoId: 2, preco: 0, ativo: true }, { id: "i2", produtoId: 3, preco: 0, ativo: true }] };
+  const daCategoria = { ...daLista, id: "g2", origem: "categoria", categoria: "Sabores", itens: [] };
+  const lancar = (products, grupos, items) =>
+    validarPedido({ comanda: "5", items }, { catalogo: produtosParaPonte(products), grupos: gruposParaPonte(grupos) });
+
+  it("a Ponte não vende o prato, e volta a vender depois do Voltou", () => {
+    const pedido = [{ id: 7, name: "Batata frita", price: 12, qty: 1 }];
+    const fora = lancar([PIZZA, produto(7, "Batata frita", "Porções", true)], {}, pedido);
+    expect(fora).toEqual({ ok: false, erro: "O item \"Batata frita\" não está no cardápio. Atualize a lista e tente de novo." });
+    expect(lancar([PIZZA, produto(7, "Batata frita", "Porções")], {}, pedido).ok).toBe(true);
+  });
+
+  it.each([["de lista", daLista], ["de categoria", daCategoria]])("a opção que acabou some do grupo %s, e as outras ficam", (_tipo, grupo) => {
+    const products = [PIZZA, produto(2, "Calabresa", "Sabores", true), produto(3, "Portuguesa", "Sabores")];
+    const [enviado] = gruposParaPonte({ 1: [grupo] })[1];
+    expect(resolverOpcoes(enviado, produtosParaPonte(products)).map((o) => o.nome)).toEqual(["Portuguesa"]);
+    const com = (produtoId) => [{ id: 1, name: "Pizza grande", price: 0, qty: 1, escolhas: [{ grupoId: grupo.id, produtoId, qtd: 1 }] }];
+    expect(lancar(products, { 1: [grupo] }, com(2)).ok).toBe(false);
+    expect(lancar(products, { 1: [grupo] }, com(3)).ok).toBe(true);
   });
 });

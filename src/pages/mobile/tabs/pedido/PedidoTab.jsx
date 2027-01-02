@@ -12,6 +12,13 @@
  * lançaria o produto que pede escolha sem perguntar nada. Com a carga falhando
  * e as opções guardadas no aparelho ("copia"), o cardápio fica liberado e uma
  * linha discreta diz que valem as guardadas.
+ *
+ * O prato que a cozinha avisou que acabou (`produto.acabou`, rodada 231) fica
+ * na grade, travado, com quem avisou e a hora no lugar do preço: sumindo, o
+ * garçom procuraria o prato sem saber o que responder à mesa.
+ *
+ * `avisoDoCardapio` (rodada 315): a linha fixa, em cima da barra de espera e do
+ * carrinho, de quando algo do pedido mudou no cardápio.
  */
 import {
   LuLogOut,
@@ -24,6 +31,8 @@ import {
   LuCloudOff,
 } from "react-icons/lu";
 import { fmtDinheiro } from "@/pages/mobile/fmt";
+import { quemAvisou } from "@/features/cardapio/regras/acabou";
+import AvisoFixo from "@/pages/mobile/chrome/AvisoFixo";
 import "./PedidoTab.css";
 
 export default function PedidoTab({
@@ -44,6 +53,7 @@ export default function PedidoTab({
   cargaOpcoes = "ok",
   onTentarOpcoes,
   temEscolhas = () => false,
+  avisoDoCardapio,
 }) {
   const carrinhoVazio = !carrinhoQtd;
   const travado = cargaOpcoes !== "ok" && cargaOpcoes !== "copia";
@@ -151,26 +161,29 @@ export default function PedidoTab({
                 <button
                   key={produto.id}
                   type="button"
-                  className={
-                    qtd > 0
-                      ? "pedido-tab__card pedido-tab__card--ativo"
-                      : "pedido-tab__card"
-                  }
+                  className={`pedido-tab__card${qtd > 0 ? " pedido-tab__card--ativo" : ""}${produto.acabou ? " pedido-tab__card--acabou" : ""}`}
                   onClick={() => onAddProduto(produto)}
-                  disabled={travado}
+                  disabled={travado || Boolean(produto.acabou)}
                 >
                   {qtd > 0 ? (
                     <span className="pedido-tab__card-badge">{qtd}</span>
                   ) : null}
                   <span className="pedido-tab__card-nome">{produto.name}</span>
-                  <span className="pedido-tab__card-preco">
-                    {/* Mesmo sinal do PDV do computador: o toque vai perguntar
-                        a escolha, e o preço final depende dela. */}
-                    {temEscolhas(produto) ? (
-                      <span className="pedido-tab__card-apartir">a partir de </span>
-                    ) : null}
-                    {fmtDinheiro(produto.price)}
-                  </span>
+                  {produto.acabou ? (
+                    <>
+                      <span className="pedido-tab__card-acabou">Acabou</span>
+                      <span className="pedido-tab__card-quem">{quemAvisou(produto.acabou)}</span>
+                    </>
+                  ) : (
+                    <span className="pedido-tab__card-preco">
+                      {/* Mesmo sinal do PDV do computador: o toque vai perguntar
+                          a escolha, e o preço final depende dela. */}
+                      {temEscolhas(produto) ? (
+                        <span className="pedido-tab__card-apartir">a partir de </span>
+                      ) : null}
+                      {fmtDinheiro(produto.price)}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -179,6 +192,8 @@ export default function PedidoTab({
       </div>
 
       <div className="pedido-tab__rodape">
+        <AvisoFixo texto={avisoDoCardapio} />
+
         {barraEsperas ? (
           <button
             type="button"

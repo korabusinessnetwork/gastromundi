@@ -196,6 +196,27 @@ describe("mapearVendaParaLinhas", () => {
     expect(itens[0].qtd).toBeCloseTo(0.5, 5);
     expect(pagamentos[0].valor).toBeCloseTo(22.95, 5);
   });
+
+  // Ajuste da rodada 291. O banco passou a recusar valor e quantidade que não são
+  // número (20270411), e venda paga não pode ser recusada. O item vem da comanda, que
+  // é texto do banco: uma quantidade "NaN" gravada nela pela API saía daqui crua.
+  const NAO_SAO_NUMERO = ["NaN", "Infinity", "-Infinity", "1e400", "9e131071", "abc", NaN, Infinity, -Infinity, {}];
+
+  it.each(NAO_SAO_NUMERO)("nenhum valor nem quantidade sai do app sem ser número: %s", (lixo) => {
+    const linhas = mapearVendaParaLinhas({
+      id: "v6", subtotal: lixo, valorTaxa: lixo, valorAjuste: lixo, total: lixo,
+      items: [{ id: 5, name: "Carne", price: lixo, qty: lixo }], pagamentos: [{ metodo: "dinheiro", valor: lixo }],
+    });
+    // Como o banco recebe: o JSON troca NaN e infinito por nulo.
+    const { venda, itens: [item], pagamentos: [pagamento] } = JSON.parse(JSON.stringify(linhas));
+    const numeros = [venda.subtotal, venda.valor_taxa, venda.valor_ajuste, venda.total, item.preco, item.qtd, pagamento.valor];
+    expect(numeros).toEqual([0, 0, 0, 0, 0, 1, 0]);
+  });
+
+  it("quantidade em texto que é número continua valendo", () => {
+    const { itens } = mapearVendaParaLinhas({ id: "v7", items: [{ name: "Carne", price: "45.9", qty: "0.5" }], pagamentos: [] });
+    expect(itens[0]).toMatchObject({ preco: 45.9, qtd: 0.5 });
+  });
 });
 
 // TD038 (rodada 206): o item leva a parte do combo que a conta do estoque usa
@@ -256,8 +277,9 @@ describe("composição do item na ida e na volta (TD038)", () => {
     };
     const relida = montarVendaLegada(JSON.parse(JSON.stringify(mapearVendaParaLinhas(venda))));
     expect(estoqueDaVenda(relida.items)).toEqual(estoqueDaVenda(venda.items));
-    // No combo flexível (sem id), só as escolhas baixam, na venda e na relida.
-    expect(estoqueDaVenda(relida.items)).toEqual({ 101: 3, 102: 6, 103: 3, 106: 4 });
+    // No combo flexível (sem id), o produto fixo e as escolhas baixam, na venda
+    // e na relida (rodada 331, TD088: até ela, só as escolhas baixavam).
+    expect(estoqueDaVenda(relida.items)).toEqual({ 101: 3, 102: 6, 103: 3, 105: 2, 106: 4 });
   });
 
   it("item sem composição (venda antiga ou sem combo) volta sem combo, como antes", () => {

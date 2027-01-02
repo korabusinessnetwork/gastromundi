@@ -62,4 +62,61 @@ describe("Notification", () => {
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(screen.getByRole("alert")).toHaveTextContent("Comanda 15 não saiu");
   });
+
+  it("sem texto, só tira o fixo daquela chave: o que ele dizia deixou de ser verdade, e não há recado novo", () => {
+    render(<Tela />);
+    act(() => api.notify("O pedido da Mesa 5 continua na lista", "err", { fixo: true, chave: "mesa-5" }));
+    act(() => api.notify("O da Mesa 6 também", "err", { fixo: true, chave: "mesa-6" }));
+    act(() => api.notify("", "ok", { chave: "mesa-5" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([expect.stringContaining("Mesa 6")]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("com a mesma chave, o recado novo toma o lugar do fixo, e o comum que o responde o tira", () => {
+    render(<Tela />);
+    act(() => api.notify("Não deu para confirmar o pedido 7", "err", { fixo: true, chave: "pedido-7" }));
+    act(() => api.notify("Comanda 15 não saiu", "err", { fixo: true }));
+    act(() => api.notify("Ainda não deu para confirmar o pedido 7", "err", { fixo: true, chave: "pedido-7" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      expect.stringContaining("Comanda 15 não saiu"), expect.stringContaining("Ainda não deu para confirmar o pedido 7"),
+    ]);
+    act(() => api.notify("Pedido 7 foi para a cozinha", "ok", { chave: "pedido-7" }));
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([expect.stringContaining("Comanda 15 não saiu")]);
+    expect(screen.getByRole("status")).toHaveTextContent("Pedido 7 foi para a cozinha");
+  });
+});
+
+// Revisão do ajuste da integração (27/12/2026): o relógio do aviso comum não
+// era limpo quando a tela saía, e disparava depois do fim do teste ("window is
+// not defined" com a máquina carregada). Quem desmonta leva o relógio junto.
+describe("useNotification, o relógio sai com a tela", () => {
+  it("desmontar antes do tempo do aviso cancela o relógio", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() => useNotification());
+      act(() => result.current.notify("Salvo"));
+      expect(vi.getTimerCount()).toBe(1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("useNotification, aviso pedido depois que a tela saiu", () => {
+  it("o notify chamado depois de desmontar não deixa relógio vivo", async () => {
+    const { renderHook } = await import("@testing-library/react");
+    vi.useFakeTimers();
+    try {
+      const { result, unmount } = renderHook(() => useNotification());
+      const notify = result.current.notify;
+      unmount();
+      act(() => notify("Salvo depois da saída"));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

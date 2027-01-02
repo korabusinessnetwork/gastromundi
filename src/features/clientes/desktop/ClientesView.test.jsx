@@ -423,3 +423,80 @@ describe("ClientesView", () => {
     });
   });
 });
+
+// Rodada 280 (TD068, item 5): o fiado era conferido só depois de o histórico
+// chegar, e a trava começava desligada: enquanto ele carregava, ou quando a
+// leitura falhava, o "Sim, excluir" aparecia para um cliente que deve. E a
+// exclusão era um UPDATE direto; agora é a função excluir_cliente do banco, que
+// confere de novo e recusa com uma frase de tela.
+describe("ClientesView, excluir cliente só com o fiado conferido (rodada 280)", () => {
+  const JOAO = { id: "c1", nome: "João Silva", telefone: "11977776666", endereco: null, observacoes: null };
+
+  beforeEach(() => {
+    mockSupabase.current.reset();
+    setAppMock({ currentUser: { name: "Gerente Teste", username: "gerente1", role: "gerente" } });
+    mockSupabase.current.setTableResult("clientes", { data: [JOAO], error: null });
+    mockSupabase.current.setTableResult("vendas", { data: [], error: null });
+  });
+
+  async function abrirJoao(user) {
+    renderWithProviders(<ClientesView />);
+    await waitFor(() => expect(screen.getByText("João Silva")).toBeInTheDocument());
+    await user.click(screen.getByText("João Silva"));
+  }
+
+  it("enquanto o fiado carrega, o Excluir fica travado", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableHandler("lancamentos", () => new Promise(() => {}));
+    await abrirJoao(user);
+
+    const excluir = screen.getByRole("button", { name: /excluir/i });
+    expect(excluir).toBeDisabled();
+    expect(excluir).toHaveAttribute("title", "Conferindo o fiado do cliente");
+  });
+
+  it("com a leitura do fiado falhando, a tela diz que não deu para conferir e não deixa excluir", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableError("lancamentos", { message: "falha de rede" });
+    await abrirJoao(user);
+    await waitFor(() => expect(screen.getByText(/não foi possível carregar o histórico/i)).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /excluir/i }));
+
+    expect(screen.getByText("Não deu para conferir se este cliente tem fiado em aberto, então ele não pode ser excluído agora. Feche a ficha e abra de novo para tentar.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Entendi" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sim, excluir/i })).toBeNull();
+  });
+
+  it("sem fiado, o Sim, excluir chama a função do banco e o cliente sai da lista", async () => {
+    const user = userEvent.setup();
+    mockSupabase.current.setTableResult("lancamentos", { data: [], error: null });
+    mockSupabase.current.setRpcResult("excluir_cliente", { data: { excluido: true, ja_excluido: false }, error: null });
+    await abrirJoao(user);
+    await waitFor(() => expect(screen.getByText("Sem pendências")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /excluir/i }));
+    await user.click(screen.getByRole("button", { name: /sim, excluir/i }));
+
+    await waitFor(() => expect(screen.queryByText("João Silva")).toBeNull());
+    const chamada = mockSupabase.current.calls.find((c) => c.rpc === "excluir_cliente");
+    expect(chamada.args[0]).toEqual({ p_cliente_id: "c1" });
+    expect(mockSupabase.current.calls.find((c) => c.table === "clientes" && c.method === "update")).toBeUndefined();
+  });
+
+  it("a recusa do banco aparece com a frase dele", async () => {
+    const user = userEvent.setup();
+    const frase = "Este cliente ainda tem fiado em aberto. Registre o pagamento das contas em aberto antes de excluir.";
+    mockSupabase.current.setTableResult("lancamentos", { data: [], error: null });
+    mockSupabase.current.setRpcError("excluir_cliente", { code: "GMK01", message: frase });
+    await abrirJoao(user);
+    await waitFor(() => expect(screen.getByText("Sem pendências")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /excluir/i }));
+    await user.click(screen.getByRole("button", { name: /sim, excluir/i }));
+
+    expect(await screen.findByText(frase)).toBeInTheDocument();
+    // O cliente continua na lista e na ficha aberta.
+    expect(screen.getAllByText("João Silva").length).toBeGreaterThan(1);
+  });
+});

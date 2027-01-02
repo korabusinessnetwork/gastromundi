@@ -203,8 +203,6 @@
   flex-shrink: 0;
 }
 
-.fichas-tab__rendimento-unidade.fichas-tab__rendimento-unidade--vinculado { color: var(--gm-accent); }
-
 .fichas-tab__form-corpo {
   display: grid;
   grid-template-columns: 1fr 280px;
@@ -242,6 +240,31 @@
 }
 
 .fichas-tab__ing-grade--item { align-items: center; }
+
+/* O preço da última compra, embaixo da linha do ingrediente (rodada 233). */
+/* A frase do custo que não dá para entender (rodada 330), na linha inteira. */
+.fichas-tab__ing-aviso {
+  grid-column: 1 / -1;
+}
+
+.fichas-tab__ing-compra {
+  grid-column: 1 / -1;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
+
+/* O custo na tela estreita, que não tem a coluna dele (rodada 322). */
+.fichas-tab__ing-custo-estreito {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 110px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--gm-muted);
+}
 
 .fichas-tab__ing-col-header.fichas-tab__ing-col-header {
   font-weight: 700;

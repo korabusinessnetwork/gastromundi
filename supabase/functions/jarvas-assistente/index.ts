@@ -11,6 +11,9 @@
  * A chave da Anthropic NUNCA vai ao frontend (regra do CLAUDE.md).
  *
  * Autenticação: JWT válido com role admin ou gerente (verificado aqui).
+ * Rodada 222: e as portas do Jarvas, o módulo jarvas no plano do
+ * estabelecimento e a permissão Jarvas da pessoa (decidirPortasDoJarvas em
+ * _shared/guardaEntrada.ts), antes de gastar a pergunta do dia.
  *
  * Secrets necessários (supabase secrets set):
  *   ANTHROPIC_API_KEY  — obrigatório
@@ -28,6 +31,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   decidirAcesso,
+  decidirPortasDoJarvas,
   mensagemRecusa,
   PAPEIS_GERENCIA,
   sanitizarHistorico,
@@ -97,10 +101,11 @@ Deno.serve(async (req) => {
     const { data: { user: caller }, error: authError } = await supabaseClient.auth.getUser();
     if (authError || !caller) return json({ error: "Sessão inválida." }, 401);
 
-    // `active` entra no select porque a guarda falha fechado sem ela.
+    // `active` entra no select porque a guarda falha fechado sem ela;
+    // `permissions` para a permissão Jarvas da pessoa (rodada 222).
     const { data: callerData } = await supabaseClient
       .from("users")
-      .select("role, name, active")
+      .select("role, name, permissions, active")
       .eq("auth_id", caller.id)
       .single();
 
@@ -108,6 +113,27 @@ Deno.serve(async (req) => {
     if (!acesso.ok) {
       return json({ error: mensagemRecusa(acesso.motivo, "Assistente disponível apenas para gerência.") }, 403);
     }
+
+    // ── 1a. As portas do Jarvas (rodada 222) ───────────────────────
+    // Além do cargo, o plano do estabelecimento do login com o módulo jarvas
+    // e a permissão Jarvas da pessoa, lida como o app lê: a dela, senão a do
+    // cargo neste estabelecimento, senão o padrão do cargo. Antes de gastar a
+    // pergunta do dia e de chamar a IA; o banco confere de novo ao contar.
+    const [moduloRes, matrizRes] = await Promise.all([
+      supabaseClient.rpc("tenant_atual_tem_modulo", { p_modulo: "jarvas" }),
+      supabaseClient.from("role_permissions").select("permissions").eq("role", callerData.role).maybeSingle(),
+    ]);
+    const portas = decidirPortasDoJarvas({
+      perfil: callerData,
+      planoTemJarvas: moduloRes.data,
+      erroDoPlano: moduloRes.error,
+      matrizDoCargo: matrizRes.data?.permissions ?? null,
+      erroDaMatriz: matrizRes.error,
+    });
+    if (!portas.segue && portas.status === 503) {
+      avisarLeitura(avisoDeLeitura("portas do Jarvas", moduloRes.error ?? matrizRes.error));
+    }
+    if (!portas.segue) return json({ error: portas.mensagem }, portas.status);
 
     const corpo = await lerCorpoJson(req);
     if (!corpo) return json({ error: "Pedido inválido." }, 400);

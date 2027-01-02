@@ -54,6 +54,14 @@ export const CHAVES_PROIBIDAS =
   /senha|password|token|authorization|apikey|api_key|secret|hash|cpf|cnpj|telefone|celular|endereco|address|email|e_mail|nome|name|cliente|customer|latitude|longitude|(?:^|[_-])(?:lat|lng|lon)(?:$|[_-])|valor|total|preco|price|cookie/i;
 
 /**
+ * O endereço da página do QR Code da mesa leva o código dela, e quem tem o código chama
+ * o garçom daquela mesa (rodada 301). Sai "/mesa/[codigo]". Função pura, nunca lança.
+ */
+export function mascararCodigoDaMesa(texto) {
+  return typeof texto === "string" ? texto.replace(/((?:\/|%2F)mesa(?:\/|%2F))[\w-]+/gi, "$1[codigo]") : texto;
+}
+
+/**
  * Mascara PII EMBUTIDA EM TEXTO LIVRE (o que o scrub de chaves não alcança).
  * O vetor real: a mensagem de erro do Postgres traz o dado da linha —
  * ex.: `Key (telefone)=(11999998888) already exists`. Aqui isso vira
@@ -67,7 +75,7 @@ export const CHAVES_PROIBIDAS =
  */
 export function mascararPII(texto) {
   if (typeof texto !== "string" || !texto) return texto;
-  return texto
+  return mascararCodigoDaMesa(texto)
     // detalhe de constraint do Postgres: Key (col)=(valor) → Key (col)=(...)
     .replace(/=\([^)]*\)/g, "=(...)")
     // e-mail
@@ -108,6 +116,31 @@ export function scrubDeep(alvo, regex = CHAVES_PROIBIDAS, vistos = new WeakSet()
 }
 
 /**
+ * Mascara todo texto dentro de um objeto ou lista, em qualquer profundidade. A migalha
+ * do console guarda o que foi escrito numa lista, e o erro vai lá com a pilha inteira.
+ *
+ * @param {any} alvo
+ * @param {WeakSet} [vistos] - proteção contra referência circular
+ * @returns {any} o texto mascarado, ou o próprio alvo (mutado in-place)
+ */
+function mascararTextos(alvo, vistos = new WeakSet()) {
+  if (typeof alvo === "string") return mascararPII(alvo);
+  if (!alvo || typeof alvo !== "object" || vistos.has(alvo)) return alvo;
+  vistos.add(alvo);
+  for (const chave of Object.keys(alvo)) alvo[chave] = mascararTextos(alvo[chave], vistos);
+  return alvo;
+}
+
+/**
+ * A migalha de um toque ou de uma tecla traz o elemento tocado com o rótulo dele, e o rótulo pode trazer o que alguém
+ * escreveu: "Tirar observação alergia a camarão" (rodada 343). Ficam a marca, a classe e o tipo, que dizem onde foi.
+ * Do primeiro rótulo até o fim do último, porque o Sentry não protege as aspas que o texto tiver dentro.
+ */
+function ocultarRotulos(mensagem) {
+  return mensagem.replace(/\[(?:aria-label|name|title|alt)="[\s\S]*"\]/, "[rótulo oculto]");
+}
+
+/**
  * beforeSend do Sentry: raspa o evento antes de sair. Remove cookies,
  * identidade do usuário e toda chave sensível (recursivo). NUNCA lança —
  * na dúvida, se algo der errado no scrub, descarta o evento (return null)
@@ -119,7 +152,12 @@ export function scrubDeep(alvo, regex = CHAVES_PROIBIDAS, vistos = new WeakSet()
 export function scrubLGPD(evento) {
   try {
     if (!evento || typeof evento !== "object") return evento ?? null;
-    if (evento.request) delete evento.request.cookies;
+    if (evento.request) {
+      delete evento.request.cookies;
+      if (evento.request.url) evento.request.url = mascararCodigoDaMesa(evento.request.url);
+      if (evento.request.headers?.Referer) evento.request.headers.Referer = mascararCodigoDaMesa(evento.request.headers.Referer);
+    }
+    if (evento.transaction) evento.transaction = mascararCodigoDaMesa(evento.transaction);
     delete evento.user; // não enviar identidade
     // Chaves sensíveis (recursivo). Inclui breadcrumbs — o Sentry anexa
     // fetch/console/xhr por padrão, e um deles pode carregar PII na chave.
@@ -135,22 +173,24 @@ export function scrubLGPD(evento) {
     if (Array.isArray(evento.exception?.values)) {
       for (const v of evento.exception.values) {
         if (v && typeof v.value === "string") v.value = mascararPII(v.value);
+        // O código que outro aplicativo põe na página tem o endereço dela como arquivo.
+        for (const f of v?.stacktrace?.frames ?? []) if (f?.filename) f.filename = mascararCodigoDaMesa(f.filename);
       }
     }
     if (typeof evento.message === "string") evento.message = mascararPII(evento.message);
     if (evento.logentry && typeof evento.logentry.message === "string") {
       evento.logentry.message = mascararPII(evento.logentry.message);
     }
+    // O objeto de uma promessa rejeitada e o que o app anexar vão nestes dois.
+    mascararTextos(evento.extra);
+    mascararTextos(evento.contexts);
     if (Array.isArray(evento.breadcrumbs)) {
       for (const b of evento.breadcrumbs) {
         if (!b) continue;
-        if (typeof b.message === "string") b.message = mascararPII(b.message);
-        // data do breadcrumb (ex.: url de fetch pode trazer PII no query).
-        if (b.data && typeof b.data === "object") {
-          for (const k of Object.keys(b.data)) {
-            if (typeof b.data[k] === "string") b.data[k] = mascararPII(b.data[k]);
-          }
-        }
+        if (typeof b.message === "string") b.message = mascararPII(String(b.category).startsWith("ui.") ? ocultarRotulos(b.message) : b.message);
+        // data do breadcrumb: a url de fetch pode trazer PII no query, e a migalha do
+        // console, o erro inteiro.
+        mascararTextos(b.data);
       }
     }
     return evento;
@@ -212,12 +252,14 @@ export function initObservabilidade() {
  *
  * @param {any} error - o erro/objeto { message, code } do supabase-js
  * @param {object} [contexto] - ex.: { acao: "addSale", tabela: "sales" }
+ * @param {string|null} [tenantId] - de quem é a falha, quando ela chega depois de
+ *   outro estabelecimento entrar nesta aba; sem ele, o que está em uso agora
  */
-export function reportarFalha(error, contexto = {}) {
+export function reportarFalha(error, contexto = {}, tenantId = tenantAtualObservabilidade()) {
   try {
     if (isErroDeRede(error)) return; // rede é fluxo esperado — não é bug
     Sentry.withScope((scope) => {
-      scope.setTag("tenant_id", tenantAtualObservabilidade() ?? "desconhecido");
+      scope.setTag("tenant_id", tenantId ?? "desconhecido");
       scope.setContext("operacao", contexto);
       // supabase-js resolve { error } (não é Error). Envelopa em Error
       // preservando code/message para a stack/agrupamento fazer sentido.
@@ -242,11 +284,12 @@ export function reportarFalha(error, contexto = {}) {
  *
  * @param {string} msg
  * @param {object} [contexto] - ex.: { acao: "updateUser", id }
+ * @param {string|null} [tenantId] - como em `reportarFalha`
  */
-export function reportarInconsistencia(msg, contexto = {}) {
+export function reportarInconsistencia(msg, contexto = {}, tenantId = tenantAtualObservabilidade()) {
   try {
     Sentry.withScope((scope) => {
-      scope.setTag("tenant_id", tenantAtualObservabilidade() ?? "desconhecido");
+      scope.setTag("tenant_id", tenantId ?? "desconhecido");
       scope.setContext("operacao", contexto);
       scope.setLevel("warning");
       Sentry.captureMessage(String(msg ?? "inconsistência"));

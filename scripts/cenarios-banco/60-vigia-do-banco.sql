@@ -97,9 +97,14 @@ EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'ok: 9. visitante sem lo
 END $$;
 ROLLBACK;
 
--- 10. A plataforma lê o resumo, sem nenhum hash.
+-- 10. A plataforma lê o resumo, sem nenhum hash. O super-admin tem cadastro ativo
+-- com a conta dele, que a guarda confere desde a 20270314.
 BEGIN;
-SELECT teste.como('plataforma', NULL); SET LOCAL ROLE authenticated;
+INSERT INTO auth.users (id, email) VALUES ('c0600000-0000-0000-0000-000000000001', 'dono60@kora.test');
+INSERT INTO public.users (id, name, username, role, active, tenant_id, auth_id)
+VALUES (6001, 'Dono da plataforma', 'dono60', 'plataforma', true, NULL, 'c0600000-0000-0000-0000-000000000001');
+SELECT set_config('request.jwt.claims', '{"sub": "c0600000-0000-0000-0000-000000000001", "role": "authenticated", "app_metadata": {"gastro_role": "plataforma", "tenant_id": null}}', true);
+SET LOCAL ROLE authenticated;
 CREATE TEMP TABLE vigia_lido ON COMMIT DROP AS SELECT public.console_vigia_do_banco() AS r;
 RESET ROLE;
 SELECT teste.conferir((SELECT r ? 'ultima_conferencia' AND r ? 'referencia' AND (r->>'total_abertas')::int = 0 FROM vigia_lido),
@@ -107,4 +112,4 @@ SELECT teste.conferir((SELECT r ? 'ultima_conferencia' AND r ? 'referencia' AND 
 SELECT teste.conferir((SELECT r->'referencia'->>'migration' FROM vigia_lido) = 'cenario-limpeza',
   '10. a referência é a do último aceite');
 SELECT teste.conferir((SELECT r::text NOT LIKE '%hash%' FROM vigia_lido), '10. nenhum hash sai para a tela');
-COMMIT;
+ROLLBACK;

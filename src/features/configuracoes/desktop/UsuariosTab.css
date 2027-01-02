@@ -1,0 +1,64 @@
+/* Aba Usuários: só o que veio com a trava do próprio cargo (rodada 230). O resto
+   do estilo da aba está em ConfiguracoesView.css. */
+
+/* O único administrador não muda o próprio cargo: os outros ficam apagados, com
+   o motivo logo abaixo. */
+.usuarios-tab__cargo-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.usuarios-tab__cargo-aviso {
+  margin: 10px 0 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* Quem não é administrador vê a frase no lugar do Novo Usuário (rodada 280): o
+   servidor só aceita o administrador para criar, editar e excluir. */
+.usuarios-tab__so-admin {
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* O acesso que o cargo sempre tem (rodada 297): o administrador fica com
+   Configurações, e a frase diz por quê, logo abaixo dos acessos. */
+.usuarios-tab__acesso-fixo {
+  margin: 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+/* O login não muda depois de criado (rodada 297): o campo da edição é só de
+   leitura, sem o cursor de texto que convida a digitar. */
+.usuarios-tab__login-fixo {
+  cursor: default;
+}
+
+/* A matriz por cargo que não foi lida (ajuste da revisão da rodada 297): a frase
+   fica logo abaixo do título, antes das células travadas. */
+.usuarios-tab__matriz-nao-lida {
+  margin: 0;
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: var(--lh-sm);
+}
+
+/* "Seguir o cargo" travado enquanto a matriz por cargo não foi lida. */
+.usuarios-tab .perm-override__reset:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+/* A permissão que não serve ao cargo (rodada 318): sem quadrinho, para não parecer
+   uma opção desligada que dá para ligar. */
+.usuarios-tab__nao-serve {
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  cursor: default;
+}

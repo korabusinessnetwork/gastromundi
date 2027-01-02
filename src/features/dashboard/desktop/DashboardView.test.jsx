@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 let estado;
 vi.mock("@/features/dashboard/hooks/useDashboard", () => ({ useDashboard: () => estado }));
+// A sugestão e a mudança do preço têm o teste delas (CmvAcimaModal.test.jsx).
+vi.mock("@/features/dashboard/hooks/useProdutosAcimaDoMaximo", () => ({
+  useProdutosAcimaDoMaximo: (cmv) => ({ ...cmv, itens: cmv.acima, estado: "ok", base: null, podeMudar: false, mudandoId: null, recado: null, mudarLimite: vi.fn() }),
+}));
 let pendencias = [];
 vi.mock("@/features/configuracoes/hooks/usePendenciasDeConfiguracao", () => ({
   usePendenciasDeConfiguracao: () => ({ ve: true, pendencias }),
 }));
+const SEM_GUIA = { mostra: false, verificando: false, parabens: false };
+let guia = SEM_GUIA;
+vi.mock("@/features/configuracoes/hooks/usePrimeirosPassos", () => ({ usePrimeirosPassos: () => guia }));
 
 import DashboardView from "./DashboardView";
+import { FORMAS_ESTRANHAS } from "@/test/formasEstranhas";
+import { montarPrimeirosPassos } from "@/features/configuracoes/regras/primeirosPassos";
 
 const aoVivo = {
   abertas: { quantidade: 2, total: 84.5 },
@@ -91,8 +100,7 @@ describe("DashboardView", () => {
     fireEvent.click(screen.getByRole("button", { name: /1 produto com custo acima de 35% do preço/ }));
     const janela = screen.getByRole("dialog");
     expect(janela.textContent).toContain("Latte gelado");
-    expect(janela.textContent).toContain("50%");
-    expect(janela.textContent).toContain("2,00x");
+    expect(janela.textContent).toContain("De cada R$ 10,00, R$ 5,00 vão em ingrediente.");
     expect(janela.textContent).toContain("3 produtos à venda estão sem ficha técnica");
     fireEvent.click(screen.getByRole("button", { name: "Mudar o custo máximo" }));
     fireEvent.change(screen.getByLabelText("Custo máximo (% do preço)"), { target: { value: "40" } });
@@ -139,5 +147,69 @@ describe("DashboardView, custo dos produtos que não deu para conferir", () => {
   it("com o custo conferido, o aviso não aparece", () => {
     render(<DashboardView />);
     expect(screen.queryByText(/Não deu para conferir o custo dos produtos/)).toBeNull();
+  });
+});
+
+// Rodada 234: no estabelecimento novo, o Dashboard mostra um caminho só.
+describe("DashboardView, Primeiros passos", () => {
+  const DONA = { id: 1, role: "admin", permissions: { pdv: true, produtos: true, configuracoes: true } };
+  const NOVO = {
+    ...montarPrimeirosPassos({ situacao: "pode", temVenda: false, tenantId: "t1", currentUser: DONA, users: [DONA], produtos: [] }),
+    verificando: false, recolhido: false, alternarRecolhido: vi.fn(), parabens: false, aoMostrarParabens: vi.fn(), fecharParabens: vi.fn(),
+  };
+  const PENDENTE = [{ chave: "radar", assunto: "Radar de oportunidades", titulo: "Dizer o que é comida", texto: "Ligue.", destino: "/app/configuracoes?aba=categorias" }];
+  const abrir = () => render(<MemoryRouter><DashboardView /></MemoryRouter>);
+  beforeEach(() => { estado = base(); pendencias = PENDENTE; });
+  afterEach(() => { guia = SEM_GUIA; pendencias = []; });
+
+  it("com o guia na tela, o Falta configurar espera, e o guia diz que ele volta", () => {
+    guia = NOVO;
+    abrir();
+    expect(screen.getByRole("heading", { name: "Primeiros passos" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /Falta configurar/ })).toBeNull();
+    expect(screen.getByText("Radar de oportunidades fica para depois da primeira venda, no quadro Falta configurar.")).toBeInTheDocument();
+  });
+
+  // Ajuste 1 da revisão: o quadro do caixa não pode dizer o contrário do guia.
+  it("com o caixa por abrir, o cartão Caixa diz Fechado", () => {
+    guia = { ...NOVO, caixaPorAbrir: true };
+    abrir();
+    expect(screen.getByText("Fechado")).toBeInTheDocument();
+    expect(screen.getByText("Abra o caixa na Frente de Caixa")).toBeInTheDocument();
+    expect(screen.queryByText("Aberto")).toBeNull();
+  });
+
+  it("enquanto não se sabe se o guia aparece, nenhum dos dois pisca", () => {
+    guia = { ...SEM_GUIA, verificando: true };
+    abrir();
+    expect(screen.queryByText("Primeiros passos")).toBeNull();
+    expect(screen.queryByText("Falta configurar")).toBeNull();
+  });
+
+  it("restaurante que já vende: só o Falta configurar, como antes", () => {
+    abrir();
+    expect(screen.queryByText("Primeiros passos")).toBeNull();
+    expect(screen.getByRole("heading", { name: /Falta configurar/ })).toBeInTheDocument();
+  });
+
+  it("depois da primeira venda, os parabéns e o Falta configurar de volta", () => {
+    guia = { ...NOVO, mostra: false, parabens: true };
+    abrir();
+    expect(screen.getByText("Parabéns pela primeira venda!")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Primeiros passos" })).toBeNull();
+    expect(screen.getByRole("heading", { name: /Falta configurar/ })).toBeInTheDocument();
+  });
+});
+
+// TD073 (rodada 291): o resumo do banco devolve a forma como foi gravada.
+describe("DashboardView, formas de pagamento estranhas", () => {
+  it("cada uma numa linha, com nome e valor", () => {
+    const padrao = base();
+    padrao.vendas.atual.por_metodo = [{ metodo: "dinheiro", total: 200 }, ...FORMAS_ESTRANHAS.map(({ id }) => ({ metodo: id, total: 20 }))];
+    estado = padrao;
+    render(<DashboardView />);
+    const linhas = [...document.querySelectorAll(".formas-pagamento__item")]
+      .map((l) => [l.querySelector(".formas-pagamento__nome").textContent, l.querySelector(".formas-pagamento__valor").textContent]);
+    expect(linhas).toEqual([["Dinheiro", "R$ 200,00 43%"], ...FORMAS_ESTRANHAS.map(({ nome }) => [nome, "R$ 20,00 4%"])]);
   });
 });

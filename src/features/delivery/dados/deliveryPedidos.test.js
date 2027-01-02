@@ -29,6 +29,8 @@ import {
   atualizarStatusPedido,
   avancarPedido,
   cancelarPedido,
+  ehComandaDeDelivery,
+  comandasDoSalao,
 } from "./deliveryPedidos";
 import { supabase } from "@/lib/supabase";
 
@@ -371,5 +373,58 @@ describe("avancarPedido e cancelarPedido (refatoração 4.3)", () => {
     const { data, error } = await cancelarPedido({ id: "p1", status: "entregue" }, "ana");
     expect(error).toBeTruthy();
     expect(data).toBeNull();
+  });
+});
+
+// Integração da rodada 298 (segurança S-1 da rodada 299): a regra olhava só
+// `created_by === "delivery"`, e `created_by` da comanda do salão é o login de
+// quem a abriu. O funcionário com o login "delivery" tinha as comandas dele
+// escondidas do celular, do Fechar Caixa, do Saldo do dia e do menu. O espelho
+// é a linha que a RPC pública grava: id "dlv_" + uuid, carimbo "delivery" e
+// nenhum garçom (a comanda do salão sempre grava o nome de quem abriu).
+describe("ehComandaDeDelivery, o espelho e o funcionário com o login delivery", () => {
+  const ESPELHO = {
+    id: "dlv_5b1e0c7a9d3f4e2b8a6c1d0e9f8a7b6c", comanda: "Delivery 261224-026", status: "open",
+    created_by: "delivery", garcom: null, note: "DELIVERY · Pix", items: [], total: 37,
+  };
+  const RETIRADA = { ...ESPELHO, id: "dlv_0a1b2c3d4e5f60718293a4b5c6d7e8f9", comanda: "Retirada 261224-027", note: "RETIRADA NO LOCAL · Pix" };
+  // Como usePdv e useMobilePage abrem a comanda: id do crypto.randomUUID,
+  // garcom com o nome e created_by com o login de quem abriu.
+  const DO_LOGIN_DELIVERY = {
+    id: "3f2a8c1e-9b4d-4e6f-a7c2-5d8e1f0b3a9c", comanda: "9", mesa: "4", status: "open",
+    created_by: "delivery", garcom: "Dani Entregas", items: [], total: 0,
+  };
+
+  it("o espelho da entrega e o da retirada continuam sendo do delivery", () => {
+    expect(ehComandaDeDelivery(ESPELHO)).toBe(true);
+    expect(ehComandaDeDelivery(RETIRADA)).toBe(true);
+    // O banco devolve garcom NULL; a cópia local pode não ter o campo.
+    const { garcom: _semGarcom, ...semCampo } = ESPELHO;
+    expect(ehComandaDeDelivery(semCampo)).toBe(true);
+  });
+
+  it("a comanda do salão aberta pelo login delivery não é espelho", () => {
+    expect(ehComandaDeDelivery(DO_LOGIN_DELIVERY)).toBe(false);
+  });
+
+  it("nem com o nome do cadastro vazio, nem com a comanda chamada Delivery à mão", () => {
+    expect(ehComandaDeDelivery({ ...DO_LOGIN_DELIVERY, garcom: "" })).toBe(false);
+    expect(ehComandaDeDelivery({ ...DO_LOGIN_DELIVERY, garcom: "", comanda: "Delivery 5" })).toBe(false);
+  });
+
+  it("a comanda do Palm pela ponte local, com o garçom chamado delivery, é do salão", () => {
+    // usePonteLocal grava created_by = garcom || "palm-local".
+    expect(ehComandaDeDelivery({ id: "palm-9a8b7c6d", comanda: "12", created_by: "delivery", garcom: "delivery" })).toBe(false);
+  });
+
+  it("sem carimbo, ou sem comanda, não é espelho", () => {
+    expect(ehComandaDeDelivery({ ...ESPELHO, created_by: "caixa1" })).toBe(false);
+    expect(ehComandaDeDelivery({ id: "dlv_x", comanda: "7", garcom: "Ana" })).toBe(false);
+    expect(ehComandaDeDelivery(null)).toBe(false);
+    expect(ehComandaDeDelivery(undefined)).toBe(false);
+  });
+
+  it("comandasDoSalao tira só os espelhos e mantém a comanda do login delivery", () => {
+    expect(comandasDoSalao([ESPELHO, DO_LOGIN_DELIVERY, RETIRADA])).toEqual([DO_LOGIN_DELIVERY]);
   });
 });

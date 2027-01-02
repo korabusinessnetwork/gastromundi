@@ -8,12 +8,17 @@ import Label from "./Label";
 import Input from "./Input";
 import SeletorCategoria from "./SeletorCategoria";
 import TipoDaCategoriaNoProduto from "./TipoDaCategoriaNoProduto";
+import AvisoAcabou from "./AvisoAcabou";
+import PrecoNoCadastro from "./PrecoNoCadastro";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 
 // Janela de cadastro e edição do produto, do insumo e do item de produção.
 export default function ModalCadastroProduto({ tela }) {
   const {
-    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria,
+    modal, form, salvando, erro, editingCompra, setEditingCompra, isInsumo, isProducao, categoriasProduto, fecharModal, setField, addCompra, setCompra, removeCompra, salvar, unidadesEstoque, unidadesCompra, unidadesConsumo, grupos, setGrupos, cargaGrupos, products, opcoesTipo, tipoDaCategoria, definirTipoCategoria, editId, podeAvisarQueVoltou, voltandoId, avisarQueVoltou, isAdmin,
   } = tela;
+  // O produto como está agora no catálogo, para o aviso da cozinha (rodada 231).
+  const emEdicao = modal === "editar" ? products.find((p) => p.id === editId) : null;
   // Salvar regrava as opções de escolha inteiras: sem a lista do banco na
   // tela, salvar apagaria as escolhas. Então a janela só deixa salvar depois
   // que a lista chegou, e diz o porquê.
@@ -30,6 +35,8 @@ export default function ModalCadastroProduto({ tela }) {
               </div>
               <button aria-label="Fechar" onClick={fecharModal} className="produtos-view__modal-fechar"><LuXIcon size={16} /></button>
             </div>
+
+            <AvisoAcabou produto={emEdicao} podeVoltar={podeAvisarQueVoltou} voltando={voltandoId === editId} onVoltou={avisarQueVoltou} />
 
             {/* Nome — exemplo adequado ao tipo: insumo = matéria-prima,
                 item de produção = preparo da casa, produto = item vendido */}
@@ -78,15 +85,26 @@ export default function ModalCadastroProduto({ tela }) {
             {!isInsumo && (
               <div>
                 <Label>Preço (R$) *</Label>
-                <div className="produtos-view__preco-wrap">
-                  <span className="produtos-view__preco-prefixo">R$</span>
-                  <input type="number" min="0" step="0.01" value={form.price} onChange={e => setField("price", e.target.value)} placeholder="0,00" className="produtos-view__preco-input" />
-                </div>
+                <CampoDinheiro valor={form.price} onValor={v => setField("price", v)} placeholder="0,00" aria-label="Preço" className="produtos-view__preco-input">
+                  {(campo, aviso) => (
+                    <>
+                      <div className="produtos-view__preco-wrap">
+                        <span className="produtos-view__preco-prefixo">R$</span>
+                        {campo}
+                      </div>
+                      {aviso}
+                    </>
+                  )}
+                </CampoDinheiro>
                 {/* TD033: nenhuma tela de venda oferece item de produção. */}
                 {isProducao && (
                   <div className="produtos-view__preco-ajuda">
                     Item de produção não aparece no caixa. Para vender, cadastre como produto.
                   </div>
+                )}
+                {/* O custo é da gestão: quem abre o cadastro sem ser da gerência não o vê. */}
+                {isAdmin && emEdicao && !isProducao && (
+                  <PrecoNoCadastro produto={emEdicao} precoDigitado={form.price} produtos={products} onUsar={(v) => setField("price", v.toFixed(2))} />
                 )}
               </div>
             )}
@@ -299,7 +317,7 @@ export default function ModalCadastroProduto({ tela }) {
             )}
 
             {erro && (
-              <div className="produtos-view__erro produtos-view__erro--caixa">
+              <div role="alert" className="produtos-view__erro produtos-view__erro--caixa">
                 <LuTriangleAlert size={14} className="gm-icone-texto" aria-hidden="true" /> {erro}
               </div>
             )}

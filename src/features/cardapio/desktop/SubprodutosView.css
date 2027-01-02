@@ -208,6 +208,11 @@
   line-height: var(--lh-xs);
 }
 
+/* Quem não é da gerência só vê a situação (ajuste da revisão da rodada 300). */
+.subprodutos-view__badge-status:disabled {
+  cursor: default;
+}
+
 .subprodutos-view__btn-editar {
   padding: 8px 14px;
   border-radius: 8px;

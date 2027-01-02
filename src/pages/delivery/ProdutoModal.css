@@ -9,6 +9,20 @@
  * é a especificidade, não a ordem de concatenação.
  */
 
+/* ── Aviso de "Pedir de novo" ───────────────────────────────────────
+   Por que o produto abriu já preenchido e o que falta. Vem antes da foto:
+   é a primeira pergunta de quem tocou em "Conferir" na sacola. */
+.produto-aviso {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--gm-accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gm-accent) 8%, transparent);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  overflow-wrap: anywhere;
+}
+
 /* ── Cabeçalho do grupo ─────────────────────────────────────────────
    Nome e selos à esquerda, "Passo 2 de 4" à direita. O passo existe
    porque um produto com quatro grupos parecia um formulário sem fim:

@@ -15,7 +15,7 @@ import { renderHook, act } from "@testing-library/react";
 const fila = vi.hoisted(() => ({ tamanho: 2 }));
 const drenarFila = vi.hoisted(() => vi.fn(() => Promise.resolve({ enviadas: 0, falhas: [], guardadas: [], esperando: [], esperandoMensalidade: false, restantes: 0 })));
 
-vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho } }));
+vi.mock("@/lib/offline/filaApp", () => ({ filaOffline: { tamanho: () => fila.tamanho, listar: () => [] } }));
 vi.mock("@/lib/offline/fila", () => ({ drenarFila }));
 vi.mock("@/lib/offline/travaEntreAbas", () => ({ comTravaEntreAbas: (_n, tarefa) => tarefa().then(() => true) }));
 vi.mock("@/features/estoque/dados/saldos", () => ({}));
@@ -99,6 +99,36 @@ describe("useDrenoFilaOffline, só drena com sessão (rodada 193, C9)", () => {
     await act(async () => {});
     expect(drenarFila).toHaveBeenCalledTimes(1);
     expect(drenarFila.mock.calls[0][0].tenantAtual).toBe(TENANT_DE_TESTE);
+  });
+});
+
+// Rodada 235: a saída monta o dreno de novo. A passada que ficou no meio de um
+// envio segue no gancho antigo, até a resposta chegar.
+describe("useDrenoFilaOffline, a saída no meio de uma passada (rodada 235)", () => {
+  it("quem saiu não manda mais nada, mesmo com o login seguinte do mesmo estabelecimento", async () => {
+    const { unmount } = renderHook(() => useDrenoFilaOffline(props()));
+    await act(async () => {});
+    const { continuar } = drenarFila.mock.calls[0][0];
+    expect(continuar()).toBe(true);
+    unmount();
+    expect(continuar()).toBe(false);
+  });
+
+  it("o login seguinte não começa outra passada por cima da que ficou no meio", async () => {
+    const drenandoRef = { current: false };
+    let terminar;
+    drenarFila.mockReturnValueOnce(new Promise((resolve) => { terminar = resolve; }));
+    const primeira = renderHook(() => useDrenoFilaOffline(props({ drenandoRef })));
+    await act(async () => {});
+    primeira.unmount();
+
+    renderHook(() => useDrenoFilaOffline(props({ drenandoRef })));
+    await act(async () => {});
+    expect(drenarFila).toHaveBeenCalledTimes(1);
+
+    await act(async () => { terminar({ enviadas: 0, falhas: [], guardadas: [], esperando: [], restantes: 2 }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(drenarFila).toHaveBeenCalledTimes(2);
   });
 });
 

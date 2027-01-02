@@ -1,0 +1,10 @@
+/* O que distingue duas linhas do mesmo produto: a composição, a observação e a marca do pedido da mesa. */
+.detalhes-do-item {
+  margin-top: 2px;
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  overflow-wrap: anywhere;
+}
+
+.detalhes-do-item--composicao { color: var(--gm-muted); }
+.detalhes-do-item--obs { color: var(--gm-accent); }

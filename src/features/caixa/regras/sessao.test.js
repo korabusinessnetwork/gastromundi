@@ -1,6 +1,7 @@
 // R-14: uma regra só para "vendas desta sessão de caixa", usada pelo PDV,
 // pelo Painel, pelo Delivery e pelo fechamento.
 import { describe, it, expect } from "vitest";
+import { FORMAS_ESTRANHAS, vendaComForma } from "@/test/formasEstranhas";
 import { inicioSessao, vendasDaSessao, dinheiroDasVendasDaSessao, TOLERANCIA_RELOGIO_MS } from "./sessao";
 
 describe("vendasDaSessao", () => {
@@ -47,6 +48,11 @@ describe("dinheiroDasVendasDaSessao", () => {
       { id: "antes", total: 70, at: "2026-12-19T07:00:00.000Z", pagamentos: [{ metodo: "dinheiro", valor: 70 }] },
     ];
     expect(dinheiroDasVendasDaSessao(vendas, ABERTURA, AGORA)).toBe(65);
+  });
+
+  // TD073 (rodada 291): só a forma "dinheiro" é dinheiro, como no banco.
+  it.each(FORMAS_ESTRANHAS)("a forma $caso não conta como dinheiro da gaveta, e o dinheiro da mesma venda conta", ({ id }) => {
+    expect(dinheiroDasVendasDaSessao([vendaComForma(id, { at: "2026-12-19T09:00:00.000Z" })], ABERTURA, AGORA)).toBe(50);
   });
 
   it("a venda de total 0 datada em 2099 com R$ 1.000.000,00 em dinheiro não abre espaço na gaveta", () => {

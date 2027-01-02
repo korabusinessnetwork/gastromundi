@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import "./ImportarExportarTab.css";
-import { useSessao, useCatalogo } from "@/context/AppContext";
+import { useSessao, useCatalogo, useOffline } from "@/context/AppContext";
 import {
   decodificarArquivo,
   validarPlanilhaProdutos,
@@ -95,6 +95,9 @@ function baixarArquivo(nome, conteudo) {
 export default function ImportarExportarTab() {
   const { currentUser } = useSessao();
   const { recarregarProdutos, recarregarEstoque } = useCatalogo();
+  // A importação grava em lotes e continua mesmo com a tela fechada: se a pessoa
+  // sair no meio, o resto da planilha não vai com o login de quem entrar.
+  const { aindaComQuemPediu } = useOffline();
   const inputRef = useRef(null);
   const tipoRef = useRef(null); // tipo escolhido no clique, lido no onChange do input
   const pdfRef = useRef(null); // { arquivo, cfg, nome, tipo } do PDF sem texto (p/ OCR/IA)
@@ -128,7 +131,7 @@ export default function ImportarExportarTab() {
           plano: { criar: bruto.criar, atualizar: bruto.atualizar, iguais: bruto.iguais, bruto },
         };
       },
-      aplicar: (plano, onProg) => aplicarImportacaoProdutos(plano.bruto, onProg),
+      aplicar: (plano, onProg) => aplicarImportacaoProdutos(plano.bruto, onProg, aindaComQuemPediu),
       aposGravar: recarregarProdutos,
       chip: (p) => p.nome,
       pillAtualizar: (n) => `${n} atualização(ões)`,
@@ -165,7 +168,7 @@ export default function ImportarExportarTab() {
           plano: { criar: bruto.criar, atualizar: bruto.atualizar, iguais: bruto.iguais, bruto },
         };
       },
-      aplicar: (plano, onProg) => aplicarImportacaoClientes(plano.bruto, onProg, currentUser?.username),
+      aplicar: (plano, onProg) => aplicarImportacaoClientes(plano.bruto, onProg, currentUser?.username, aindaComQuemPediu),
       aposGravar: null,
       chip: (c) => `${c.nome} · ${c.telefone}`,
       pillAtualizar: (n) => `${n} atualização(ões)`,
@@ -201,7 +204,7 @@ export default function ImportarExportarTab() {
         };
       },
       aplicar: async (plano, onProg) => {
-        const r = await aplicarImportacaoEstoque(plano.bruto, onProg);
+        const r = await aplicarImportacaoEstoque(plano.bruto, onProg, aindaComQuemPediu);
         return { criados: 0, atualizados: r.definidos, error: r.error };
       },
       aposGravar: recarregarEstoque,

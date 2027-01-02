@@ -7,11 +7,12 @@ import {
 } from "react-icons/lu";
 import { buscarConfigFiscal, salvarConfigFiscal } from "@/features/fiscal/dados/fiscalConfigRepo";
 import { esquecerEmissaoFiscal } from "@/features/fiscal/dados/fiscal";
-import { validarConfigFiscal } from "@/features/fiscal/regras/validarConfigFiscal";
-import { oQueFaltaParaEmitir, passosDaEmissao } from "@/features/fiscal/regras/preenchimentoFiscal";
+import { validarConfigFiscal, oQueFaltaParaEmitir, passoDoEmissor } from "@/features/fiscal/regras/validarConfigFiscal";
+import { passosDaEmissao } from "@/features/fiscal/regras/preenchimentoFiscal";
 import { enderecosAoTrocarAmbiente } from "@/features/fiscal/regras/enderecosSefaz";
 import InutilizarNumeracao from "./InutilizarNumeracao";
 import CertificadoDigital from "./CertificadoDigital";
+import EmissorDeNotas from "./EmissorDeNotas";
 import TutorialFiscal from "./TutorialFiscal";
 import { useSessao } from "@/context/AppContext";
 import "./PainelFiscal.css";
@@ -96,6 +97,12 @@ export default function PainelFiscal() {
   const [tentouSalvar, setTentouSalvar] = useState(false);
   const [confirmarProd, setConfirmarProd] = useState(false);
   const [ficha, setFicha] = useState(undefined);
+  // Por onde as notas saem e a situação do cadastro no emissor (rodada 241),
+  // contado pelo quadro EmissorDeNotas. undefined: ainda carregando, e o
+  // título fica neutro (sem saber se falta o cadastro, não diz "Tudo pronto").
+  // `{ erroLeitura: true }`: não deu para ler; `{ semPermissao: true }`: o
+  // usuário não pode ler. Nos dois, a situação não diz "Tudo pronto".
+  const [emissor, setEmissor] = useState(undefined);
   const [verDados, setVerDados] = useState(false);
   // O quadro "Falta só isso" olha o que está SALVO, não o que está sendo
   // digitado: senão o campo some do quadro na primeira letra.
@@ -134,9 +141,9 @@ export default function PainelFiscal() {
     });
   };
 
-  const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null);
+  const falta = ficha === undefined ? [] : oQueFaltaParaEmitir(salvos, ficha ? { tem_certificado: true, tem_csc: !!ficha.tem_csc } : null, emissor);
   const faltaChaves = new Set(falta.map((f) => f.chave));
-  const passos = ficha === undefined ? [] : passosDaEmissao(salvos, ficha);
+  const passos = ficha === undefined ? [] : comPassoDoEmissor(passosDaEmissao(salvos, ficha), passoDoEmissor(emissor));
 
   const { ok, erros } = validarConfigFiscal(campos);
 
@@ -248,7 +255,7 @@ export default function PainelFiscal() {
         <section className="painel-fiscal__falta" aria-labelledby="pf-falta-titulo">
           <h2 id="pf-falta-titulo" className="painel-fiscal__falta-titulo">
             <LuListChecks size={18} aria-hidden="true" />
-            {falta.length === 0
+            {falta.length === 0 && emissor !== undefined
               ? (salvos.ativo ? "Nota fiscal ligada" : "Tudo pronto para emitir")
               : "Situação da nota fiscal"}
           </h2>
@@ -312,6 +319,16 @@ export default function PainelFiscal() {
         podeEditar={currentUser?.role === "admin"}
         aoMudar={setFicha}
         aoSalvar={aoSalvarCertificado}
+      />
+
+      {/* Por onde as notas saem (Direto na Sefaz ou Brasil NFe) e, com o
+          emissor, o botão que cadastra a empresa com o que já foi enviado
+          acima: certificado, senha do CSC e Inscrição Estadual. */}
+      <EmissorDeNotas
+        podeEditar={currentUser?.role === "admin"}
+        ficha={ficha}
+        config={salvos}
+        aoMudar={setEmissor}
       />
 
 
@@ -488,6 +505,13 @@ export default function PainelFiscal() {
     <InutilizarNumeracao serieAtual={campos.serie} />
     </div>
   );
+}
+
+/** Põe o passo do emissor de notas antes do "Emissão ligada", o último. */
+function comPassoDoEmissor(passos, passo) {
+  if (!passo) return passos;
+  const i = passos.findIndex((p) => p.chave === "ativo");
+  return i < 0 ? [...passos, passo] : [...passos.slice(0, i), passo, ...passos.slice(i)];
 }
 
 /** Campo de texto genérico com rótulo, dica e erro sob o campo. */

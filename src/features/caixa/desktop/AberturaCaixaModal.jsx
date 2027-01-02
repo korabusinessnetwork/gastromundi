@@ -1,14 +1,17 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useState } from "react";
 import { LuLandmark } from "react-icons/lu";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./AberturaCaixaModal.css";
 
 export default function AberturaCaixaModal({ onConfirm, onClose }) {
-  const [fundo,     setFundo]     = useState("");
+  // O fundo como o campo de dinheiro entrega (rodada 330): número, `null` com o
+  // campo vazio e NaN com o texto que não dá para entender.
+  const [fundo,     setFundo]     = useState(null);
   const [salvando,  setSalvando]  = useState(false);
 
-  const valor = parseFloat(fundo.replace(",", ".")) || 0;
-  const pode  = valor >= 0 && fundo !== "";
+  const pode  = Number.isFinite(fundo) && fundo >= 0;
+  const valor = pode ? fundo : 0;
 
   const handleConfirm = async () => {
     if (!pode || salvando) return;
@@ -45,22 +48,27 @@ export default function AberturaCaixaModal({ onConfirm, onClose }) {
           <div className="abertura-caixa__label">
             Fundo de Caixa (R$)
           </div>
-          <div className="abertura-caixa__campo">
-            <span className="abertura-caixa__simbolo-moeda">
-              R$
-            </span>
-            <input
-              className="abertura-caixa__input"
-              autoFocus
-              type="number"
-              min="0"
-              step="0.01"
-              value={fundo}
-              onChange={e => setFundo(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && handleConfirm()}
-              placeholder="0,00"
-            />
-          </div>
+          <CampoDinheiro
+            className="abertura-caixa__input"
+            autoFocus
+            valor={fundo}
+            onValor={setFundo}
+            onKeyDown={e => e.key === "Enter" && handleConfirm()}
+            placeholder="0,00"
+            aria-label="Fundo de caixa"
+          >
+            {(campo, aviso) => (
+              <>
+                <div className="abertura-caixa__campo">
+                  <span className="abertura-caixa__simbolo-moeda">
+                    R$
+                  </span>
+                  {campo}
+                </div>
+                {aviso}
+              </>
+            )}
+          </CampoDinheiro>
           <div className="abertura-caixa__ajuda">
             Digite 0 se não houver fundo inicial.
           </div>

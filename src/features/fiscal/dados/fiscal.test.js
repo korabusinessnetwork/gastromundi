@@ -247,6 +247,20 @@ describe("emissaoFiscalLigada", () => {
     expect(await emissaoFiscalLigada()).toBe(false);
   });
 
+  // Rodada 235: a pergunta de quem saiu, respondida depois de outro login entrar
+  // na mesma aba, ficava guardada, e as vendas dele saíam sem nota por um minuto.
+  it("a resposta que chega depois de esquecer não fica guardada para o próximo", async () => {
+    let responder;
+    configFiscalMock.mockReturnValueOnce(new Promise((resolve) => { responder = resolve; }));
+    const daSessaoAnterior = emissaoFiscalLigada({ agora: () => 1000 });
+    esquecerEmissaoFiscal();
+    responder({ data: { ativo: false }, error: null });
+    expect(await daSessaoAnterior).toBe(false);
+
+    configFiscalMock.mockResolvedValueOnce({ data: { ativo: true }, error: null });
+    expect(await emissaoFiscalLigada({ agora: () => 2000 })).toBe(true);
+  });
+
   it("sem resposta e sem nada guardado, vale ligada (a nota não se perde)", async () => {
     configFiscalMock.mockResolvedValueOnce({ data: null, error: { message: "Failed to fetch" } });
     expect(await emissaoFiscalLigada()).toBe(true);

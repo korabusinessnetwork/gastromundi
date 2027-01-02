@@ -68,6 +68,25 @@
   line-height: 1;
 }
 
+/* Rodada 252: quantas mesas esperam a conta, do outro lado do número de
+   comandas, para não ser lido como ele. */
+.bottom-nav__conta {
+  position: absolute;
+  top: -4px;
+  right: 25px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--gm-warn);
+  color: var(--gm-card);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1;
+}
+
 .bottom-nav__aba-label {
   font-size: var(--fs-xs);
   font-weight: 500;

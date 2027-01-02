@@ -42,6 +42,32 @@
   opacity: 1;
 }
 
+/* O carrinho fecha sozinho quando uma lixeira pede que a pessoa leia o aviso atrás dele. O
+   segundo toque do mesmo gesto cairia num produto do cardápio, e poria um item que ninguém
+   pediu: o fundo segura o toque enquanto a folha sai da tela (ajuste 1 da revisão da rodada
+   340). `visibility` só muda no fim da espera, e escondido o fundo não recebe toque.
+
+   Fechado pela pessoa, a espera é a da animação. Fechado pela tela, quem tirava dois itens em
+   sequência ainda toca onde estava a segunda lixeira, até uns 600 ms depois (ajuste 2). */
+.carrinho-sheet {
+  --segura-o-toque: 300ms;
+}
+
+.carrinho-sheet--fechou-sozinho {
+  --segura-o-toque: 700ms;
+}
+
+.carrinho-sheet__backdrop {
+  visibility: hidden;
+  pointer-events: auto;
+  transition: opacity 300ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s var(--segura-o-toque);
+}
+
+.carrinho-sheet--aberto .carrinho-sheet__backdrop {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
 .carrinho-sheet__painel,
 .lancar-sheet__painel {
   position: absolute;
@@ -158,6 +184,10 @@
   padding: 0 20px;
 }
 
+.carrinho-sheet__corpo > .lancamento-aviso {
+  margin-bottom: 10px;
+}
+
 .carrinho-sheet__lista {
   list-style: none;
   margin: 0;
@@ -168,8 +198,11 @@
   padding-bottom: 4px;
 }
 
+/* As etiquetas da observação, o campo dela e a marca do pedido da mesa vêm embaixo, na largura toda: quando
+   entram ou crescem, o botão de mais não sai de baixo do dedo (rodadas 340 e 343). */
 .carrinho-sheet__item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -179,11 +212,33 @@
   background: var(--gm-surface);
 }
 
+.carrinho-sheet__item > .observacao-do-item,
+.carrinho-sheet__item > .observacao-do-item__campo,
+.carrinho-sheet__item > .marca-do-pedido {
+  flex: 1 0 100%;
+}
+
 .carrinho-sheet__item-info {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+/* O "Obs." começa onde começa o nome do item. O alvo de 44 px entra no espaço do preço e no da borda, onde não há
+   outro botão: a linha fica da altura que tinha, e a lista mostra os mesmos itens. */
+.carrinho-sheet .botao-de-observacao {
+  align-self: flex-start;
+  justify-content: flex-start;
+  margin: -8px 0 -10px -8px;
+  font-size: var(--fs-sm);
+}
+
+.carrinho-sheet .observacao-do-item__tirar svg,
+.carrinho-sheet .observacao-do-item__confirmar svg {
+  width: 18px;
+  height: 18px;
 }
 
 .carrinho-sheet__item-nome {
@@ -218,6 +273,104 @@
   font-size: var(--fs-sm);
   color: var(--gm-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* Rodada 315: o que mudou no cardápio neste item enquanto ele estava guardado no
+   celular. Preço mudado na cor de atenção; o que não pode ir, na cor de erro, com o
+   "Tirar do pedido" no lugar da quantidade. */
+.carrinho-sheet__item-mudou {
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  color: var(--gm-warn);
+  overflow-wrap: anywhere;
+}
+
+.carrinho-sheet__item-mudou--trava {
+  color: var(--gm-red);
+}
+
+.carrinho-sheet__item--trava {
+  border-color: color-mix(in srgb, var(--gm-red) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 8%, var(--gm-surface));
+}
+
+.carrinho-sheet__tirar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.carrinho-sheet__tirar svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* Rodada 350: o motivo e as duas saídas do item que precisa ser montado de novo, embaixo dele, na largura toda. Em 360 px os
+   botões cabem lado a lado; com a letra do aparelho aumentada, um vai para baixo do outro. */
+.carrinho-sheet__saidas {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.carrinho-sheet__saidas > .carrinho-sheet__item-mudou {
+  flex: 1 0 100%;
+}
+
+.carrinho-sheet__saidas > button {
+  flex: 1 1 auto;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.carrinho-sheet__montar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  border-radius: 12px;
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.carrinho-sheet__montar svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.carrinho-sheet__tirar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.carrinho-sheet__montar:disabled {
+  border-color: var(--gm-faint);
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .carrinho-sheet__item-controles {
@@ -329,6 +482,14 @@
   padding: 14px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--gm-border);
   background: var(--gm-card);
+}
+
+/* Com o teclado do celular aberto sobra pouco mais de meia tela (o viewport encolhe com ele, index.html). Enquanto a
+   observação está sendo escrita, do rodapé fica só o Lançar pedido, para o item e o campo caberem acima. */
+@media (max-height: 600px) {
+  .carrinho-sheet__painel:has(.observacao-do-item__campo) .carrinho-sheet__rodape > :not(.carrinho-sheet__cta) {
+    display: none;
+  }
 }
 
 .carrinho-sheet__limpar {
@@ -493,13 +654,16 @@
 /* Rótulo (+ toggle 123/ABC na mesa) numa linha só. As DUAS colunas usam
    este mesmo cabeçalho de altura fixa: assim as telinhas de comanda e mesa
    ficam no mesmo nível, mesmo que um rótulo seja maior que o outro. O
-   rótulo nunca quebra (nowrap + ellipsis) pra não empurrar a telinha. */
+   rótulo nunca quebra (nowrap + ellipsis) pra não empurrar a telinha.
+   Rodada 293 (g22): a linha tem a altura do alvo de toque, para a camada de
+   toque das chaves 123/ABC caber nela inteira, sem ser cortada pelo corpo da
+   folha (que rola) e sem cobrir a borda de cima da telinha da mesa. */
 .lancar-sheet__rotulo-linha {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--tap-min);
 }
 
 .lancar-sheet__rotulo-linha .lancar-sheet__rotulo {
@@ -510,7 +674,10 @@
 }
 
 /* Segmentado 123 / ABC — alterna o teclado da mesa sem sumir com a
-   telinha. Mesmo desenho de "pílula" do resto do app. */
+   telinha. Mesmo desenho de "pílula" do resto do app.
+   Rodada 293 (g22): cada chave recebe o toque em 44x44 px
+   (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md). A largura é a da própria chave; a
+   altura vem do ::before abaixo, invisível, e a pílula continua baixa. */
 .lancar-sheet__toggle {
   display: inline-flex;
   padding: 2px;
@@ -520,7 +687,8 @@
 }
 
 .lancar-sheet__toggle-opcao {
-  min-width: 30px;
+  position: relative;
+  min-width: var(--tap-min);
   min-height: 24px;
   padding: 0 6px;
   border: none;
@@ -532,6 +700,18 @@
   font-weight: 700;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* A área de toque de 44 px de altura, centrada na chave. Não pinta nada: o
+   toque nela é da chave (o ::before é parte do botão). */
+.lancar-sheet__toggle-opcao::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--tap-min);
+  transform: translateY(-50%);
 }
 
 .lancar-sheet__toggle-opcao--ativa {
@@ -567,6 +747,20 @@
 .lancar-sheet__display--ativo {
   border-color: var(--gm-accent);
   background: color-mix(in srgb, var(--gm-accent) 12%, var(--gm-card));
+}
+
+/* A mesa que a comanda já tem (rodada 347): o mesmo lugar, sem a borda de quem se toca. */
+.lancar-sheet__display--fixo {
+  border-color: transparent;
+  color: var(--gm-muted);
+  cursor: default;
+}
+
+.lancar-sheet__display-fixo-texto {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lancar-sheet__display-placeholder {
@@ -623,6 +817,12 @@
 .lancar-sheet__tecla:active {
   transform: scale(0.96);
   background: var(--gm-card);
+}
+
+/* O teclado da mesa que outra pessoa acabou de pôr (rodada 347): parado até o toque no número. */
+.lancar-sheet__tecla:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .lancar-sheet__tecla--texto {
@@ -686,6 +886,24 @@
   font-size: var(--fs-xs);
   color: var(--gm-muted);
   line-height: 1.35;
+}
+
+/* A frase embaixo do nome troca com o número digitado, e a folha é presa embaixo: se a altura dela mudasse, o teclado
+   andaria debaixo do dedo (ajuste 1 da rodada 347). A maior das frases vai junto, invisível, na mesma célula, e dá a altura
+   em qualquer largura e tamanho de letra. */
+.lancar-sheet__ajuda--reservada {
+  display: grid;
+  margin: 0;
+}
+
+.lancar-sheet__ajuda--reservada > span {
+  grid-area: 1 / 1;
+}
+
+.lancar-sheet__ajuda--reservada::after {
+  content: attr(data-reserva);
+  grid-area: 1 / 1;
+  visibility: hidden;
 }
 
 .lancar-sheet__erro {
@@ -811,6 +1029,11 @@
     transition: none;
   }
 
+  /* Sem animação, o fundo do carrinho ainda segura o segundo toque. */
+  .carrinho-sheet__backdrop {
+    transition: visibility 0s var(--segura-o-toque);
+  }
+
   .carrinho-sheet__fechar:active,
   .carrinho-sheet__stepper-botao:active,
   .carrinho-sheet__cta:active,
@@ -827,3 +1050,31 @@
 
 /* Fase 5: enquanto o dedo arrasta, a folha segue sem animação. */
 .carrinho-sheet__painel--arrastando { transition: none; }
+
+/* Ajuste da revisão da rodada 314: a linha fixa do pedido que pode já estar numa
+   comanda (a página recarregou no meio do lançamento, ou ele foi levado à página
+   do Wi-Fi do caixa). Fica no carrinho e no lançamento enquanto houver nele algum
+   item que pode já ter ido, na cor de atenção do tema, como o "Deixar em espera". */
+.lancamento-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.lancamento-aviso svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--gm-warn);
+}

@@ -1,7 +1,10 @@
 /* Aviso de pedido de delivery por cima de qualquer tela do estabelecimento.
    No alto e ao centro: o pé da tela já tem o aviso de versão nova, o canto de
    baixo tem o Jarvas e o canto de cima tem os avisos curtos (toasts). Cores
-   do tema do estabelecimento (--gm-*), com reserva para quando faltar. */
+   do tema do estabelecimento (--gm-*), com reserva para quando faltar.
+   A caixa em volta é mais larga que o que se vê dentro dela, e não recebe toque:
+   ele passa para os botões da tela de baixo (rodada 300, ajuste 2; a guarda é
+   src/lib/avisoPorCimaDaTelaGuard.test.js). */
 .aviso-delivery {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top, 0px));
@@ -16,6 +19,10 @@
   font-family: var(--gm-font-texto, Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
   font-size: 14px;
   line-height: 1.35;
+  pointer-events: none;
+}
+.aviso-delivery > * {
+  pointer-events: auto;
 }
 
 .aviso-delivery__pedido {

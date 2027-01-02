@@ -7,10 +7,10 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: mockSupabase.current };
 });
 
+import { tokenDe } from "@/test/sessaoDeTeste";
 import {
   CONFIG_IMPRESSAO_PADRAO,
   buscarConfigImpressao,
-  salvarConfigImpressao,
   resolverIdentidadeTenant,
   montarComprovantePagamento,
   montarCupomPreNota,
@@ -104,6 +104,17 @@ describe("montarComprovantePagamento (itens, totais, troco, identidade)", () => 
     expect(comprovante.valorTaxa).toBe(6);
     expect(comprovante.valorAjuste).toBe(-5);
     expect(comprovante.total).toBe(61);
+  });
+
+  it("a venda com 100% de desconto tem o total zero, e só a venda sem total fica com a soma dos itens", () => {
+    const itens = [{ name: "Suco", price: 13, qty: 1 }];
+    const total = (venda) => montarComprovantePagamento({ venda: { items: itens, ...venda } }).total;
+
+    expect(total({ valorAjuste: -13, total: 0 })).toBe(0);
+    expect(total({ valorAjuste: -13, total: "0.00" })).toBe(0);
+    expect(total({})).toBe(13);
+    expect(total({ total: null })).toBe(13);
+    expect(total({ total: "ilegível" })).toBe(13);
   });
 
   it("soma o troco de todos os pagamentos (trocoTotal)", () => {
@@ -295,6 +306,11 @@ const PADRAO_MESCLADO = {
 };
 
 describe("buscarConfigImpressao", () => {
+  // Rodada 254: sem sessão a leitura nem sai, porque o banco responderia vazio sem erro.
+  beforeEach(() => {
+    mockSupabase.current.auth.getSession.mockResolvedValue({ data: { session: { access_token: tokenDe({ tenantId: "t1" }) } } });
+  });
+
   it("retorna a config mesclada com os defaults quando a linha existe", async () => {
     mockSupabase.current.setTableResult("config", {
       data: { key: "config_impressao", value: { mostrarEnderecoCnpj: true, cnpj: "00.000.000/0001-00" } },
@@ -405,17 +421,5 @@ describe("buscarConfigImpressao", () => {
 
     expect(data).toEqual(PADRAO_MESCLADO);
     expect(error.message).toBe("falha de rede");
-  });
-});
-
-describe("salvarConfigImpressao", () => {
-  it("faz upsert na chave config_impressao", async () => {
-    mockSupabase.current.setTableResult("config", { data: null, error: null });
-
-    const { error } = await salvarConfigImpressao({ mostrarLogo: false });
-
-    expect(error).toBeNull();
-    const upsert = mockSupabase.current.calls.find((c) => c.table === "config" && c.method === "upsert");
-    expect(upsert.args[0]).toEqual({ key: "config_impressao", value: { mostrarLogo: false } });
   });
 });

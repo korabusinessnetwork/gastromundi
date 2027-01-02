@@ -118,4 +118,28 @@ describe("driver escpos-ponte", () => {
 
     expect(Math.max(...linhas58.map((l) => l.length))).toBeLessThan(Math.max(...linhas80.map((l) => l.length)));
   });
+
+  // Rodada 323: o QR Code do Pix na conta.
+  describe("com o QR Code do Pix na conta", () => {
+    const conta = { ...documentoComprovante, tipo: "cupom_pre_nota", naoFiscal: true, avisoNaoFiscal: "Sem valor fiscal", pix: { codigo: "0002PIX", valor: 5, nome: "Cantina" } };
+
+    it("vai num campo à parte, e as linhas do papel são as mesmas da conta sem ele", async () => {
+      await imprimir({ ...conta, pix: undefined }, { impressora: IMPRESSORA_WINDOWS, larguraMm: 58 });
+      expect(trabalhoEnviado()).not.toHaveProperty("qrCode");
+      const semPix = trabalhoEnviado().linhas;
+      enviarImpressaoPonteMock.mockClear();
+
+      await imprimir(conta, { impressora: IMPRESSORA_WINDOWS, larguraMm: 58 });
+      expect(trabalhoEnviado().linhas).toEqual(semPix);
+      expect(trabalhoEnviado().qrCode).toMatchObject({ texto: "0002PIX", modulo: 5 });
+    });
+
+    it("diz o que aconteceu com ele: programa novo, programa antigo, e nada quando não havia", async () => {
+      enviarImpressaoPonteMock.mockResolvedValueOnce({ data: { id: "a", qrCode: true }, error: null });
+      expect(await imprimir(conta, { impressora: IMPRESSORA_WINDOWS })).toEqual({ error: null, qrCode: "vai_sair" });
+      enviarImpressaoPonteMock.mockResolvedValueOnce({ data: { id: "a", estado: "na_fila" }, error: null });
+      expect(await imprimir(conta, { impressora: IMPRESSORA_WINDOWS })).toEqual({ error: null, qrCode: "programa_antigo" });
+      expect(await imprimir(documentoComprovante, { impressora: IMPRESSORA_WINDOWS })).toEqual({ error: null });
+    });
+  });
 });

@@ -1,0 +1,86 @@
+/**
+ * Menu de perguntas prontas do Jarvas (rodada 217). Cor, espaço e tipografia
+ * vêm das variáveis --gm-* do tema do estabelecimento (white-label). Alvos de
+ * toque com pelo menos 36px de altura, como os botões de período do Painel.
+ */
+.jarvas-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gm-border);
+  flex-shrink: 0;
+  max-height: 46%;
+  overflow-y: auto;
+}
+
+.jarvas-menu__assuntos,
+.jarvas-menu__periodos,
+.jarvas-menu__perguntas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jarvas-menu__assunto,
+.jarvas-menu__periodo {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+.jarvas-menu__assunto--ativo,
+.jarvas-menu__periodo--ativo {
+  background: var(--gm-alow);
+  border-color: color-mix(in srgb, var(--gm-accent) 33%, transparent);
+  color: var(--gm-accent);
+}
+
+.jarvas-menu__pergunta {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--gm-accent) 33%, transparent);
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.jarvas-menu__pergunta:disabled {   /* esperando os números chegarem */
+  color: var(--gm-faint);
+  cursor: default;
+}
+
+.jarvas-menu__estado {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+}
+.jarvas-menu__estado--erro { color: var(--gm-red); }
+
+.jarvas-menu__tentar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}

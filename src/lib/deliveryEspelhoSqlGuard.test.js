@@ -147,8 +147,16 @@ describe("Delivery, guard do espelho em pending no cancelamento (DL22)", () => {
 
     // O pedido grava o vínculo…
     expect(sql).toMatch(/status, pending_id/);
-    // …e a comanda espelho nasce com esse mesmo id em public.pending.
-    expect(sql).toMatch(/INSERT INTO public\.pending \(/);
-    expect(sql).toMatch(/v_pending_id/);
+    // …e a comanda espelho nasce com esse mesmo id em public.pending. Desde a
+    // 20270420 quem grava é a delivery_lancar_comanda, que pode estar em outra
+    // migration.
+    expect(sql).toMatch(/PERFORM public\.delivery_lancar_comanda\(v_tenant, v_pending_id,/);
+    const quemLanca = arquivos
+      .filter((n) => /CREATE OR REPLACE FUNCTION public\.delivery_lancar_comanda/.test(semComentarios(ler(n))))
+      .sort()
+      .at(-1);
+    expect(semComentarios(ler(quemLanca))).toMatch(
+      /FUNCTION public\.delivery_lancar_comanda\([\s\S]*?INSERT INTO public\.pending \(\s*id,[\s\S]*?SELECT p_pending_id,/
+    );
   });
 });

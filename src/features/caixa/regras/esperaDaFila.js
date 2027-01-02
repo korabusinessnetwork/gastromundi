@@ -7,6 +7,7 @@
 // puras dos dois primeiros (o que espera na fila e o que o aviso diz) e as
 // frases do terceiro (a venda guardada com "Tentar de novo").
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
+import { esperaOCaixa } from "@/features/comandas/regras/comandasDaFila";
 import { fusoDoEstabelecimento } from "@/utils/datas";
 
 const FRENTE_DE_CAIXA = ["caixa", "gerente", "admin"];
@@ -23,7 +24,9 @@ const CARGOS_CONHECIDOS = ["garcom", ...FRENTE_DE_CAIXA];
  */
 const QUEM_GRAVA = {
   // pending_all_auth: qualquer logado do estabelecimento (gravar_itens_comanda
-  // roda com o login de quem chama, pela mesma regra).
+  // roda com o login de quem chama, pela mesma regra). Desde a rodada 342 o banco
+  // recusa ao garçom tirar item já lançado e apagar comanda com item, e isso só ele
+  // sabe dizer: a operação vai, volta recusada e fica parada (`esperaOCaixa`).
   insert: null,
   update: null,
   update_itens: null,
@@ -80,10 +83,10 @@ export function cargoGravaOp(cargo, op) {
   return cargos === null || cargos.includes(cargo);
 }
 
-const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
+export const idDaVenda = (op) => op?.payload?.id ?? op?.payload?.data?.id ?? null;
 
 /** O id da venda de que a receita ou a nota depende, ou null. */
-const vendaDaQualDepende = (op) =>
+export const vendaDaQualDepende = (op) =>
   op?.tipo === "insert_lancamento" ? (op.dados?.venda_id ?? null)
     : op?.tipo === "emitir_nfce" ? (op.vendaId ?? op.venda?.id ?? null)
     : null;
@@ -109,9 +112,30 @@ export function opEsperaQuemGrava(op, ops, cargo, grava = cargoGravaOp) {
 }
 
 /**
+ * A venda de que a receita ou a nota depende, quando ela ainda está na fila e não
+ * subiu nesta passada, ou null (rodada 317). A venda recusada e solta no meio da
+ * mesma passada (o "Enviar sem o cliente" tocado em outra aba) só sobe na próxima: a
+ * receita que vem logo atrás bateria na chave estrangeira da venda (23503), que não
+ * é erro de rede, e sairia da fila de vez. A op enviada só sai da fila no fim da
+ * passada, por isso quem chama diz quais já subiram.
+ *
+ * @param {any} op - a op que vai subir
+ * @param {any[]} ops - a fila de agora (`filaOffline.listar()`)
+ * @param {Set<string>} [jaSubiram] - as vendas que o banco confirmou nesta passada
+ * @returns {string|null}
+ */
+export function vendaAindaNaFila(op, ops, jaSubiram = new Set()) {
+  const vendaId = vendaDaQualDepende(op);
+  if (!vendaId || jaSubiram.has(vendaId) || !Array.isArray(ops)) return null;
+  return ops.some((o) => o?.tipo === "insert_venda" && idDaVenda(o) === vendaId) ? vendaId : null;
+}
+
+/**
  * A op não sobe na próxima passada: guardada esperando uma pessoa, ou esperando
- * quem grava. Nenhuma das duas mexe em comanda (todo cargo grava comanda), então
- * não impedem reler as comandas ao voltar para o app.
+ * quem grava. Nenhuma das duas impede reler as comandas ao voltar para o app. A
+ * que espera pode ser de comanda (rodada 342): a exclusão da comanda paga e a
+ * transferência do caixa, com um garçom no aparelho. Ela já não está no que a tela
+ * dele mostra, e parar a releitura por horas esconderia o que os outros fizeram.
  */
 export function opNaoSobeAgora(op, ops, cargo) {
   return Boolean(op?.retida) || opEsperaQuemGrava(op, ops, cargo);
@@ -143,6 +167,8 @@ export const MOTIVO_ESPERA_QUEM_GRAVA = "quem_grava";
 // deste estabelecimento entrar de novo neste aparelho.
 export const MOTIVO_ESPERA_LOGIN = "login";
 const SEM_ESPERA = Object.freeze({ motivo: null, quantidade: 0 });
+/** A guardada tem o aviso das vendas guardadas; a de comanda que espera o caixa só tem o indicador. */
+const semAvisoProprio = (op) => !op.retida || esperaOCaixa(op);
 
 /**
  * Quantas operações do estabelecimento da sessão esperam, e por quê. Com a
@@ -150,7 +176,9 @@ const SEM_ESPERA = Object.freeze({ motivo: null, quantidade: 0 });
  * comandas, lançamentos); senão, o que o cargo logado não grava. Sem o login do
  * estabelecimento da sessão guardado no navegador (`loginDaSessao` falso), tudo
  * espera alguém deste estabelecimento entrar de novo. A guardada
- * (venda que espera uma pessoa) tem aviso próprio e não entra.
+ * (venda que espera uma pessoa) tem aviso próprio e não entra. A de comanda que
+ * espera o caixa (rodada 342) não tem, e entra com a mesma frase da venda: até ele
+ * entrar aqui, a comanda paga aparece aberta para o salão.
  *
  * @param {any[]} ops - a fila
  * @param {{ tenant?: string|null, cargo?: string|null, mensalidadeBloqueada?: boolean, loginDaSessao?: boolean }} sessao
@@ -158,7 +186,7 @@ const SEM_ESPERA = Object.freeze({ motivo: null, quantidade: 0 });
  */
 export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = false, loginDaSessao = true } = {}) {
   if (!Array.isArray(ops)) return SEM_ESPERA;
-  const daSessao = ops.filter((op) => op && typeof op === "object" && !op.retida
+  const daSessao = ops.filter((op) => op && typeof op === "object" && semAvisoProprio(op)
     && (op.__tenant ?? null) === (tenant ?? null));
   // Sem o login do estabelecimento da sessão neste navegador, nada sai: vem
   // antes da mensalidade e do cargo, que só a passada com o login certo confere.
@@ -168,13 +196,14 @@ export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = fals
   if (mensalidadeBloqueada) {
     return daSessao.length ? { motivo: MOTIVO_ESPERA_MENSALIDADE, quantidade: daSessao.length } : SEM_ESPERA;
   }
-  const quantidade = daSessao.filter((op) => opEsperaQuemGrava(op, ops, cargo)).length;
+  const quantidade = daSessao.filter((op) => esperaOCaixa(op) || opEsperaQuemGrava(op, ops, cargo)).length;
   return quantidade ? { motivo: MOTIVO_ESPERA_QUEM_GRAVA, quantidade } : SEM_ESPERA;
 }
 
 /**
  * Quantas operações a sessão tem para mandar (ajuste 1 da revisão da rodada
- * 212): só as do estabelecimento da sessão e que não estão guardadas. A op de
+ * 212): só as do estabelecimento da sessão e que não estão guardadas (a que espera
+ * o caixa conta, e `resumoDaEspera` diz que ela espera). A op de
  * outro estabelecimento, ou sem carimbo (D-08), não sai nesta sessão e não pode
  * aparecer como "enviando", nem esconder o aviso da espera.
  *
@@ -183,7 +212,7 @@ export function resumoDaEspera(ops, { tenant, cargo, mensalidadeBloqueada = fals
  */
 export function pendenciasDaSessao(ops, tenant) {
   if (!Array.isArray(ops)) return 0;
-  return ops.filter((op) => op && typeof op === "object" && !op.retida
+  return ops.filter((op) => op && typeof op === "object" && semAvisoProprio(op)
     && (op.__tenant ?? null) === (tenant ?? null)).length;
 }
 
@@ -214,19 +243,31 @@ export function marcaDaMensalidadeDepoisDaPassada({
 }
 
 /**
- * A linha do indicador de envio quando há registros esperando: quantos e o quê.
+ * A linha do indicador de envio quando há registros esperando: o que espera e
+ * por quê, sem o número. A quantidade conta as operações da fila, e uma venda
+ * sem internet são seis (a comanda nova, os itens, a venda, a receita, a baixa
+ * de estoque e a comanda apagada): a pessoa lia "6 registros guardados" depois
+ * de uma venda só (ajuste da revisão da rodada 293, g19). O número continua em
+ * `resumoDaEspera`, que a coordenação da carga usa para não mostrar como
+ * "enviando" o que espera.
  *
  * @param {{ motivo: string|null, quantidade: number }|null|undefined} espera
  * @returns {string|null}
  */
 export function textoDaEspera(espera) {
-  const n = espera?.quantidade ?? 0;
-  if (!n || !espera?.motivo) return null;
-  const registros = n === 1 ? "1 registro guardado" : `${n} registros guardados`;
-  if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return `${registros} esperando a mensalidade ser regularizada`;
-  if (espera.motivo === MOTIVO_ESPERA_LOGIN) return `${registros} esperando alguém deste estabelecimento entrar de novo neste aparelho`;
-  return `${registros} esperando o caixa, o gerente ou o admin entrar neste aparelho`;
+  if (!espera?.quantidade || !espera?.motivo) return null;
+  if (espera.motivo === MOTIVO_ESPERA_MENSALIDADE) return "Há registros guardados esperando a mensalidade ser regularizada";
+  if (espera.motivo === MOTIVO_ESPERA_LOGIN) return "Há registros guardados esperando alguém deste estabelecimento entrar de novo neste aparelho";
+  return "Há registros guardados esperando o caixa, o gerente ou o admin entrar neste aparelho";
 }
+
+/**
+ * O login que este aparelho usava foi encerrado em outra aba, sem internet, com
+ * alguém trabalhando aqui (rodada 235). Vale também com a fila vazia: o que a pessoa
+ * lançar agora não sobe até alguém entrar de novo.
+ */
+export const LOGIN_ENCERRADO_NESTE_APARELHO =
+  "O login deste aparelho foi encerrado. Com internet, saia e entre de novo para enviar os pedidos.";
 
 /**
  * Por que a venda ficou guardada no aparelho: o banco a recusou por um motivo

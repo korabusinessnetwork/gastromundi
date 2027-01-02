@@ -1,0 +1,34 @@
+.botao-conta-entregue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 0 12px;
+  border: 1.5px solid var(--gm-accent);
+  border-radius: 12px;
+  background: var(--gm-card);
+  color: var(--gm-text);
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.botao-conta-entregue svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--gm-accent);
+}
+
+.botao-conta-entregue:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-card));
+}
+
+.botao-conta-entregue:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

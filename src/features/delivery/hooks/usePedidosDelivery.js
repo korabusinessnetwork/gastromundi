@@ -62,6 +62,9 @@ export function usePedidosDelivery() {
  *    para o pedido que chegou com o tempo real caído sem ninguém perceber a
  *    queda.
  *
+ * O modo só dos agendados, do aviso que saiu na rodada 335 (TD094), saiu junto:
+ * o agendado é avisado pela central, com esta mesma lista.
+ *
  * @param {{ ativo?: boolean, intervaloSegurancaMs?: number }} [opcoes]
  */
 export function useListaPedidosDelivery({ ativo = true, intervaloSegurancaMs = INTERVALO_SEGURANCA_MS } = {}) {
@@ -124,7 +127,7 @@ export function useListaPedidosDelivery({ ativo = true, intervaloSegurancaMs = I
 
   // Novo pedido do cliente ao vivo HOJE: `pending` já tem Realtime. O espelho
   // do delivery entra com created_by='delivery'; nesse INSERT, recarrega a
-  // lista de `delivery_pedidos` (fonte de verdade).
+  // lista de `delivery_pedidos` (fonte de verdade). O agendado não tem espelho.
   useEffect(() => {
     if (!ativo) return undefined;
     return assinarMudancas(

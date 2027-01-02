@@ -50,6 +50,18 @@ describe("totalLancamentosGarcom", () => {
     expect(r.comandas).toBe(2);
   });
 
+  // Rodada 342: o item transferido pelo celular leva a hora em `lancado_em`, com `launched_at` vazio.
+  it("o item transferido conta pela hora em que foi lançado, e não some do painel", () => {
+    const transferidos = [{
+      id: 4, garcom: "Ana", created_by: "ana", created_at: "2026-07-15T14:00:00.000Z",
+      items: [
+        { price: 16, qty: 2, launched_at: "", lancado_em: "2026-07-15T11:00:00.000Z" }, // conta = 32
+        { price: 7, qty: 1, launched_at: "", lancado_em: "2026-07-15T09:00:00.000Z" }, // antes do caixa → fora
+      ],
+    }];
+    expect(totalLancamentosGarcom(transferidos, { nome: "Ana", username: "ana", desde })).toEqual({ total: 32, itens: 2, comandas: 1 });
+  });
+
   it("ignora itens cancelados e de outros garçons", () => {
     const r = totalLancamentosGarcom(comandas, { nome: "Bruno", username: "bruno", desde });
     expect(r.total).toBe(100);

@@ -154,3 +154,39 @@ Features são novas capacidades do produto. Toda feature deve ter suas regras de
      cadastro segue livre;
    - no caixa, se mesmo assim sair venda com item sem tributação, dizer na hora qual
      produto travou a nota, com o caminho para corrigir, em vez de só "nota pendente".
+
+## Features da análise de 2026-12-22
+
+Análise pedida pelo dono: seis ângulos em paralelo, 42 ideias, 12 finalistas conferidas no código. Todas com custo
+zero para o sistema.
+
+**Construídas (rodadas 230 a 234), escolhidas pelo dono em 2026-12-22:** Pix com QR Code no valor certo
+(specs/pix-no-valor-certo.md), botão Acabou na cozinha (specs/acabou-na-cozinha.md), Pedir de novo
+(specs/pedir-de-novo.md), preço do ingrediente em dia (specs/preco-do-ingrediente-em-dia.md) e Primeiros passos
+(specs/primeiros-passos.md).
+
+**Construídas (rodadas 250 a 252), 2026-12-23:** taxa da maquininha e quando o dinheiro cai
+(specs/taxa-da-maquininha.md), cozinha por rodada com o total a fazer (specs/cozinha-por-rodada.md) e pedir a conta pelo
+celular do garçom (specs/pedir-a-conta.md).
+
+**Construídas (rodadas 300 e 301), 2026-12-24:** agendar pedido com a loja fechada
+(specs/agendar-pedido-com-a-loja-fechada.md) e QR Code na mesa, com cardápio, chamar o garçom e pedir a conta
+(specs/qr-code-na-mesa.md). As duas nascem desligadas.
+
+**Construídas (rodadas 320 a 323), 2026-12-25:** o cliente pede pela mesa e a equipe confere e lança
+(specs/pedido-da-mesa.md), dias em que a loja não abre e limite de pedidos agendados por horário
+(specs/dias-fechados-e-limite-por-horario.md), preço de venda sugerido pelo custo dos ingredientes
+(specs/preco-de-venda-sugerido.md) e QR Code do Pix na conta impressa (specs/pix-na-conta-impressa.md). A primeira e a
+última nascem desligadas; o limite nasce em "Sem limite".
+
+**Na fila, na ordem recomendada:**
+
+1. **Dividir a conta por item, com a mesa aberta** (grande). Mexe em dinheiro: item pago não pode voltar à conta por um
+   aparelho com a lista antiga. Espera o PR 316 (nota fiscal), que muda o pagamento.
+2. **Taxa de serviço repartida por garçom** (grande). Começar por partes iguais e por relatório, depois de ouvir um
+   contador.
+
+**Segundas partes do que foi construído:** agendar com a loja aberta, o cliente cancelar o pedido
+da mesa e escolher as opções do produto no próprio celular, Pix no cardápio online (reabre a decisão 031), preço sugerido também
+para combo, últimas compras por fornecedor, último pedido em destaque no topo do cardápio e
+avaliação depois da entrega.

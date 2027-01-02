@@ -1,0 +1,109 @@
+/* O que mudou no cardápio com o pedido guardado (rodada 315). Preço mudado na cor de
+   atenção do tema; o que não pode ir, na cor de erro, com o botão que resolve. */
+.aviso-do-cardapio {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--gm-warn) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+}
+
+.aviso-do-cardapio--trava {
+  border-color: color-mix(in srgb, var(--gm-red) 45%, transparent);
+  background: color-mix(in srgb, var(--gm-red) 10%, transparent);
+}
+
+.aviso-do-cardapio__lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* O botão de montar de novo (rodada 350) vai para baixo da frase, na largura toda. */
+.aviso-do-cardapio__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.aviso-do-cardapio__item span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aviso-do-cardapio__item > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--gm-warn);
+}
+
+.aviso-do-cardapio__item--trava > svg {
+  color: var(--gm-red);
+}
+
+.aviso-do-cardapio__montar {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-accent);
+  background: var(--gm-accent);
+  color: var(--gm-text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aviso-do-cardapio__montar:disabled {
+  border-color: var(--gm-faint);
+  background: var(--gm-faint);
+  color: var(--gm-muted);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.aviso-do-cardapio__tirar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-red);
+  background: var(--gm-card);
+  color: var(--gm-red);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aviso-do-cardapio__montar svg,
+.aviso-do-cardapio__tirar svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.aviso-do-cardapio__tirar:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

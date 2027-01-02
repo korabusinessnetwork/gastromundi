@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   getUnidadesCompra, compraParaEstoque, consumoParaEstoque, estoqueParaConsumo,
   labelConsumo, labelCompra, labelEstoque, temConversaoConsumo, temConversaoCompra, fmtQtd,
-  arredondarQtd,
+  arredondarQtd, fatorEntreMedidas, fatorSeguroParaEstoque,
 } from "./conversaoUnidades";
 
 describe("getUnidadesCompra", () => {
@@ -160,5 +160,60 @@ describe("fmtQtd", () => {
 
   it("quantidade zero formata como '0'", () => {
     expect(fmtQtd(0)).toBe("0");
+  });
+});
+
+// Rodada 233: o custo do ingrediente sai do preço da compra, que está na
+// unidade do estoque. Converter errado aqui vira custo mil vezes maior.
+describe("fatorEntreMedidas (peso, volume e unidade)", () => {
+  it("converte grama e quilo, mililitro e litro, escritos de jeitos diferentes", () => {
+    expect(fatorEntreMedidas("g", "kg")).toBeCloseTo(0.001, 10);
+    expect(fatorEntreMedidas("Gramas", "KG")).toBeCloseTo(0.001, 10);
+    expect(fatorEntreMedidas("quilo", "g")).toBe(1000);
+    expect(fatorEntreMedidas("ml", "L")).toBeCloseTo(0.001, 10);
+    expect(fatorEntreMedidas("und", "unidade")).toBe(1);
+  });
+
+  it("não converte entre peso, volume e unidade, nem o que não conhece", () => {
+    expect(fatorEntreMedidas("g", "L")).toBeNull();
+    expect(fatorEntreMedidas("un", "kg")).toBeNull();
+    // Na nota fiscal, LT costuma ser lata: não pode virar litro.
+    expect(fatorEntreMedidas("LT", "L")).toBeNull();
+    expect(fatorEntreMedidas("", "kg")).toBeNull();
+    expect(fatorEntreMedidas(null, undefined)).toBeNull();
+  });
+});
+
+describe("fatorSeguroParaEstoque", () => {
+  it("a mesma unidade do estoque vale 1, sem olhar maiúscula nem ponto", () => {
+    expect(fatorSeguroParaEstoque(" KG. ", { unidade_estoque: "kg", fator_consumo_estoque: 5 })).toBe(1);
+    expect(fatorSeguroParaEstoque("fatia", { unidade_estoque: "Fatia" })).toBe(1);
+  });
+
+  it("peso com peso e volume com volume convertem pela medida", () => {
+    expect(fatorSeguroParaEstoque("g", { unidade_estoque: "kg" })).toBeCloseTo(0.001, 10);
+    expect(fatorSeguroParaEstoque("l", { unidade_estoque: "ml" })).toBe(1000);
+  });
+
+  it("a unidade de consumo do cadastro usa o fator do cadastro, sem arredondar em 3 casas", () => {
+    const produto = { unidade_estoque: "L", unidade_consumo: "dose", fator_consumo_estoque: 0.0005 };
+    expect(fatorSeguroParaEstoque("Dose", produto)).toBe(0.0005);
+  });
+
+  it("unidade de consumo com o fator que ninguém preencheu (1) não é conversão com certeza", () => {
+    expect(fatorSeguroParaEstoque("un", { unidade_estoque: "kg", unidade_consumo: "un", fator_consumo_estoque: 1 })).toBeNull();
+    expect(fatorSeguroParaEstoque("un", { unidade_estoque: "kg", unidade_consumo: "un", fator_consumo_estoque: null })).toBeNull();
+  });
+
+  it("cadastro que contradiz a medida (1 g vale 1000 kg) não converte", () => {
+    expect(fatorSeguroParaEstoque("g", { unidade_estoque: "kg", unidade_consumo: "g", fator_consumo_estoque: 1000 })).toBeNull();
+    // O fator 1 é o de quem não preencheu: vale a medida.
+    expect(fatorSeguroParaEstoque("g", { unidade_estoque: "kg", unidade_consumo: "g", fator_consumo_estoque: 1 })).toBeCloseTo(0.001, 10);
+  });
+
+  it("unidade que o sistema não liga ao estoque, ou vazia, não converte", () => {
+    expect(fatorSeguroParaEstoque("fatia", { unidade_estoque: "kg" })).toBeNull();
+    expect(fatorSeguroParaEstoque("", { unidade_estoque: "kg" })).toBeNull();
+    expect(fatorSeguroParaEstoque("kg", null)).toBeNull();
   });
 });

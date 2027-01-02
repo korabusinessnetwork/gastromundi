@@ -30,7 +30,9 @@ import {
   combinaComBusca,
 } from "@/features/delivery/delivery";
 import {
+  complementosDasSelecoes,
   itensDoCombo,
+  montarLinhaDaSacola,
   podeAumentarItem,
   podeAumentarOpcao,
   QTD_MAXIMA_DO_ITEM,
@@ -233,15 +235,23 @@ export default function ProdutoModal({
   produto,
   lojaAberta = true,
   rotuloFechada = "Fechado no momento",
+  // "Pedir de novo" abre o produto com o que sobrou do pedido antigo já
+  // marcado ({ selecoes, qtd, obs }) e o aviso do que falta conferir.
+  inicial = null,
+  aviso = "",
   onFechar,
   onAdicionar,
 }) {
   // selecoesPorGrupo: grupoId → { complementoId: quantas }
-  const [selecoes, setSelecoes] = useState({});
-  const [obs, setObs] = useState("");
+  const [selecoes, setSelecoes] = useState(inicial?.selecoes ?? {});
+  const [obs, setObs] = useState(inicial?.obs ?? "");
   const [mostrarObs, setMostrarObs] = useState(false);
-  const [qtd, setQtd] = useState(1);
-  const [destaque, setDestaque] = useState(null); // id do grupo a destacar
+  const [qtd, setQtd] = useState(inicial?.qtd ?? 1);
+  // id do grupo a destacar. Aberto pelo pedido antigo, o que falta já nasce
+  // destacado: a pessoa veio aqui para isso.
+  const [destaque, setDestaque] = useState(() =>
+    inicial ? primeiroGrupoPendente(produto, inicial.selecoes) : null
+  );
   // Sair daqui: tocar fora ou apertar Esc. Arrastar para selecionar
   // texto dentro do painel NÃO fecha — era esse o defeito.
   const fundo = useSairDoModal(onFechar);
@@ -285,34 +295,11 @@ export default function ProdutoModal({
     });
   }
 
-  // Complementos escolhidos (com preço e quantidade) — para exibir e montar
-  // o item. Achata a árvore (raiz + subgrupos) para não perder escolhas
-  // aninhadas.
-  const complementosEscolhidos = useMemo(() => {
-    const escolhidos = [];
-    for (const g of achatarGrupos(grupos)) {
-      const doGrupo = selecoes[g.id] ?? {};
-      for (const c of g.itens ?? []) {
-        // O grupo e a REGRA dele viajam junto com a escolha: é o que faz
-        // "escolha 4 sabores" cobrar uma pizza em vez de quatro. Grupo de
-        // complemento comum não manda regra e cai em 'soma', que é o que
-        // ele sempre fez. Gravada na escolha, a regra também não muda o
-        // preço de um pedido de ontem quando o dono mexe no grupo hoje.
-        const quantas = doGrupo[String(c.id)] ?? 0;
-        if (quantas > 0) {
-          escolhidos.push({
-            id: c.id,
-            nome: c.nome,
-            preco: c.preco,
-            qtd: quantas,
-            grupoId: g.id,
-            regra: g.regra ?? "soma",
-          });
-        }
-      }
-    }
-    return escolhidos;
-  }, [grupos, selecoes]);
+  // Complementos escolhidos (com preço e quantidade), para mostrar o preço.
+  const complementosEscolhidos = useMemo(
+    () => complementosDasSelecoes(grupos, selecoes),
+    [grupos, selecoes]
+  );
 
   const podeAdicionar = produtoPodeAdicionar(produto, selecoes);
   // Grupo obrigatório sem nenhuma opção disponível (o dono marcou "acabou")
@@ -335,15 +322,7 @@ export default function ProdutoModal({
   );
 
   function adicionar() {
-    onAdicionar({
-      produto_id: produto.produto_id,
-      combo_id: produto.combo_id ?? null,
-      nome: produto.nome,
-      preco: Number(produto.preco) || 0,
-      qtd,
-      complementosEscolhidos,
-      obs: obs.trim(),
-    });
+    onAdicionar(montarLinhaDaSacola(produto, selecoes, { qtd, obs }));
   }
 
   // Clique no CTA: adiciona, ou conduz o cliente ao primeiro grupo pendente.
@@ -371,6 +350,8 @@ export default function ProdutoModal({
         </div>
 
         <div className="modal-corpo">
+          {aviso && <p className="produto-aviso">{aviso}</p>}
+
           {/* Hero — confirma visualmente o que o cliente clicou */}
           <div className="produto-hero">
             {produto?.foto_url ? (

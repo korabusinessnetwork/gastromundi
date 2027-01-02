@@ -1,0 +1,53 @@
+/* HorarioDoPedido: para quando é o pedido agendado, na folha de pagamento. Cor
+   sempre pela variável --gm-* (decisão 023). O aviso é o da vitrine.css. */
+.horario-pedido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  border-left: 3px solid var(--gm-accent);
+  background: var(--gm-surface);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.horario-pedido__icone {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--gm-accent);
+}
+
+.horario-pedido__texto {
+  flex: 1 1 160px;
+}
+.horario-pedido__texto strong {
+  display: block;
+  font-size: 17px;
+}
+
+.horario-pedido__rotulo {
+  font-size: 13px;
+  color: var(--gm-muted);
+}
+
+.horario-pedido__acao {
+  min-height: 44px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--gm-accent);
+  background: transparent;
+  color: var(--gm-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.vitrine__aviso .horario-pedido__acao {
+  display: block;
+  margin-top: 10px;
+}

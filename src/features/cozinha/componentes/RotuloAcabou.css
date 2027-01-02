@@ -1,0 +1,28 @@
+/* A ponta do item da cozinha (rodada 231). A pergunta não pesa mais que o nome
+   do prato; a resposta sim, porque muda o que a cozinha faz. */
+.rotulo-acabou {
+  flex-shrink: 0;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+
+.rotulo-acabou--fora {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 50%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gm-red) 14%, transparent);
+  color: var(--gm-red);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.rotulo-acabou--fora svg {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}

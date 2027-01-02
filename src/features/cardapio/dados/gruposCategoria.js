@@ -11,8 +11,12 @@ export function listarCategoriaGrupos() {
   return supabase.from("categoria_grupo").select("category,grupo_id");
 }
 
+// Devolve as linhas apagadas: a regra que recusa um DELETE só esconde a linha, e
+// o banco volta zero linhas, sem erro. Quem chama confere (integração das rodadas
+// 330 a 336, resíduo 1 da rodada 332). A tabela não tem `id`: a chave é a loja e
+// a categoria.
 export function removerGrupoDaCategoria(categoria) {
-  return supabase.from("categoria_grupo").delete().eq("category", categoria);
+  return supabase.from("categoria_grupo").delete().eq("category", categoria).select("category");
 }
 
 export function definirGrupoDaCategoria(categoria, grupoId) {

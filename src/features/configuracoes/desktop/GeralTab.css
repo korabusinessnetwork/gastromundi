@@ -1,0 +1,13 @@
+/* Aba Geral: o retorno de "Como é o atendimento". O resto do visual da aba está em
+   ConfiguracoesView.css. Tokens --gm-*: segue o tema de cada estabelecimento. */
+.geral-tab__modo-confirmar {
+  margin-top: 4px;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+}
+.geral-tab__modo-salvo,
+.geral-tab__modo-falha { font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.geral-tab__modo-salvo { display: inline-flex; align-items: center; gap: 4px; color: var(--gm-muted); }
+.geral-tab__modo-salvo > svg { color: var(--gm-green); }
+.geral-tab__modo-falha { color: var(--gm-red); font-weight: 600; }

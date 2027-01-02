@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import {
   listarSubprodutos, listarUsosEmCombos, salvarSubproduto, alterarSituacaoSubproduto, excluirSubproduto,
 } from "@/features/cardapio/dados/subprodutos";
+import { NADA_GRAVADO } from "@/features/cardapio/dados/gravacaoConferida";
+import { recusaDeAcesso } from "@/features/cardapio/regras/recusaDeAcesso";
 import {
   LuPlus, LuPencil, LuX, LuTriangleAlert, LuPackage, LuTrash2, LuLock, LuLockOpen,
 } from "react-icons/lu";
@@ -12,6 +14,8 @@ import {
   CODIGO_LIBERACAO_VENCIDA_NO_BANCO, PRAZO_DA_LIBERACAO_MINUTOS, SENHA_NECESSARIA_NO_ESTOQUE,
 } from "@/features/estoque/regras/liberacaoEstoque";
 import { lerQuantidade, quantidadeParaGravar } from "@/features/cardapio/regras/saldoDoSubproduto";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import "./SubprodutosView.css";
 
 import { formatarReais } from "@/lib/dinheiro";
@@ -50,11 +54,11 @@ function Toggle({ value, onChange, rotulo }) {
 // que mora na tela de subprodutos e vale para as próximas janelas até sair da
 // tela ou passar 15 minutos sem gravar). O campo da senha só aparece quando a
 // quantidade muda: salvar o nome, o preço ou o mínimo não pede senha.
-function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avisoLiberacao, limparAviso }) {
+function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avisoLiberacao, limparAviso, aoRecusarAcesso }) {
   const [form, setForm]       = useState(item ? {
     nome:             item.nome,
     categoria:        item.categoria ?? "Acompanhamentos",
-    preco:            String(item.preco ?? ""),
+    preco:            item.preco ?? null,
     unidade_medida:   item.unidade_medida ?? "Unidade",
     controla_estoque: item.controla_estoque ?? false,
     ativo:            item.ativo ?? true,
@@ -80,8 +84,11 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
     if (ocupado) return;
     const nome = form.nome.trim();
     if (!nome)                       { setErro("Informe o nome.");           return; }
-    const preco = parseFloat(String(form.preco).replace(",", "."));
-    if (isNaN(preco) || preco < 0)   { setErro("Preço inválido.");           return; }
+    // O preço é o do campo de dinheiro (rodada 330): número, vazio ou NaN; o
+    // que veio do banco e não foi mexido chega como texto ("7.50").
+    const preco = valorGuardado(form.preco);
+    if (preco === null)              { setErro("Informe o preço.");          return; }
+    if (!Number.isFinite(preco) || preco < 0) { setErro("Confira o preço digitado."); return; }
     const quantidade = form.controla_estoque ? lerQuantidade(form.quantidade) : null;
     const minimo     = form.controla_estoque ? lerQuantidade(form.minimo)     : null;
     if (form.controla_estoque && (!Number.isFinite(quantidade) || quantidade < 0)) { setErro("Quantidade em estoque inválida."); return; }
@@ -113,6 +120,8 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
       // digitado, e pede a senha de novo (o aviso vem do gancho).
       if (e?.code === CODIGO_LIBERACAO_VENCIDA_NO_BANCO) liberacao.venceu();
       else setErro(e.message ?? "Erro ao salvar.");
+      // Rodada 300: a recusa de acesso pede a releitura do cadastro.
+      if (recusaDeAcesso(e)) aoRecusarAcesso?.();
       if (e?.semInternet) onSemInternet();
     } finally {
       setSalvando(false);
@@ -170,13 +179,11 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
         {/* Preço */}
         <div>
           <div className="subprodutos-view__label">Preço unitário (R$) *</div>
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            value={form.preco}
-            onChange={e => setF("preco", e.target.value)}
+          <CampoDinheiro
+            valor={form.preco}
+            onValor={v => setF("preco", v)}
             placeholder="0,00"
+            aria-label="Preço unitário"
             className="subprodutos-view__input subprodutos-view__input--num"
           />
         </div>
@@ -280,7 +287,17 @@ function ModalSubproduto({ item, onClose, onSalvo, onSemInternet, liberacao, avi
 
 // ── View principal ─────────────────────────────────────────────────
 
-export default function SubprodutosView({ sz }) {
+/**
+ * `aoRecusarAcesso`: chamado quando o banco recusa uma gravação por acesso
+ * (rodada 300). A tela de Produtos passa a releitura do cadastro da sessão.
+ *
+ * `podeMudar`: a pessoa é da gerência, a única que o banco deixa mudar
+ * subprodutos (20270331). Sem ela, quem vê a aba pela matriz (o caixa com o
+ * Cadastro de Produtos liberado) só olha: sem Novo, Editar e Excluir, com a
+ * situação travada, e a janela que estava aberta fecha (ajuste da revisão da
+ * rodada 300).
+ */
+export default function SubprodutosView({ sz, aoRecusarAcesso, podeMudar = true }) {
   const [lista,     setLista]     = useState([]);
   const [loading,   setLoading]   = useState(true);
   const [modal,     setModal]     = useState(false);
@@ -343,6 +360,16 @@ export default function SubprodutosView({ sz }) {
     return () => window.removeEventListener("online", aoVoltarARede);
   }, []);
 
+  // Quem deixa de ser da gerência com a janela aberta não fica com um Salvar
+  // que o banco recusa (ajuste da revisão da rodada 300).
+  useEffect(() => {
+    if (podeMudar) return;
+    setModal(false);
+    setEditando(null);
+    setExcluindo(null);
+    setAvisoLiberacao("");
+  }, [podeMudar]);
+
   const abrirNovo    = () => { setEditando(null); setModal(true); };
   const abrirEditar  = (s) => { setEditando(s); setModal(true); };
   // A senha digitada não fica guardada para a próxima janela.
@@ -359,12 +386,14 @@ export default function SubprodutosView({ sz }) {
   // Otimista com desfazer: a gravação não era conferida, então o badge virava
   // "Inativo" na tela e o subproduto continuava à venda no cardápio.
   const toggleAtivo = async (s) => {
+    if (!podeMudar) return;
     setErroTela("");
     setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: !x.ativo } : x));
     const { error } = await alterarSituacaoSubproduto(s.id, !s.ativo);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setLista(prev => prev.map(x => x.id === s.id ? { ...x, ativo: s.ativo } : x));
-      setErroTela(`Não deu para ${s.ativo ? "desativar" : "ativar"} "${s.nome}". Nada mudou, tente de novo.`);
+      setErroTela(error.code === NADA_GRAVADO ? error.message : `Não deu para ${s.ativo ? "desativar" : "ativar"} "${s.nome}". Nada mudou, tente de novo.`);
     }
   };
 
@@ -377,6 +406,7 @@ export default function SubprodutosView({ sz }) {
     setErroDelete("");
     const { error } = await excluirSubproduto(excluindo.id);
     if (error) {
+      if (recusaDeAcesso(error)) aoRecusarAcesso?.();
       setErroDelete(error.message ?? "Não foi possível excluir o subproduto.");
       setDeletando(false);
       return;
@@ -415,12 +445,14 @@ export default function SubprodutosView({ sz }) {
               <LuLockOpen size={15} aria-hidden="true" /> {liberacao.autorizadoPor ? `Estoque liberado por ${liberacao.autorizadoPor}` : "Estoque liberado"} · Bloquear
             </button>
           )}
-          <button
-            onClick={abrirNovo}
-            className="subprodutos-view__btn-novo"
-          >
-            <LuPlus size={15} /> Novo Subproduto
-          </button>
+          {podeMudar && (
+            <button
+              onClick={abrirNovo}
+              className="subprodutos-view__btn-novo"
+            >
+              <LuPlus size={15} /> Novo Subproduto
+            </button>
+          )}
         </div>
       </div>
 
@@ -502,27 +534,30 @@ export default function SubprodutosView({ sz }) {
                     <td className="subprodutos-view__td subprodutos-view__td--centro">
                       <button
                         onClick={() => toggleAtivo(s)}
+                        disabled={!podeMudar}
                         className={`subprodutos-view__badge-status subprodutos-view__badge-status--${s.ativo ? "ativo" : "inativo"}`}
                       >
                         {s.ativo ? "Ativo" : "Inativo"}
                       </button>
                     </td>
                     <td className="subprodutos-view__td subprodutos-view__td--direita">
-                      <div className="subprodutos-view__acoes">
-                        <button
-                          onClick={() => abrirEditar(s)}
-                          className="subprodutos-view__btn-editar"
-                        >
-                          <LuPencil size={13} /> Editar
-                        </button>
-                        <button aria-label="Excluir subproduto"
-                          onClick={() => { setErroDelete(""); setExcluindo(s); }}
-                          className="subprodutos-view__btn-excluir"
-                          title="Excluir subproduto"
-                        >
-                          <LuTrash2 size={13} />
-                        </button>
-                      </div>
+                      {podeMudar && (
+                        <div className="subprodutos-view__acoes">
+                          <button
+                            onClick={() => abrirEditar(s)}
+                            className="subprodutos-view__btn-editar"
+                          >
+                            <LuPencil size={13} /> Editar
+                          </button>
+                          <button aria-label="Excluir subproduto"
+                            onClick={() => { setErroDelete(""); setExcluindo(s); }}
+                            className="subprodutos-view__btn-excluir"
+                            title="Excluir subproduto"
+                          >
+                            <LuTrash2 size={13} />
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -541,6 +576,7 @@ export default function SubprodutosView({ sz }) {
           liberacao={liberacao}
           avisoLiberacao={avisoLiberacao}
           limparAviso={() => setAvisoLiberacao("")}
+          aoRecusarAcesso={aoRecusarAcesso}
           sz={sz}
         />
       )}

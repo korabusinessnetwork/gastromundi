@@ -44,6 +44,15 @@
   margin-bottom: 0;
 }
 
+/* A descrição de hoje na linha do Pedir de novo: até duas linhas, como no card
+   do cardápio. O que vem no combo não é cortado. */
+.linha-sacola__descricao {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .linha-sacola__preco {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;

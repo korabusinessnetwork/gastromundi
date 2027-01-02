@@ -53,18 +53,17 @@ const CAFE = { id: 1, name: "Café", category: "Insumo", price: 12, unidade_esto
 /** Mesmo café, mas comprado em saca de 60 kg — habilita a coluna de entrada com conversão. */
 const CAFE_SACA = { ...CAFE, unidades_compra: [{ unidade: "saca", fator: 60 }] };
 
-let updateEstoque, setMinimoEstoque, entradaEstoque, registrarEntradaNoEstoque;
+let updateEstoque, setMinimoEstoque, registrarEntradaNoEstoque;
 
 beforeEach(() => {
   vi.clearAllMocks();
   updateEstoque    = vi.fn(() => Promise.resolve({ error: null }));
   setMinimoEstoque = vi.fn(() => Promise.resolve({ error: null }));
-  entradaEstoque   = vi.fn(() => Promise.resolve({ error: null }));
   registrarEntradaNoEstoque = vi.fn(() => Promise.resolve({ error: null }));
 });
 
 function montar({ products = [CAFE], estoque = { 1: 8 }, estoqueMinimos = { 1: 5 } } = {}) {
-  setAppMock({ products, estoque, estoqueMinimos, updateEstoque, setMinimoEstoque, entradaEstoque, registrarEntradaNoEstoque });
+  setAppMock({ products, estoque, estoqueMinimos, updateEstoque, setMinimoEstoque, registrarEntradaNoEstoque });
   return render(<MemoryRouter><EstoqueView /></MemoryRouter>);
 }
 

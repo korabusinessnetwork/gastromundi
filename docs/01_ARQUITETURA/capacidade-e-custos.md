@@ -120,9 +120,10 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
 - **Jarvas (IA da Anthropic):** cobra só a pergunta livre que a pessoa manda à IA. As perguntas
   prontas do menu, a busca, a recusa feita no aparelho e os avisos do motor não chamam a IA (rodada
   217, decisão 053). O limite diário vem do plano (`planos.jarvas_perguntas_dia`, migration
-  `20261230_jarvas_limite_diario.sql`): decisão do dono de 2026-12-20, plano simples com 10
-  perguntas livres por dia e forte com 50, o forte no Avançado e no Completo e os outros planos
-  sem Jarvas (a conferência do plano entra na rodada 217).
+  `20261230_jarvas_limite_diario.sql`): o Completo, plano do pacote do kora.codes, com o Jarvas
+  simples, 10 perguntas livres por dia (decisão 055, de 2026-12-22); o Avançado com o forte, 50;
+  os outros planos sem o Jarvas. A conferência do plano e da permissão Jarvas no banco e na
+  função de borda entrou na rodada 222 (migration `20270222_jarvas_portas_do_plano.sql`).
   Modelo Claude Haiku 5.5, a US$ 0,10 por milhão de tokens de entrada e US$ 0,50 de saída (preço
   conferido em 2026-11-03; leitura do cache a 0,1 vez e gravação a 1,25 vez da entrada). Medido
   com `montarPedidoJarvas` depois da rodada 221, a 2,5 caracteres por token (estimativa; a
@@ -141,8 +142,10 @@ mais capacidade. Só vale quando um cliente grande, como uma rede, exigir isso e
   cerca de US$ 50 por mês; com 500, cerca de US$ 125. A contagem de uso por estabelecimento e por
   dia (`jarvas_contagem_de_uso`, rodada 221) guarda os tokens de verdade, sem o texto da pergunta,
   por 90 dias. Proteção na conta da Anthropic (ação do dono): chave só do Jarvas, teto mensal de
-  US$ 50 e alertas por e-mail em US$ 10 e US$ 25, subindo o teto conforme entram clientes do plano
-  forte. Conferir o preço vigente do modelo antes de fechar o preço dos planos.
+  US$ 50 e alertas por e-mail em US$ 10 e US$ 25, subindo o teto conforme entram clientes com o
+  Jarvas: cada cliente do pacote (Completo, simples) custa até US$ 1,24 por mês no pior caso, e
+  cada um do Avançado (forte) até US$ 6,20. Uns 40 clientes do pacote no pior caso já enchem o
+  teto de US$ 50. Conferir o preço vigente do modelo antes de fechar o preço dos planos.
 - **Leitura de cardápio por foto (Gemini):** a camada grátis tem limite por minuto e por dia e
   pode travar num dia de muitos cadastros. A camada paga custa centavos por cardápio. Passar
   para a paga quando os cadastros começarem a falhar por limite.

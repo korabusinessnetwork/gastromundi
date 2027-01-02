@@ -1,0 +1,43 @@
+.aviso-internet-voltou {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  border-radius: 10px;
+  border-left: 4px solid var(--gm-accent);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.aviso-internet-voltou__botoes {
+  display: flex;
+  gap: 8px;
+}
+
+.aviso-internet-voltou__botao {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 8px;
+  background: var(--gm-accent);
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.aviso-internet-voltou__botao--discreto {
+  background: transparent;
+  color: var(--gm-text);
+}

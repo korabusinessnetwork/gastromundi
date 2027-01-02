@@ -1,4 +1,5 @@
 import { MIN_SENHA, senhaCurta } from "@/features/sessao/regras/senha";
+import { loginReservado, MENSAGEM_LOGIN_RESERVADO } from "@/features/sessao/regras/loginDoFuncionario";
 import {
   MAX_SLUG, SLUGS_RESERVADOS, normalizarSlug, sugerirSlugLivre
 } from "@/lib/slugEstabelecimento";
@@ -145,6 +146,10 @@ export function validarNovoEstabelecimento(f = {}, slugsEmUso = []) {
     erros.adminUsername = "Informe o usuário de acesso do responsável.";
   } else if (username.length < MIN_USERNAME) {
     erros.adminUsername = "O usuário precisa ter ao menos 3 caracteres.";
+  } else if (loginReservado(username)) {
+    // Ajuste da revisão da rodada 335: o login delivery é dos pedidos do
+    // delivery. A mesma regra e a mesma frase da borda (validacaoProvisionamento.ts).
+    erros.adminUsername = MENSAGEM_LOGIN_RESERVADO;
   }
 
   const senha = String(f.adminPassword ?? "");

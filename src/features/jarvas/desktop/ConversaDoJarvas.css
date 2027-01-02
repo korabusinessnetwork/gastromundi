@@ -1,0 +1,15 @@
+/**
+ * Aba de conversa do Jarvas (rodada 217). A conversa e o campo usam as
+ * classes do painel (JarvasPanel.css); aqui fica só a frase da trava do
+ * limite, acima do campo, com as variáveis --gm-* do tema.
+ */
+.jarvas-conversa__trava {
+  margin: 0;
+  padding: 8px 14px;
+  border-top: 1px solid var(--gm-border);
+  background: color-mix(in srgb, var(--gm-warn) 12%, transparent);
+  color: var(--gm-text);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  flex-shrink: 0;
+}

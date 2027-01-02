@@ -85,6 +85,7 @@ import { reportarFalha } from "@/lib/observabilidade";
 import { AppProvider, aplicarNumeroRemoto } from "./AppContext";
 import { useContextoCompleto } from "@/test/contextoCompleto";
 import { abrirSessaoDeTeste, TENANT_DE_TESTE } from "@/test/sessaoDeTeste";
+import { chaveDaBaixaDaVenda } from "@/features/estoque/regras/chaveDaBaixa";
 
 /** Expõe o contexto para o teste sem depender de nenhuma tela. */
 function capturarApp(alvo) {
@@ -308,103 +309,76 @@ describe("AppContext, idempotência da baixa de estoque (Leva D)", () => {
 // o saldo que ELA tinha em memória, somava e gravava o TOTAL absoluto por
 // upsert. Duas pessoas conferindo a mesma nota ao mesmo tempo (o jeito normal
 // de receber carga) perdiam mercadoria: saldo 40, uma lança 5 e grava 45, a
-// outra — que ainda via 40 na tela — lança 3 e grava 43. Os 5 da primeira
+// outra, que ainda via 40 na tela, lança 3 e grava 43. Os 5 da primeira
 // somem sem nenhum erro aparecer.
 //
-// Agora quem soma é o banco (`quantidade + p_delta`, migration
-// 20260901_entrada_estoque_atomica.sql) e a tela manda só o quanto entrou.
-// Trocar absoluto por delta cria o risco de somar duas vezes num reenvio, daí
-// a mesma chave de idempotência da baixa.
-const ENTRADA_OK = { data: [{ quantidade: 45, minimo: 5 }], error: null };
+// Desde a leva 4 quem soma é o banco e a tela manda só o quanto entrou, com
+// uma chave de idempotência por entrada. Desde a rodada 209 a soma é a da
+// ajustar_estoque (20270211), com a senha; e desde a rodada 333 (TD037,
+// migration 20270512) a entrada_estoque, que soma sem senha, é só do gerente
+// e do administrador: o app não a chama mais por nenhum caminho.
 
 const erroRpc = (error) => ({ data: null, error });
 
 /** A resposta da ajustar_estoque (20270211) quando grava o saldo. */
 const AJUSTOU = (quantidade, minimo = 10) => ({ data: { ajustado: true, quantidade, minimo }, error: null });
 
-describe("AppContext, entrada de estoque atômica (Run 4, leva 4)", () => {
-  it("manda o QUANTO ENTROU para o servidor, nunca o saldo total", async () => {
-    comRpcPorNome({ entrada_estoque: ENTRADA_OK });
+describe("AppContext, entrada de estoque atômica (Run 4, leva 4, e TD037)", () => {
+  it("manda o QUANTO ENTROU para o servidor, nunca o saldo total, e nunca pela entrada_estoque", async () => {
+    comRpcPorNome({ ajustar_estoque: AJUSTOU(45) });
     const app = montar();
 
-    await act(async () => { await app.current.entradaEstoque(1, 5); });
+    await act(async () => { await app.current.registrarEntradaNoEstoque(1, 5); });
 
-    const [args] = argsRpc("entrada_estoque");
-    expect(args).toMatchObject({ p_produto_id: 1, p_delta: 5 });
+    const [args] = argsRpc("ajustar_estoque");
+    expect(args).toMatchObject({ p_produto_id: 1, p_modo: "entrada", p_quantidade: 5 });
     expect(typeof args.p_op_id).toBe("string");
     expect(args.p_op_id.length).toBeGreaterThan(0);
+    expect(argsRpc("entrada_estoque")).toHaveLength(0);
     // Nenhuma gravação de saldo absoluto: era exatamente esse upsert que fazia
     // um aparelho apagar a entrada do outro.
     expect(upsertsEm("estoque")).toHaveLength(0);
   });
 
-  it("adota o saldo que o banco devolveu, não o que a tela somou", async () => {
-    // Outro aparelho lançou no meio: o banco devolve 48, e é esse o saldo que
-    // vale — a tela sozinha calcularia 45.
-    comRpcPorNome({ entrada_estoque: { data: [{ quantidade: 48, minimo: 5 }], error: null } });
-    const app = montar();
-
-    await act(async () => { await app.current.entradaEstoque(1, 5); });
-
-    expect(app.current.estoque[1]).toBe(48);
-    expect(app.current.estoqueMinimos[1]).toBe(5);
-  });
-
   it("cada entrada carrega uma chave própria (duas conferências não se anulam)", async () => {
-    comRpcPorNome({ entrada_estoque: ENTRADA_OK });
+    comRpcPorNome({ ajustar_estoque: AJUSTOU(45) });
     const app = montar();
 
-    await act(async () => { await app.current.entradaEstoque(1, 5); });
-    await act(async () => { await app.current.entradaEstoque(1, 5); });
+    await act(async () => { await app.current.registrarEntradaNoEstoque(1, 5); });
+    await act(async () => { await app.current.registrarEntradaNoEstoque(1, 5); });
 
-    const [primeira, segunda] = argsRpc("entrada_estoque");
+    const [primeira, segunda] = argsRpc("ajustar_estoque");
     expect(primeira.p_op_id).toBeTruthy();
     expect(segunda.p_op_id).not.toBe(primeira.p_op_id);
   });
 
-  it("recusa quantidade inválida antes de encostar no banco", async () => {
-    comRpcPorNome({ entrada_estoque: ENTRADA_OK });
-    const app = montar();
-
-    for (const valor of [0, -3, NaN, Infinity, null, undefined, "abc"]) {
-      let retorno;
-      await act(async () => { retorno = await app.current.entradaEstoque(1, valor); });
-      expect(retorno.error, `entrada de ${String(valor)} deveria ser recusada`).toBeTruthy();
-    }
-    expect(argsRpc("entrada_estoque")).toHaveLength(0);
-    expect(upsertsEm("estoque")).toHaveLength(0);
-  });
-
-  it("banco ainda sem a função: usa o caminho antigo em vez de travar o recebimento", async () => {
-    // O app é publicado antes de a migration rodar. Se a entrada simplesmente
-    // falhasse nessa janela, ninguém conseguiria receber mercadoria. Banco sem a
-    // entrada_estoque (20260901) também não tem a ajustar_estoque (20270211).
+  it("banco sem a ajustar_estoque: não grava o saldo absoluto nem soma pela entrada_estoque", async () => {
+    // Antes da rodada 333 este caso caía na entrada_estoque, sem senha; e, no
+    // banco sem ela também, no upsert do saldo absoluto. Produção tem as duas
+    // funções desde a 20270211: o recuo só sobrava como porta sem senha.
     comRpcPorNome({
-      entrada_estoque: erroRpc({
-        code: "PGRST202",
-        message: "Could not find the function public.entrada_estoque(p_delta, p_op_id, p_produto_id) in the schema cache",
-      }),
+      entrada_estoque: { data: [{ quantidade: 5, minimo: 5 }], error: null },
       ajustar_estoque: erroRpc({ code: "PGRST202", message: "Could not find the function public.ajustar_estoque in the schema cache" }),
     });
     const app = montar();
 
     let retorno;
-    await act(async () => { retorno = await app.current.entradaEstoque(1, 5); });
+    await act(async () => { retorno = await app.current.registrarEntradaNoEstoque(1, 5); });
 
-    expect(retorno).toEqual({ error: null });
-    expect(upsertsEm("estoque")).toContainEqual(
-      expect.objectContaining({ produto_id: 1, quantidade: 5 }),
-    );
+    expect(retorno.error).toBeTruthy();
+    expect(argsRpc("entrada_estoque")).toHaveLength(0);
+    expect(upsertsEm("estoque")).toHaveLength(0);
+    expect(app.current.estoque).not.toHaveProperty("1");
   });
 
   it("entrada recusada pelo servidor não deixa saldo inventado na tela", async () => {
     comRpcPorNome({
-      entrada_estoque: erroRpc({ code: "P0001", message: "Sem permissão para dar entrada em estoque." }),
+      ajustar_estoque: erroRpc({ code: "P0001", message: "Não foi possível atualizar o estoque." }),
     });
     const app = montar();
 
     let retorno;
-    await act(async () => { retorno = await app.current.entradaEstoque(1, 5); });
+    await act(async () => { retorno = await app.current.registrarEntradaNoEstoque(1, 5); });
 
     expect(retorno.error).toBeTruthy();
     // O produto não tinha linha de estoque: volta a NÃO ter, em vez de ficar
@@ -776,5 +750,67 @@ describe("AppContext, produto nasce com linha de estoque", () => {
       expect.objectContaining({ subproduto_id: "sub-9" }),
       undefined,
     );
+  });
+});
+
+// Rodada 295 (migration 20270412): a baixa da venda leva uma chave fixa por
+// venda e produto, a mesma que o banco refaz para achar as baixas da venda no
+// cancelamento e devolver só o que cada uma tirou do saldo. Antes a chave era
+// aleatória, e nada ligava a baixa à venda: o cancelamento devolvia a
+// quantidade vendida, e a venda feita com o saldo zero criava estoque sem origem.
+describe("AppContext, a baixa da venda ligada à venda (rodada 295)", () => {
+  it("com a venda, a chave da baixa é a da venda e do produto, a mesma que o banco calcula", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque("17301", 1, { vendaId: "c1730000-0000-4000-8000-000000000001" }); });
+
+    const [args] = argsRpc("baixar_estoque");
+    expect(args).toEqual({ p_produto_id: "17301", p_qtd: 1, p_op_id: chaveDaBaixaDaVenda("c1730000-0000-4000-8000-000000000001", "17301") });
+    // A mesma do bloco 11 do cenário de banco 174 (md5(...)::uuid no Postgres).
+    expect(args.p_op_id).toBe("9973633d-99a1-8fd1-716c-4df8796b6ee8");
+  });
+
+  it("a mesma venda baixando de novo (o Receber repetido) manda a mesma chave, e o banco não desconta duas vezes", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(segunda.p_op_id).toBe(primeira.p_op_id);
+  });
+
+  it("sem internet, a fila guarda a chave da venda, e o reenvio chega com ela", async () => {
+    comRpc(SEM_REDE);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+
+    expect(filaGravada()[0]).toMatchObject({ tipo: "rpc_baixar_estoque", produtoId: 1, qtd: 2, opId: chaveDaBaixaDaVenda("venda-1", 1) });
+  });
+
+  it("vendas diferentes do mesmo produto têm chaves diferentes", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-1" }); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, { vendaId: "venda-2" }); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(segunda.p_op_id).not.toBe(primeira.p_op_id);
+  });
+
+  it("sem a venda, a baixa continua com uma chave nova a cada vez", async () => {
+    comRpc(RPC_OK);
+    const app = montar();
+
+    await act(async () => { await app.current.baixarEstoque(1, 2); });
+    await act(async () => { await app.current.baixarEstoque(1, 2, {}); });
+
+    const [primeira, segunda] = argsRpc("baixar_estoque");
+    expect(primeira.p_op_id).toBeTruthy();
+    expect(segunda.p_op_id).not.toBe(primeira.p_op_id);
   });
 });

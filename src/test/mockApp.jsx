@@ -107,6 +107,9 @@ function criarValorDoMock(overrides) {
     adquirirTrava: vi.fn(() => Promise.resolve({ ok: true })),
     liberarTrava: vi.fn(() => Promise.resolve({ error: null })),
     renovarTrava: vi.fn(() => Promise.resolve({ ok: true })),
+    // Rodada 348: por que a comanda da tela sumiu da lista. Por padrão, porque fechou mesmo.
+    conferirSeFechou: vi.fn(() => Promise.resolve({ fechou: true, aberta: null })),
+    porNaLista: vi.fn(),
     addProduct: vi.fn(),
     updateProduct: vi.fn(),
     removeProduct: vi.fn(),
@@ -123,7 +126,6 @@ function criarValorDoMock(overrides) {
     setMeiosPagamento: vi.fn(() => Promise.resolve({ error: null })),
     updateEstoque: vi.fn(() => Promise.resolve({ error: null })),
     baixarEstoque: vi.fn(() => Promise.resolve({ error: null })),
-    entradaEstoque: vi.fn(() => Promise.resolve({ error: null })),
     registrarEntradaNoEstoque: vi.fn(() => Promise.resolve({ error: null })),
     recarregarEstoque: vi.fn(() => Promise.resolve()),
     setMinimoEstoque: vi.fn(() => Promise.resolve({ error: null })),
@@ -150,11 +152,18 @@ function criarValorDoMock(overrides) {
     esperaDaFila: { motivo: null, quantidade: 0 },
     pendenciasDaSessao: 0,
     liberarVendaGuardada: vi.fn(),
+    // Rodada 317: a venda do cliente excluído sobe sem ele, ou com outro.
+    trocarClienteDaVendaGuardada: vi.fn(() => ({ error: null })),
+    loginEhODaTela: vi.fn(() => true),
     // F005 — sangria/suprimento: por padrão nenhum movimento na sessão e o
     // limite padrão de retirada sem autorização.
     movimentosCaixa: [],
+    faltamVendas: false,
     registrarMovimentoCaixa: vi.fn(() => Promise.resolve({ error: null })),
     conferirCaixaAberto: vi.fn(() => Promise.resolve({})),
+    // Rodada 235: ninguém saiu nem entrou nesta aba.
+    aindaNesteEstabelecimento: vi.fn(() => true),
+    aindaComQuemPediu: vi.fn(() => true),
     limiteSangria: 200,
     setLimiteSangria: vi.fn(() => Promise.resolve({ error: null })),
     ...overrides,

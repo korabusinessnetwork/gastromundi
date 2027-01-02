@@ -9,8 +9,8 @@ import { perguntarAoJarvas } from "./jarvasAssistente";
 import { supabase } from "@/lib/supabase";
 
 /** Resposta de `fetch` no mínimo que o módulo consome. */
-function resposta({ ok = true, json = {} } = {}) {
-  return { ok, json: async () => json };
+function resposta({ ok = true, json = {}, status } = {}) {
+  return { ok, status, json: async () => json };
 }
 
 function chamadaFetch() {
@@ -31,7 +31,7 @@ afterEach(() => {
 
 describe("perguntarAoJarvas", () => {
   it("devolve a resposta da Edge Function", async () => {
-    expect(await perguntarAoJarvas("Como foram as vendas?")).toEqual({ resposta: "Suas vendas subiram 12%." });
+    expect(await perguntarAoJarvas("Como foram as vendas?")).toEqual({ resposta: "Suas vendas subiram 12%.", restantes: null });
   });
 
   it("chama a Edge Function do próprio projeto, por POST em JSON", async () => {
@@ -67,19 +67,20 @@ describe("perguntarAoJarvas", () => {
   });
 
   it("erro devolvido pela function vira a mensagem dela", async () => {
-    fetch.mockResolvedValueOnce(resposta({ ok: false, json: { error: "Apenas gerente ou admin." } }));
-    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Apenas gerente ou admin." });
+    fetch.mockResolvedValueOnce(resposta({ ok: false, status: 403, json: { error: "Apenas gerente ou admin." } }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Apenas gerente ou admin.", status: 403 });
   });
 
   it("erro sem mensagem vira um aviso genérico, nunca `undefined` na tela", async () => {
-    fetch.mockResolvedValueOnce(resposta({ ok: false, json: {} }));
-    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Erro ao consultar o Jarvas." });
+    fetch.mockResolvedValueOnce(resposta({ ok: false, status: 500, json: {} }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Erro ao consultar o Jarvas.", status: 500 });
   });
 
   it("sem rede, devolve mensagem humana com o que fazer — não lança", async () => {
     fetch.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     expect(await perguntarAoJarvas("Oi")).toEqual({
       error: "Sem conexão com o assistente. Tente novamente.",
+      status: null,
     });
   });
 
@@ -92,14 +93,39 @@ describe("perguntarAoJarvas", () => {
     });
     expect(await perguntarAoJarvas("Oi")).toEqual({
       error: "Sem conexão com o assistente. Tente novamente.",
+      status: null,
     });
   });
 
   it("sessão ausente não quebra — a function recusa, o app não trava", async () => {
     supabase.auth.getSession.mockResolvedValueOnce({ data: { session: null } });
-    fetch.mockResolvedValueOnce(resposta({ ok: false, json: { error: "Não autorizado." } }));
+    fetch.mockResolvedValueOnce(resposta({ ok: false, status: 401, json: { error: "Não autorizado." } }));
 
-    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Não autorizado." });
+    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "Não autorizado.", status: 401 });
     expect(chamadaFetch().headers.Authorization).toBe("Bearer undefined");
+  });
+});
+
+// Rodada 217: a tela mostra "Restam N perguntas livres hoje" e trava só o botão
+// de perguntar quando o limite acaba. O número vem da função (rodada 221); o
+// status separa o limite (429) e o fora do ar da falha que passa sozinha.
+describe("perguntarAoJarvas, o que a tela da rodada 217 precisa", () => {
+  it("devolve quantas perguntas livres restam quando a função manda", async () => {
+    fetch.mockResolvedValueOnce(resposta({ json: { resposta: "Faça um combo.", restantes: 26 } }));
+    expect(await perguntarAoJarvas("Que promoção faço?")).toEqual({ resposta: "Faça um combo.", restantes: 26 });
+  });
+
+  it("sem o número, ou com um número estranho, não inventa", async () => {
+    fetch.mockResolvedValueOnce(resposta({ json: { resposta: "Ok.", restantes: null } }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ resposta: "Ok.", restantes: null });
+    fetch.mockResolvedValueOnce(resposta({ json: { resposta: "Ok.", restantes: "27" } }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ resposta: "Ok.", restantes: null });
+    fetch.mockResolvedValueOnce(resposta({ json: { resposta: "Ok.", restantes: -1 } }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ resposta: "Ok.", restantes: null });
+  });
+
+  it("o limite do dia chega com o status 429, para a tela travar só o botão de perguntar", async () => {
+    fetch.mockResolvedValueOnce(resposta({ ok: false, status: 429, json: { error: "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo." } }));
+    expect(await perguntarAoJarvas("Oi")).toEqual({ error: "O estabelecimento já fez as 30 perguntas de hoje que o plano inclui. Amanhã libera de novo.", status: 429 });
   });
 });

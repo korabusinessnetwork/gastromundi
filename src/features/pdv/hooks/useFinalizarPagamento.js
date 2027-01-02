@@ -6,14 +6,14 @@ import { emitirDocumentoFiscal, emissaoFiscalLigada } from "@/features/fiscal/da
 import { destDoCliente } from "@/features/fiscal/regras/nfceVenda";
 import { processarPagamentoTef, metodoUsaTef } from "@/features/pdv/regras/tef";
 import { consumoParaEstoque } from "@/utils/conversaoUnidades";
-import { calcularBaixasSubprodutos } from "@/features/cardapio/regras/combos";
-import { estoqueDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
+import { estoqueDaVenda, subprodutosDaVenda } from "@/features/pdv/regras/estoqueDaVenda";
 import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { reportarFalha, resumoErro } from "@/lib/observabilidade";
 import { iniciarLoteDeBaixas, fecharLoteDeBaixas } from "@/features/estoque/regras/estoque";
 import { hojeLocalISO, diaLocalDaqui } from "@/utils/datas";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { ehLinha, porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
+import { recusaPorClienteExcluido, avisoDoFiadoSemCliente, receitaSemOClienteExcluido } from "@/features/clientes/regras/clienteComFiado";
 
 import { formatarReais } from "@/lib/dinheiro";
 // Normalizado por nome: "fiado" ainda não existe como meio de pagamento
@@ -53,7 +53,7 @@ const isFiado = (metodo) => String(metodo ?? "").trim().toLowerCase() === "fiado
  */
 export function useFinalizarPagamento() {
   const { currentUser, addonHabilitado } = useSessao();
-  const { redeOnline, enfileirarOffline } = useOffline();
+  const { redeOnline, enfileirarOffline, aindaNesteEstabelecimento, aindaComQuemPediu } = useOffline();
   const { metodosTef } = useConfig();
   const { baixarEstoque, baixarEstoqueSubproduto, products } = useCatalogo();
   const { removePending } = useComandas();
@@ -68,6 +68,10 @@ export function useFinalizarPagamento() {
     if (!redeOnline && (pagamentos ?? []).some((p) => exigeTef(p?.metodo))) {
       throw new Error("Sem internet: pagamento pela maquininha (TEF) fica indisponível. Cobre em dinheiro, Pix ou outro método, ou aguarde a conexão voltar.");
     }
+    // O plano de quem cobra, lido antes da primeira espera: depois dela, a pessoa
+    // pode ter saído e o plano ser o de outro estabelecimento.
+    const emiteNota = addonHabilitado?.("nfe");
+    const temTef = addonHabilitado?.("tef");
     // D-12: outro aparelho pode ter fechado o caixa com esta tela aberta, e a
     // venda entraria numa sessão que o fechamento não soma mais. Sem resposta
     // do banco (sem internet), segue como antes.
@@ -77,11 +81,15 @@ export function useFinalizarPagamento() {
     }
     const itensAcumulados = Array.isArray(selected.items) ? selected.items : [];
     const itensLocais     = cartItems.map(({ _key, ...rest }) => rest);
-    const todosItens      = [...itensAcumulados, ...itensLocais];
+    const todosItens      = [...itensAcumulados, ...itensLocais].filter(ehLinha);
     // P7 — arredonda o subtotal na ORIGEM (não só na gravação em vendas.js):
     // este `subtotal` vai para recibo, UI e sales.data; sem round2 o erro de
     // ponto flutuante (0.1+0.2) vazaria para essas superfícies.
-    const subtotal        = round2(itensNaoCancelados(todosItens).reduce((s, i) => s + i.price * (i.qty ?? 1), 0));
+    // Rodada 342, ajuste 3: a mesma soma da tela de receber. O item que não dá para ler para a venda aqui,
+    // antes de qualquer gravação: somado, ele fazia a comanda inteira ser gravada por R$ 0,00.
+    const contaIlegivel   = porQueNaoSoma(todosItens);
+    if (contaIlegivel) throw new Error(contaIlegivel);
+    const subtotal        = totalItensAtivos(todosItens);
     // Mesmo motivo do subtotal acima: o total chega pronto do chamador e vai
     // direto para sales.data, para o recibo e para o log. Um chamador que
     // some centavos sem arredondar (divisão da conta, taxa, desconto) gravava
@@ -93,6 +101,10 @@ export function useFinalizarPagamento() {
       // (rodada 210); quem não manda (o PDV rápido do celular) ganha um novo.
       id:          vendaId ?? crypto.randomUUID(),
       comanda:     selected.comanda,
+      // A mesa da comanda vai para vendas.mesa (rodada 293, g25); sem mesa, nula.
+      // O PDV rápido do celular manda a comanda de balcão com mesa nula de
+      // propósito, e a venda dele continua sem mesa.
+      mesa:        selected.mesa || null,
       items:       todosItens,
       subtotal,
       taxaServico: taxaServico ?? false,
@@ -115,7 +127,13 @@ export function useFinalizarPagamento() {
       at:          new Date().toISOString(),
     };
 
-    await addSale(sale);
+    // Rodada 317, ajuste da revisão: a venda que foi para a fila leva junto a receita, a
+    // conta a receber e a nota fiscal dela (abaixo).
+    const vendaNaFila = Boolean((await addSale(sale))?.offline);
+    // Ajuste da revisão da rodada 235: a pessoa pode sair e outra entrar nesta aba,
+    // até de outro estabelecimento, com a venda pela metade. Cada passo daqui em diante confere
+    // antes de gravar (`addSale`, `removePending` e as baixas conferem sozinhos), e
+    // o que falta vai para a fila, com o carimbo de quem cobrou.
 
     // Financeiro (fase 1): receita automática por pagamento — nunca bloqueia a venda.
     void (async () => {
@@ -147,19 +165,41 @@ export function useFinalizarPagamento() {
                 valor: valorPagamento, competencia: hoje, status: "recebido",
                 origem: "venda", venda_id: sale.id, cliente_id: clienteId ?? null,
               };
-          const { error } = await criarLancamento(dados, currentUser?.username);
+          // A venda que está na fila ainda não existe no banco: se a internet volta
+          // neste instante, a receita tentada direto é recusada (a chave da venda), não
+          // é erro de rede, e o Financeiro ficava sem ela. Vai para a fila, atrás da venda.
+          let naFila = vendaNaFila || !aindaComQuemPediu();
+          let gravar = dados;
+          let { error } = naFila ? { error: null } : await criarLancamento(gravar, currentUser?.username);
+          // Ajuste 1 da revisão da rodada 313: o cliente foi excluído entre a
+          // venda e a receita, e o banco recusou a receita de Pix, dinheiro ou
+          // cartão (GMK03). O dinheiro foi recebido: ela vai de novo, com o
+          // mesmo id, sem o cliente. O fiado segue para o aviso abaixo.
+          const semCliente = naFila ? null : receitaSemOClienteExcluido(gravar, error);
+          if (semCliente) {
+            gravar = semCliente;
+            // Ajuste da revisão: a primeira gravação esperou o banco, e a pessoa
+            // pode ter saído nesse meio tempo. Com o login trocado, a receita vai
+            // para a fila, já sem o cliente, como no primeiro passo.
+            naFila = !aindaComQuemPediu();
+            if (!naFila) ({ error } = await criarLancamento(gravar, currentUser?.username));
+          }
           // Sem internet a receita não se perde: entra na fila local e é
           // recriada no reenvio. Outros erros seguem fire-and-forget (a
           // venda nunca é bloqueada pelo financeiro).
-          if (isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados, usuario: currentUser?.username });
+          if (naFila || isErroDeRede(error)) enfileirarOffline({ tipo: "insert_lancamento", dados: gravar, usuario: currentUser?.username });
           // Fiado é a dívida do cliente: o saldo devedor sai deste lançamento.
           // Recusado pelo servidor (permissão, validação), a venda continua
           // gravada, mas o cliente sairia sem dever nada e ninguém saberia.
           // Avisa o operador com o caminho e sobe para o diagnóstico.
           else if (error && isFiado(p.metodo)) {
             reportarFalha(error, { risco: "fiado_sem_divida", acao: "criarLancamento", comanda: selected.comanda, venda_id: sale.id });
+            // Rodada 313: o cliente foi excluído entre a venda e o fiado (GMK03).
+            // Não há mais ficha onde lançar: o aviso diz o que aconteceu.
             const conta = cliente?.nome ? `de ${cliente.nome}` : "do cliente";
-            onAviso?.(`A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
+            onAviso?.(recusaPorClienteExcluido(error)
+              ? avisoDoFiadoSemCliente(valorPagamento)
+              : `A venda foi registrada, mas o fiado não entrou na conta ${conta}. Lance ${formatarReais(valorPagamento)} na ficha do cliente.`);
           }
         }
       } catch (err) {
@@ -170,10 +210,23 @@ export function useFinalizarPagamento() {
     // Add-ons pagos (Fase 3, decisão 019): fire-and-forget — nunca bloqueiam
     // nem quebram a venda. Só disparam quando o tenant tem o add-on ativo;
     // sem o add-on, o pagamento segue idêntico a hoje (nenhum código extra roda).
-    if (addonHabilitado?.("nfe")) void (async () => {
+    if (emiteNota) void (async () => {
       // Sem certificado ou com a emissão desligada, a venda sai sem nota:
       // nada de aviso nem de fila (regra do dono, 2026-12-03).
-      if (!(await emissaoFiscalLigada())) return;
+      if (aindaComQuemPediu() && !(await emissaoFiscalLigada())) return;
+      // Emitida daqui, a nota sairia com o certificado de quem entrou.
+      if (!aindaComQuemPediu()) {
+        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        return;
+      }
+      // Integração da rodada 317: a venda está na fila e ainda não existe no banco, então a
+      // nota tentada agora seria recusada. Ela espera na fila, atrás da venda, e muda junto
+      // se a venda sair sem o cliente. Pendurada na emissão, entrava depois, com o nome dele.
+      if (vendaNaFila) {
+        enfileirarOffline({ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: currentUser?.username });
+        onNfce?.({ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale });
+        return;
+      }
       // Leva 7: a modal do cupom abre JÁ em 'emitindo' (logo aqui, antes do
       // round-trip) e se atualiza para 'concluido' quando a promise resolve —
       // sem NUNCA dar await (a venda não pode esperar a SEFAZ). Sem callback
@@ -204,7 +257,7 @@ export function useFinalizarPagamento() {
           });
         });
     })();
-    if (addonHabilitado?.("tef")) {
+    if (temTef && aindaNesteEstabelecimento()) {
       for (const p of pagamentos ?? []) {
         if (!metodoUsaTef(p?.metodo, metodosTef)) continue;
         void processarPagamentoTef(p, { usuario: currentUser?.username, comanda: selected.comanda }).catch((err) => {
@@ -224,15 +277,15 @@ export function useFinalizarPagamento() {
       if (error) ({ error } = await removePending(selected.id));
       remocaoFalhou = error ?? null;
     }
-    if (selected.mesa) {
+    if (selected.mesa && aindaNesteEstabelecimento()) {
       limparReservaMesa(selected.mesa)
         .then(() => {}, (err) => console.error("Falha ao limpar reserva da mesa:", resumoErro(err)));
     }
 
     // Desconta estoque dos itens vendidos. A conta (itens ativos com produto,
     // produtos de combo e opções escolhidas) mora em estoqueDaVenda, a mesma
-    // que o cancelamento usa para devolver (R-07).
-    const itensAtivos = itensNaoCancelados(todosItens).filter((i) => i.id);
+    // que o cancelamento usa para devolver (R-07). O combo sem principal baixa
+    // os outros produtos e os subprodutos dele também (rodada 331, TD088).
     const delta = estoqueDaVenda(todosItens);
     // Baixas recusadas pelo servidor (RLS, constraint...). Offline não conta:
     // a RPC entra na fila local e é reaplicada quando a conexão voltar.
@@ -257,14 +310,17 @@ export function useFinalizarPagamento() {
         // Crítico 7 — converte a quantidade vendida (unidade de consumo)
         // para unidade de estoque via fator_consumo_estoque do produto.
         const qtdEstoque = produto ? consumoParaEstoque(qty, produto) : qty;
-        const { error } = (await baixarEstoque(prodId, qtdEstoque)) ?? {};
+        // Com a venda: a chave da baixa sai dela, e é por essa chave que o
+        // cancelamento acha o que de fato saiu do saldo e devolve só isso
+        // (rodada 295).
+        const { error } = (await baixarEstoque(prodId, qtdEstoque, { vendaId: sale.id })) ?? {};
         if (error) baixasFalhadas.push({ produto_id: prodId, nome: produto?.name ?? null, quantidade: qtdEstoque });
       }
 
       // B4 — combos também descontam o estoque dos subprodutos que os compõem
       // (a receita viaja no item do carrinho; só entram os com controla_estoque).
       // Mesma filosofia da baixa do principal: nunca bloqueia nem quebra a venda.
-      for (const baixa of calcularBaixasSubprodutos(itensAtivos)) {
+      for (const baixa of subprodutosDaVenda(todosItens)) {
         const { error } = (await baixarEstoqueSubproduto(baixa.subprodutoId, baixa.qtd, baixa.nome)) ?? {};
         if (error) baixasFalhadas.push({ subproduto_id: baixa.subprodutoId, nome: baixa.nome ?? null, quantidade: baixa.qtd });
       }
@@ -272,8 +328,10 @@ export function useFinalizarPagamento() {
       void fecharLoteDeBaixas(currentUser?.username);
     }
 
+    // Com outro estabelecimento já nesta aba, a atividade iria com o login dele.
+    const registrarAtividade = (...dados) => { if (aindaNesteEstabelecimento()) logAction(...dados); };
     const metodoResumo = (pagamentos ?? []).map(p => p?.metodo).filter(Boolean).join(" + ") || "—";
-    logAction(currentUser?.username, "comanda:finalizar", { msg: `Comanda ${selected.comanda} finalizada · ${formatarReais(totalVenda)} · ${metodoResumo}`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, total: totalVenda, metodo: metodoResumo });
+    registrarAtividade(currentUser?.username, "comanda:finalizar", { msg: `Comanda ${selected.comanda} finalizada · ${formatarReais(totalVenda)} · ${metodoResumo}`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, total: totalVenda, metodo: metodoResumo });
 
     // As baixas de estoque nunca bloqueiam a venda (decisão antiga), mas até
     // aqui o retorno delas era jogado fora: a venda saía como sucesso total
@@ -281,7 +339,7 @@ export function useFinalizarPagamento() {
     // inventário à comanda que o causou. Mesmo padrão do `remocaoFalhou`
     // acima: registra o que falhou, sem atrapalhar a venda.
     if (baixasFalhadas.length) {
-      logAction(currentUser?.username, "comanda:finalizar:estoque_falhou", {
+      registrarAtividade(currentUser?.username, "comanda:finalizar:estoque_falhou", {
         msg: `Venda da comanda ${selected.comanda} gravada, mas ${baixasFalhadas.length} baixa(s) de estoque não foram aplicadas`,
         name: currentUser?.name, role: currentUser?.role,
         comanda: selected.comanda, venda_id: sale.id, itens: baixasFalhadas,
@@ -289,7 +347,7 @@ export function useFinalizarPagamento() {
     }
 
     if (remocaoFalhou) {
-      logAction(currentUser?.username, "comanda:finalizar:remocao_falhou", { msg: `Venda gravada, mas a comanda ${selected.comanda} não foi removida da grade`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, venda_id: sale.id, erro: remocaoFalhou?.message ?? String(remocaoFalhou) });
+      registrarAtividade(currentUser?.username, "comanda:finalizar:remocao_falhou", { msg: `Venda gravada, mas a comanda ${selected.comanda} não foi removida da grade`, name: currentUser?.name, role: currentUser?.role, comanda: selected.comanda, venda_id: sale.id, erro: remocaoFalhou?.message ?? String(remocaoFalhou) });
       // Risco de cobrança dupla: a venda gravou mas a comanda não saiu da
       // grade (removePending falhou nas 2 tentativas). É exatamente o tipo de
       // falha silenciosa que o operador pode não notar — sobe pro Sentry.

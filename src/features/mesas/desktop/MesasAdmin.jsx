@@ -1,4 +1,5 @@
-import { LuArmchair, LuPlus, LuSave, LuTriangleAlert } from "react-icons/lu";
+import { lazy, Suspense, useState } from "react";
+import { LuArmchair, LuPlus, LuQrCode, LuSave, LuTriangleAlert } from "react-icons/lu";
 import CardMesaAdmin from "./CardMesaAdmin";
 import { CARD_W, CARD_H, CARD_GAP } from "@/features/mesas/regras/mapa";
 import { useMesasAdmin } from "@/features/mesas/hooks/useMesasAdmin";
@@ -6,8 +7,12 @@ import ModalMesa from "./ModalMesa";
 import ConfirmarExclusaoMesa from "./ConfirmarExclusaoMesa";
 import "./MesasAdmin.css";
 
+// Só baixa quando o dono abre: leva junto o desenho do QR Code e a prévia do cardápio.
+const QrNaMesaPainel = lazy(() => import("@/features/qrNaMesa/desktop/QrNaMesaPainel"));
+
 export default function MesasAdmin({ sz }) {
   const tela = useMesasAdmin({ sz });
+  const [vendoQr, setVendoQr] = useState(false);
   const {
     mesas, loading, erro, posicoesDirty, salvandoLayout, previewTotal, setPreviewTotal, confirmDelete, setConfirmDelete, dragging, modal, containerRef, ghostCount, ocupadas, ghosts, gridCols, gridRows, containerW, containerH, abrirNovo, abrirNovoEm, abrirEditar, handleDragStart, handleDragEnd, handleDragOver, handleDrop, salvarLayout,
   } = tela;
@@ -17,6 +22,14 @@ export default function MesasAdmin({ sz }) {
   if (loading) {
     return (
       <div className="mesas-admin__loading">Carregando…</div>
+    );
+  }
+
+  if (vendoQr) {
+    return (
+      <Suspense fallback={<div className="mesas-admin__loading">Carregando…</div>}>
+        <QrNaMesaPainel onVoltar={() => setVendoQr(false)} />
+      </Suspense>
     );
   }
 
@@ -63,6 +76,12 @@ export default function MesasAdmin({ sz }) {
             />
             <span className="mesas-admin__preview-sufixo">mesas</span>
           </div>
+          <button
+            onClick={() => setVendoQr(true)}
+            className="mesas-admin__botao-cabecalho mesas-admin__botao-qr"
+          >
+            <LuQrCode size={15} aria-hidden="true" /> QR Code na mesa
+          </button>
           <button
             onClick={abrirNovo}
             className="mesas-admin__botao-cabecalho mesas-admin__botao-nova"

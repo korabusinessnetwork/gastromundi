@@ -77,11 +77,40 @@ export async function verificarSenhaUsuario(username, password) {
   }
 }
 
+/**
+ * A senha do cadeado do Relatório (rodada 312): só libera quem é gerente ou
+ * administrador ativo da loja e tem a permissão Relatórios no cadastro. O banco
+ * (`verificar_senha_relatorio`, 20270425) usa o mesmo limite de tentativas da
+ * `verificar_senha_admin`.
+ *
+ * Contrato: `{ ok, semPermissao, erro }`.
+ *   ok: true                         → libera.
+ *   ok: false, semPermissao: true    → a senha confere, mas a pessoa não tem a
+ *                                      permissão Relatórios.
+ *   ok: false, semPermissao: false,
+ *     erro null                      → usuário ou senha não conferem (a mesma
+ *                                      resposta para quem não existe).
+ *   erro txt                         → não deu para conferir agora.
+ * @returns {Promise<{ok: boolean, semPermissao: boolean, erro: string|null}>}
+ */
+export async function verificarSenhaDoRelatorio(username, password) {
+  try {
+    const { data, error } = await supabase.rpc("verificar_senha_relatorio", {
+      p_usuario: username,
+      p_senha: password,
+    });
+    if (error) return { ok: false, semPermissao: false, erro: motivoDaFalha(error) };
+    return { ok: data === "liberado", semPermissao: data === "sem_permissao", erro: null };
+  } catch (e) {
+    return { ok: false, semPermissao: false, erro: motivoDaFalha(e) };
+  }
+}
+
 // ── Gestão de usuários via Edge Function ─────────────────────────
 
 /**
  * Chama a Edge Function `manage-user`. NUNCA rejeita: devolve sempre
- * `{ data }` ou `{ error: <texto> }`, que é o contrato que todos os chamadores
+ * `{ data }` ou `{ error: <texto>, status? }`, que é o contrato que todos os chamadores
  * já assumem (`const { error } = await criarAuthUsuario(...)`).
  *
  * Antes, três caminhos escapavam como exceção: `fetch` sem rede, um corpo que
@@ -111,7 +140,9 @@ async function chamarEdge(body) {
   } catch {
     /* corpo vazio ou não-JSON: decide pelo status abaixo */
   }
-  if (!res.ok) return { error: json?.error ?? `Erro na Edge Function (HTTP ${res.status}).` };
+  // O status vai junto (rodada 297): 401 e 403 são recusa por permissão, e a
+  // tela pede à sessão que releia o cadastro de quem está logado.
+  if (!res.ok) return { error: json?.error ?? `Erro na Edge Function (HTTP ${res.status}).`, status: res.status };
   return { data: json };
 }
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CATS_FIXAS, chaveCategoria, ehCategoriaFixa, produtoVendavel } from "./categoriasProduto";
+import { CATS_FIXAS, chaveCategoria, ehCategoriaFixa, produtoAcabou, produtoNoCardapio, produtoVendavel } from "./categoriasProduto";
 
 describe("chaveCategoria", () => {
   it("ignora caixa, acento e espaço sobrando", () => {
@@ -73,5 +73,28 @@ describe("produtoVendavel", () => {
   it("não quebra com produto ausente", () => {
     expect(produtoVendavel(null)).toBe(false);
     expect(produtoVendavel(undefined)).toBe(false);
+  });
+});
+
+// Rodada 231: o prato que a cozinha avisou que acabou continua na tela de
+// venda, com o aviso, mas não pode ser vendido. A decisão continua num lugar só.
+describe("produto que a cozinha avisou que acabou", () => {
+  const BATATA = { id: 7, name: "Batata", category: "Porções", active: true, acabou: { id: "a1", acabou_por: "Bea" } };
+
+  it("está no cardápio, acabou e não pode ser vendido", () => {
+    expect(produtoNoCardapio(BATATA)).toBe(true);
+    expect(produtoAcabou(BATATA)).toBe(true);
+    expect(produtoVendavel(BATATA)).toBe(false);
+  });
+
+  it("sem aviso, vende como sempre", () => {
+    expect(produtoAcabou({ ...BATATA, acabou: undefined })).toBe(false);
+    expect(produtoVendavel({ ...BATATA, acabou: undefined })).toBe(true);
+  });
+
+  it("desligado, insumo e produção não aparecem na venda nem com aviso", () => {
+    expect(produtoNoCardapio({ ...BATATA, active: false })).toBe(false);
+    expect(produtoNoCardapio({ ...BATATA, category: "Insumo" })).toBe(false);
+    expect(produtoNoCardapio(null)).toBe(false);
   });
 });

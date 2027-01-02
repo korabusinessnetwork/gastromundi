@@ -175,6 +175,17 @@
   white-space: nowrap;
 }
 
+.comandas-tab__mesa {
+  max-width: 100%;
+  overflow: hidden;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--gm-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .comandas-tab__total {
   font-family: var(--gm-font-mono);
   font-size: var(--fs-lg);
@@ -232,6 +243,12 @@
 
 .comandas-tab__celula--comItens .comandas-tab__badge {
   color: var(--gm-blue);
+}
+
+/* Rodada 252: pediu a conta. Vence os outros estados: é a mesa que espera. */
+.comandas-tab__celula.comandas-tab__celula--conta {
+  border: 2px solid var(--gm-accent);
+  background: color-mix(in srgb, var(--gm-accent) 10%, var(--gm-card));
 }
 
 /* Estado: vazia (livre para abrir) */

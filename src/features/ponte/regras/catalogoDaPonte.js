@@ -20,10 +20,18 @@
  * fica de fora: o sistema não mostra emoji (decisão 037), e a página só o
  * escrevia na tela.
  *
+ * O prato que a cozinha avisou que acabou (rodada 231) não vai: a página do
+ * Wi-Fi é o celular do garçom quando falta internet, e não conhece o aviso. Fora
+ * da lista ele não é vendido, nem como opção de grupo (a de lista não olha o
+ * `active`, então mandar o produto pausado ainda ofereceria a opção), e isso já
+ * vale com o programa local instalado. Volta no envio seguinte ao Voltou.
+ *
  * Do grupo, a página e a Ponte leem id, nome, minimo, maximo, origem,
  * categoria, regraPreco e, de cada opção, produtoId, preco e ativo. A ordem
  * já vem aplicada pela carga (carregarTodosGrupos), e o id da opção ninguém lê.
  */
+
+import { produtoAcabou } from "@/features/cardapio/regras/categoriasProduto";
 
 const CAMPOS_DO_PRODUTO = ["id", "name", "price", "category", "active", "produzivel"];
 const CAMPOS_DO_GRUPO = ["id", "nome", "minimo", "maximo", "origem", "categoria", "regraPreco"];
@@ -46,7 +54,7 @@ const ehObjeto = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v)
  */
 export function produtosParaPonte(products) {
   return (Array.isArray(products) ? products : [])
-    .filter(ehObjeto)
+    .filter((p) => ehObjeto(p) && !produtoAcabou(p))
     .map((p) => soOsCampos(p, CAMPOS_DO_PRODUTO));
 }
 

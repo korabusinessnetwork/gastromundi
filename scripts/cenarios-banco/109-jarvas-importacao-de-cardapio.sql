@@ -269,7 +269,8 @@ ROLLBACK;
 -- 6. Plano sem o Jarvas e mensalidade bloqueada recusam.
 BEGIN;
 SELECT teste.funcionarios109();
-UPDATE public.tenants SET plano_codigo = 'completo' WHERE id = :A;
+-- O Alto: desde a 20270222 o Completo tem o Jarvas (simples, 10 por dia).
+UPDATE public.tenants SET plano_codigo = 'alto' WHERE id = :A;
 SELECT teste.como109('admin', :A, 'c1090000-0000-0000-0000-00000000000a'); SET LOCAL ROLE authenticated;
 SELECT teste.conferir(teste.importar109() ->> 'erro' = '42501 O plano do estabelecimento não inclui o Jarvas.', '6. no plano sem o Jarvas, ninguém importa');
 RESET ROLE;

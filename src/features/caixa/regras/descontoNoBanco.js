@@ -10,6 +10,8 @@
 import { isErroDeRede } from "@/lib/offline/rede";
 import { round2 } from "./vendas";
 import { recusaDaMensalidade } from "./avisosDoCancelamento";
+import { recusaPorClienteExcluido, MOTIVO_CLIENTE_EXCLUIDO } from "@/features/clientes/regras/clienteComFiado";
+import { fiadoDaVendaNaFila, escolhidoNaoServe } from "./clienteDaVendaGuardada";
 
 /** Os códigos próprios do gatilho da venda (migration 20270213). */
 export const CODIGO_DESCONTO_SEM_AUTORIZACAO = "GMD01";
@@ -125,10 +127,13 @@ export function falhaAoConfirmarVenda(error) {
 /**
  * A recusa do banco que deixa a venda da fila guardada no aparelho, em vez de
  * descartada: o dinheiro já foi recebido (decisão do dono, rodada 210).
+ * Rodada 313: o cliente da venda excluído enquanto ela esperava (GMK03) tem
+ * motivo próprio, para o aviso dizer por quê.
  */
 export function motivoParaGuardar(error) {
   if (error?.code === CODIGO_DESCONTO_SEM_AUTORIZACAO) return MOTIVO_DESCONTO_SEM_AUTORIZACAO;
   if (error?.code === CODIGO_CONTA_NAO_FECHA) return MOTIVO_CONTA_NAO_FECHA;
+  if (recusaPorClienteExcluido(error)) return MOTIVO_CLIENTE_EXCLUIDO;
   return null;
 }
 
@@ -141,7 +146,8 @@ const numero = (v) => {
  * As vendas guardadas na fila deste estabelecimento, com o que o aviso mostra:
  * comanda, total e desconto (em reais, positivo; zero sem desconto). Cada item
  * leva o estabelecimento da op, para quem expõe a lista conferir de novo na
- * hora de desenhar (A-01 da revisão de segurança da rodada 210).
+ * hora de desenhar (A-01 da revisão de segurança da rodada 210), quanto dela
+ * ficou em fiado e se o cliente escolhido no quadro não serviu (rodada 317).
  *
  * @param {any[]} ops - a fila (`filaOffline.listar()`)
  * @param {string|null|undefined} tenant - o estabelecimento da sessão
@@ -175,6 +181,8 @@ export function vendasGuardadasDaFila(ops, tenant) {
         tentativas: Number(contagem[motivo]) || 1,
         enfileiradaEm: op.enfileiradaEm ?? null,
         tenant: op.__tenant ?? null,
+        ...fiadoDaVendaNaFila(op, ops),
+        clienteNaoServe: escolhidoNaoServe(op, { code: op.retida.codigo }),
       };
     });
 }
@@ -227,6 +235,24 @@ export function uidsParaLiberar(ops, uid, tenant) {
     .filter((o) => doEstabelecimento(o, tenant) && (o?.uid === uid
       || (vendaId && o?.retida?.motivo === MOTIVO_VENDA_GUARDADA && o.retida.vendaId === vendaId)))
     .map((o) => o.uid);
+}
+
+/**
+ * O que ficou guardado esperando uma venda que não está mais guardada (rodada 317,
+ * ajuste da revisão): ela subiu, ou foi solta. Sem a trava entre abas, a recusa
+ * atrasada de uma aba guarda a receita e a nota de uma venda que a outra acabou de
+ * gravar. A venda sai da fila e nada mais as soltaria, e nenhum aviso as mostra: a
+ * passada seguinte as solta. Só o que é do estabelecimento da sessão.
+ *
+ * @param {any[]} ops - a fila
+ * @param {string|null|undefined} tenant - o estabelecimento da sessão
+ * @returns {string[]}
+ */
+export function uidsPresosSemAVenda(ops, tenant) {
+  if (!Array.isArray(ops)) return [];
+  return ops
+    .filter((op) => op?.retida?.motivo === MOTIVO_VENDA_GUARDADA && doEstabelecimento(op, tenant) && !vendaGuardadaDaOp(op, ops))
+    .map((op) => op.uid);
 }
 
 /**

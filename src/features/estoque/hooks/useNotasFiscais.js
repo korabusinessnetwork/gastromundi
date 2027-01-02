@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSessao, useCatalogo } from "@/context/AppContext";
 import { importarNotaFiscal, listarNotasEntrada, buscarNotaPorChave, listarItensDaNota } from "@/features/estoque/dados/notasEntrada";
 import { emitirEvento } from "@/features/jarvas/dados/jarvas";
@@ -13,6 +13,7 @@ import { arredondarQtd } from "@/utils/conversaoUnidades";
 // aberto), então a chave de renderização não pode ser a posição na lista.
 import { novoUid } from "@/lib/uidLista";
 import { novoItemManual } from "@/features/estoque/regras/notaManual";
+import { valorGuardado } from "@/lib/dinheiroDigitado";
 import { useEstadoImportacaoXml } from "./useEstadoImportacaoXml";
 import { useEstadoNotaManual } from "./useEstadoNotaManual";
 
@@ -40,11 +41,10 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
 
   useEffect(() => { loadNotas(); }, []);
 
-  useEffect(() => {
-    if (!pendingFornNome) return;
-    const found = fornecedores.find(f => f.nome.trim().toLowerCase() === pendingFornNome.trim().toLowerCase());
-    if (found) { setManualFornId(found.id); setPendingFornNome(null); setShowNovoForn(false); }
-  }, [fornecedores, pendingFornNome, setManualFornId, setPendingFornNome, setShowNovoForn]);
+  // Muda quando a janela "Cadastrar fornecedor" abre ou fecha: a resposta que
+  // chega depois disso não troca o fornecedor que a pessoa já escolheu.
+  const janelaFornRef = useRef(0);
+  useEffect(() => { janelaFornRef.current += 1; }, [showNovoForn]);
 
   useEffect(() => {
     const h = (e) => { if (fornDDRef.current && !fornDDRef.current.contains(e.target)) setShowFornDD(false); };
@@ -77,16 +77,19 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
 
   const salvarNovoFornecedor = async (nome, cnpj) => {
     if (!onAddFornecedor) return;
+    const janela = janelaFornRef.current;
     setFornSaving(true);
     setNovoFornErro("");
+    const { error, mensagem, id } = (await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" })) ?? {};
+    setFornSaving(false);
+    setPendingFornNome(null);
+    if (janela !== janelaFornRef.current) return;
     // A recusa do banco aparece na janela (varredura de 2026-12-16, item 6):
     // antes ela ficava aberta sem dizer nada.
-    const { error, mensagem } = (await onAddFornecedor({ nome: nome.trim(), cnpj: cnpj?.trim() || "" })) ?? {};
-    setFornSaving(false);
-    if (error) {
-      setPendingFornNome(null);
-      setNovoFornErro(mensagem ?? "Não deu para cadastrar o fornecedor. Tente de novo.");
-    }
+    if (error) { setNovoFornErro(mensagem ?? "Não deu para cadastrar o fornecedor. Tente de novo."); return; }
+    // Pelo id de quem foi gravado, e não pelo nome: matriz e filial têm o mesmo
+    // (rodada 236). O popup da nota por XML também passa aqui, e lá não há escolha.
+    if (showNovoForn) { setManualFornId(id); setShowNovoForn(false); }
   };
 
   // Seletor manual: fornecedor selecionado pelo id
@@ -116,8 +119,17 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
     if (!manualForm.numero.trim()) { setManualErro("Informe o número da nota."); return; }
     const itensValidos = manualItens.filter(i => i.descricaoXml.trim() && Number(i.quantidade) > 0);
     if (itensValidos.length === 0) { setManualErro("Adicione ao menos um item com descrição e quantidade."); return; }
+    // O preço unitário é o campo de dinheiro (ajuste 1 da revisão da rodada
+    // 330): chega número, vazio ou NaN. O que não é valor não continua, e a frase
+    // do porquê está junto do campo. Antes, o texto era lido trocando só a
+    // primeira vírgula: "1.234,56" virava R$ 1,23 e "abc", R$ 0.
+    if (manualItens.some(i => Number.isNaN(valorGuardado(i.precoUnitario)))) {
+      setManualErro("Confira o preço de um dos itens: o aviso está junto do campo.");
+      return;
+    }
     setManualErro("");
-    const valorTotal = itensValidos.reduce((s, i) => s + (Number(i.quantidade) || 0) * (parseFloat(String(i.precoUnitario).replace(",", ".")) || 0), 0);
+    const precoDe = (i) => valorGuardado(i.precoUnitario) ?? 0;
+    const valorTotal = itensValidos.reduce((s, i) => s + (Number(i.quantidade) || 0) * precoDe(i), 0);
     setParsed({
       cabecalho: {
         chaveAcesso: null,
@@ -134,8 +146,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
         codigoXml: null,
         unidadeXml: it.unidadeXml.trim() || "UN",
         quantidade: Number(it.quantidade) || 0,
-        precoUnitario: parseFloat(String(it.precoUnitario).replace(",", ".")) || 0,
-        precoTotal: (Number(it.quantidade) || 0) * (parseFloat(String(it.precoUnitario).replace(",", ".")) || 0),
+        precoUnitario: precoDe(it),
+        precoTotal: (Number(it.quantidade) || 0) * precoDe(it),
       })),
     });
     setFromManual(true);
@@ -147,8 +159,8 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
       codigoXml: null,
       unidadeXml: it.unidadeXml.trim() || "UN",
       quantidade: Number(it.quantidade) || 0,
-      precoUnitario: parseFloat(String(it.precoUnitario).replace(",", ".")) || 0,
-      precoTotal: (Number(it.quantidade) || 0) * (parseFloat(String(it.precoUnitario).replace(",", ".")) || 0),
+      precoUnitario: precoDe(it),
+      precoTotal: (Number(it.quantidade) || 0) * precoDe(it),
       produto: null, fator: 1, fatorAuto: false,
       qtdEstoque: arredondarQtd(it.quantidade),
     })));
@@ -238,7 +250,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
       // itens ou sem saldo, e a reimportação era recusada como duplicada.
       // O saldo continua somado pelo banco (`entrada_estoque`), só os
       // produtos da nota, nunca o mapa inteiro deste navegador.
-      await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
+      const { notaId } = await importarNotaFiscal({ cabecalho, xmlString, itens: itensVinc, dataEntrada: hojeLocalISO() });
 
       // O banco já confirmou os saldos; a tela relê para mostrar o número dele.
       recarregarEstoque();
@@ -246,7 +258,7 @@ export function useNotasFiscais({ fornecedores = [], onAddFornecedor }) {
         emitirEvento("estoque.entrada", "estoque", { produto_id: item.produto.id, quantidade: item.qtdEstoque }, currentUser?.username);
       }
 
-      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length });
+      setImportOk({ numero: cabecalho.numero, fornecedor: cabecalho.fornecedorNome, count: vinculados.length, notaId, itens: vinculados });
       setStep(5);
       loadNotas();
     } catch (e) {

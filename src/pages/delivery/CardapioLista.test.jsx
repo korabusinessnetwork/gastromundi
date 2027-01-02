@@ -248,6 +248,18 @@ describe("CardapioLista, combo com escolhas e com o que vem nele", () => {
     expect(screen.getByText("X-Burguer, 2x Batata P")).toBeInTheDocument();
   });
 
+  // 20270206: o dono dá foto e descrição ao combo pela aba Delivery, e o
+  // cardápio passa a mandar os dois. A descrição própria vence o "o que vem".
+  it("o combo mostra a foto e a descrição que o dono cadastrou", () => {
+    const { container } = montar({
+      produtos: [],
+      combos: [{ ...COMBO, foto_url: "https://bucket/combo.jpg", descricao: "O mais pedido da casa" }],
+    });
+    expect(screen.getByText("O mais pedido da casa")).toBeInTheDocument();
+    expect(screen.queryByText("X-Burguer, 2x Batata P")).toBeNull();
+    expect(container.querySelector('img[src="https://bucket/combo.jpg"]')).not.toBeNull();
+  });
+
   it("servidor antigo, sem grupos nem inclui, não quebra o combo", async () => {
     const user = userEvent.setup();
     const { onAbrir } = montar({

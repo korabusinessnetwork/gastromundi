@@ -23,6 +23,7 @@ export default function ConfirmarExclusaoMesa({ tela }) {
                 </div>
                 <div className="mesas-admin__confirm-descricao">
                   Esta ação não pode ser desfeita. Pedidos e vendas anteriores vinculados à mesa não serão afetados.
+                  Se ela tem QR Code, o impresso para de funcionar.
                 </div>
               </div>
             </div>

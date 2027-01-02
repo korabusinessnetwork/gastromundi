@@ -1,5 +1,5 @@
 import { LuCircleAlert, LuCircleCheck } from "react-icons/lu";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./Notification.css";
 
 const TEMPO_DO_AVISO = 2500;
@@ -13,6 +13,10 @@ const TEMPO_DO_AVISO = 2500;
  * saiu na produção), que não pode sumir antes de alguém ler (decisão do dono,
  * 2026-12-17). Os fixos ficam numa lista própria: um aviso comum não os tira
  * da tela, e dois fixos seguidos ficam os dois.
+ *
+ * `chave` é o assunto do aviso, quando o fixo pode deixar de ser verdade (o pedido que
+ * não deu para confirmar, e depois se soube). O aviso novo com a mesma chave, fixo ou
+ * comum, tira o anterior: senão a tela ficaria dizendo as duas coisas. Sem texto, só tira.
  */
 export function useNotification() {
   const [notif, setNotif] = useState(null);
@@ -20,12 +24,30 @@ export function useNotification() {
   const relogio = useRef(null);
   const proximoId = useRef(0);
 
-  const notify = (msg, type = "ok", { fixo = false } = {}) => {
+  const montado = useRef(true);
+
+  // A tela que sai leva o relógio junto: senão ele apaga o aviso de uma tela
+  // que não existe mais (e, nos testes, dispara depois do fim do ambiente). O
+  // aviso pedido depois da saída (uma gravação que termina tarde) não cria
+  // relógio novo. O `true` na montagem cobre o efeito rodado duas vezes no
+  // modo estrito do React.
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      clearTimeout(relogio.current);
+    };
+  }, []);
+
+  const notify = (msg, type = "ok", { fixo = false, chave = null } = {}) => {
+    if (chave) setFixos((lista) => lista.filter((f) => f.chave !== chave));
+    if (!msg) return;
     if (fixo) {
       const id = ++proximoId.current;
-      setFixos((lista) => [...lista, { id, msg, type }]);
+      setFixos((lista) => [...lista, { id, msg, type, chave }]);
       return;
     }
+    if (!montado.current) return;
     // Um relógio por vez: o do aviso anterior não pode apagar este antes da hora.
     clearTimeout(relogio.current);
     setNotif({ msg, type });

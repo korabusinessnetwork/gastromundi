@@ -1,0 +1,15 @@
+/**
+ * ConfirmarCancelamentoVenda.css, o fim do cancelamento sem pendência
+ * (rodada 293, g23). Decisão 018: CSS separado do JSX. Só tokens --gm, para
+ * seguir o tema de cada estabelecimento (decisão 017). O resto da janela usa
+ * as classes sidebar-janela de Sidebar.css.
+ */
+
+/* "Venda cancelada" deu certo: o título leva o visto, na cor de sucesso, no
+   mesmo desenho do título de perigo da confirmação. */
+.sidebar-janela__titulo--sucesso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gm-green);
+}

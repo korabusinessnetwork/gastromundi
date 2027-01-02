@@ -14,7 +14,7 @@ describe("escolherRotas, uma superfície por endereço", () => {
   it("nos outros hosts, site da Kora, cardápio público, Console e estabelecimento, sem rota repetida", () => {
     const rotas = escolherRotas({ naHostDoConsole: false, consoleForaDoHost: false, noApex: false });
     const lista = caminhos(rotas);
-    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes", "/cardapio", "/console", "/login", "/palm", "/app", "*"]) {
+    for (const p of ["/", "/demo", "/entrar", "/criar-conta", "/comecar", "/patchnotes", "/cardapio", "/mesa/:codigo", "/console", "/login", "/palm", "/app", "*"]) {
       expect(lista).toContain(p);
     }
     expect(new Set(lista).size).toBe(lista.length);
@@ -37,11 +37,11 @@ describe("escolherRotas, uma superfície por endereço", () => {
     expect(elementoDe(rotas, "/console").props.to).toBe("/login");
   });
 
-  it("o app do computador mantém a tela inicial e as 14 telas", () => {
+  it("o app do computador mantém a tela inicial e as 15 telas", () => {
     const app = escolherRotas({ naHostDoConsole: false, consoleForaDoHost: false, noApex: false }).find((r) => r.path === "/app");
     expect(app.children.map((r) => (r.index ? "(inicial)" : r.path))).toEqual([
       "(inicial)", "dashboard", "pdv", "produtos", "delivery", "relatorio", "configuracoes", "estoque",
-      "financeiro", "cozinha", "clientes", "admin", "feedbacks", "notas-fiscais", "fiscal",
+      "financeiro", "cozinha", "clientes", "admin", "feedbacks", "notas-fiscais", "fiscal", "manuais",
     ]);
   });
 });

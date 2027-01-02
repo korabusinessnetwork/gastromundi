@@ -22,7 +22,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { assinarEventoDSig, transmitirEventoSefazRS } from "../_shared/nfceTransmissao.ts";
-import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
+import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
+import { cancelarPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_GERENCIA, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
 import {
   montarXmlEventoCancelamento,
@@ -134,6 +135,30 @@ Deno.serve(async (req: Request) => {
     }
 
     const tpAmb = Number(nota.tp_amb) === 1 ? 1 : 2;
+
+    // Emissor de notas por provedor (rodada 240): a nota que saiu pela
+    // Brasil NFe é cancelada por ela; com 'sefaz' (o padrão), ou nota que
+    // saiu direto, nada abaixo muda.
+    const provedorFiscal = await lerProvedorDoEstabelecimento(supabase);
+    if (provedorFiscal === null) {
+      return json({ error: "Falha ao ler o emissor de notas do estabelecimento." }, 500);
+    }
+    if (provedorFiscal === "brasilnfe") {
+      const { data: origem, error: eOrigem } = await supabase
+        .from("nfce_emitidas").select("provedor").eq("id", nota.id).maybeSingle();
+      if (eOrigem) return json({ error: "Falha ao ler a nota." }, 500);
+      if (origem?.provedor === "brasilnfe") {
+        return await cancelarPelaBrasilNfe({
+          supabase,
+          tenantId: config.tenant_id as string,
+          nota: { id: nota.id as string, protocolo: nota.protocolo as string },
+          chave,
+          justificativa,
+          tpAmb,
+          json,
+        });
+      }
+    }
 
     // ── 6. Segredos (só do Vault/env — nunca do app) ──────────────────
     // Certificado DO ESTABELECIMENTO de quem chamou (cofre por tenant), aberto

@@ -16,6 +16,9 @@ import ResumoCaixa from "./ResumoCaixa";
 import CmvAcimaModal from "./CmvAcimaModal";
 import FaltaConfigurar from "@/features/configuracoes/desktop/FaltaConfigurar";
 import { usePendenciasDeConfiguracao } from "@/features/configuracoes/hooks/usePendenciasDeConfiguracao";
+import PrimeirosPassos from "@/features/configuracoes/desktop/PrimeirosPassos";
+import ParabensPrimeiraVenda from "@/features/configuracoes/desktop/ParabensPrimeiraVenda";
+import { usePrimeirosPassos } from "@/features/configuracoes/hooks/usePrimeirosPassos";
 import "./DashboardView.css";
 
 const DO_PERIODO = { hoje: "de hoje", ontem: "de ontem", semana: "desta semana", mes: "deste mês" };
@@ -26,9 +29,10 @@ const DO_PERIODO = { hoje: "de hoje", ontem: "de ontem", semana: "desta semana",
 // período se troca num toque no topo, e a coluna da direita mostra só o que
 // pede ação agora.
 export default function DashboardView() {
-  const { periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado, rotulosMetodo, aoVivo, podeDefinirMeta, cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas } = useDashboard();
+  const { periodo, setPeriodo, vendas, erro, atualizadoEm, meta, definirMeta, certificado, rotulosMetodo, aoVivo, podeDefinirMeta, veHistorico, cmv, definirCmvMaximo, custoNaoConferido, recarregarFichas } = useDashboard();
   const [verCmv, setVerCmv] = useState(false);
   const { pendencias } = usePendenciasDeConfiguracao();
+  const guia = usePrimeirosPassos();
   const agora = new Date();
   const doPeriodo = DO_PERIODO[periodo];
   const atual = vendas?.tipo === periodo ? vendas.atual : null;
@@ -62,8 +66,13 @@ export default function DashboardView() {
 
       {erro && <div className="dashboard__erro" role="alert"><LuTriangleAlert size={16} aria-hidden="true" /> {erro}</div>}
 
+      {/* Estabelecimento novo: um caminho só, até a primeira venda (rodada 234).
+          Enquanto ele está na tela, o Falta configurar espera a vez. */}
+      {guia.mostra && <PrimeirosPassos guia={guia} depois={[...new Set(pendencias.map((p) => p.assunto))]} />}
+      {guia.parabens && <ParabensPrimeiraVenda guia={guia} />}
+
       {/* O que falta configurar, para dono e gerente (pedido do dono, 2026-12-05). */}
-      <FaltaConfigurar pendencias={pendencias} />
+      {!guia.mostra && !guia.verificando && <FaltaConfigurar pendencias={pendencias} />}
 
       <section className="dashboard__numeros" aria-label="Números principais">
         <CartaoNumero rotulo={`Faturamento ${doPeriodo}`} valor={carregando ? "..." : formatarReais(fatAtual)}
@@ -122,14 +131,15 @@ export default function DashboardView() {
           </div>
           <div className="dashboard__cartao">
             <h2 className="dashboard__subtitulo">Precisa da sua atenção</h2>
-            <PrecisaAtencao estoqueBaixo={aoVivo.estoqueBaixo} cancelamentos={aoVivo.cancelamentos}
+            <PrecisaAtencao estoqueBaixo={aoVivo.estoqueBaixo} cancelamentos={aoVivo.cancelamentos} veHistorico={veHistorico}
               diasCertificado={certificado ? diasAte(certificado.valido_ate, agora) : null}
               cmv={cmv} onAbrirCmv={() => setVerCmv(true)}
               custoNaoConferido={custoNaoConferido} onConferirCusto={recarregarFichas} />
           </div>
           <div className="dashboard__cartao">
             <h2 className="dashboard__subtitulo">Caixa</h2>
-            <ResumoCaixa caixa={aoVivo.caixa} />
+            {/* O caixa que nunca foi aberto está fechado, como o guia diz ao lado. */}
+            <ResumoCaixa caixa={guia.caixaPorAbrir ? { ...aoVivo.caixa, aberto: false } : aoVivo.caixa} />
           </div>
         </div>
       </section>

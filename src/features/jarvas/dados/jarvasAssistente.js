@@ -10,9 +10,13 @@ import { supabase } from "@/lib/supabase";
 const EDGE_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/jarvas-assistente`;
 
 /**
+ * Rodada 217: a resposta traz quantas perguntas livres restam no dia
+ * (`restantes`, da rodada 221; null quando a função não manda) e o erro traz o
+ * status, para a tela travar só o botão de perguntar no limite (429) e
+ * oferecer "Tentar de novo" só quando adianta. Sem conexão, o status é null.
  * @param {string} pergunta
- * @param {Array<{papel: "usuario"|"jarvas", texto: string}>} [historico] - últimas mensagens da conversa
- * @returns {Promise<{resposta?: string, error?: string}>}
+ * @param {Array<{papel: "usuario"|"jarvas", texto: string}>} [historico] - o histórico curto da conversa com a IA
+ * @returns {Promise<{resposta: string, restantes: number|null} | {error: string, status: number|null}>}
  */
 export async function perguntarAoJarvas(pergunta, historico = []) {
   try {
@@ -27,9 +31,10 @@ export async function perguntarAoJarvas(pergunta, historico = []) {
       body: JSON.stringify({ pergunta, historico }),
     });
     const json = await res.json();
-    if (!res.ok) return { error: json.error ?? "Erro ao consultar o Jarvas." };
-    return { resposta: json.resposta };
+    if (!res.ok) return { error: json.error ?? "Erro ao consultar o Jarvas.", status: typeof res.status === "number" ? res.status : null };
+    const restantes = Number.isInteger(json.restantes) && json.restantes >= 0 ? json.restantes : null;
+    return { resposta: json.resposta, restantes };
   } catch {
-    return { error: "Sem conexão com o assistente. Tente novamente." };
+    return { error: "Sem conexão com o assistente. Tente novamente.", status: null };
   }
 }

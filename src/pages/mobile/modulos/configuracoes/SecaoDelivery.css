@@ -161,3 +161,33 @@
     transform: none;
   }
 }
+
+/* ── WhatsApp da loja (rodada 275) ─────────────────────────────────
+   Cartão em coluna (.cfg-card--coluna): título, ajuda, campo e a frase de
+   erro empilhados. O campo é o .cfg-input da base, com o alvo de toque de
+   --tap-min; aqui só a fonte de número, que não "pula" enquanto a pessoa
+   digita, e o espaço acima dele. */
+.cfg-delivery__whatsapp {
+  gap: 6px;
+}
+
+.cfg-delivery__whatsapp .cfg-card__ajuda {
+  margin: 0;
+}
+
+.cfg-delivery__whatsappCampo {
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cfg-delivery__whatsappCampo:disabled {
+  opacity: 0.6;
+}
+
+.cfg-delivery__whatsappErro {
+  margin: 0;
+  color: var(--gm-red);
+  font-size: var(--fs-sm, 0.875rem);
+  font-weight: 600;
+  line-height: var(--lh-snug, 1.35);
+}

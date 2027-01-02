@@ -142,7 +142,9 @@ describe("DesktopLayout, abrir e fechar caixa pelo banco (TD046)", () => {
     await fecharContando(user);
 
     expect(document.querySelector(".fechamento-modal")).not.toBeNull();
-    expect(document.querySelectorAll(".fechamento-modal__input-conferido")[0].value).toBe("150");
+    // O conferido é o campo de dinheiro desde a rodada 330: ao sair dele, a
+    // contagem digitada aparece como vai ser gravada.
+    expect(document.querySelectorAll(".fechamento-modal__input-conferido")[0].value).toBe("150,00");
     expect(screen.getByText(CAIXA_SEM_INTERNET)).toBeTruthy();
   });
 
@@ -298,4 +300,28 @@ describe("DesktopLayout, marca no topo (Run 5, leva 11)", () => {
     expect(topo().trim()).toBe("KORA");
     expect(topo()).not.toContain("GASTROMUNDI");
   });
+});
+
+// Revisão de segurança da rodada 235: aberto pela cópia do aparelho, o caixa não
+// tem as vendas de antes, e o fechamento iria ao banco com elas zeradas.
+describe("DesktopLayout, sem as vendas de hoje carregadas", () => {
+  const PELA_COPIA = { caixaAberto: true, pending: [], sales: [], fundoAtual: 50, meiosPagamento: ["dinheiro"], faltamVendas: true };
+
+  for (const [botao, frase] of [[/fechar caixa/i, /antes de fechar o caixa/i], [/movimentar|sangria|retirar/i, /antes de mexer no dinheiro da gaveta/i]]) {
+    it(`${botao}: pede para recarregar em vez de mostrar um total errado`, async () => {
+      const user = userEvent.setup();
+      const appMock = setAppMock(PELA_COPIA);
+      renderWithProviders(<DesktopLayout />);
+      await user.click(screen.getByRole("button", { name: botao }));
+
+      expect(screen.getByRole("alertdialog")).toHaveTextContent(frase);
+      expect(screen.getByRole("button", { name: "Recarregar" })).toBeInTheDocument();
+      expect(document.querySelector(".fechamento-modal")).toBeNull();
+      expect(document.querySelector(".movimento-caixa")).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Agora não" }));
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(appMock.registrarMovimentoCaixa).not.toHaveBeenCalled();
+    });
+  }
 });

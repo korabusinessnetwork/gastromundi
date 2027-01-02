@@ -22,7 +22,8 @@ import AvisoImpressaoPonte from "./AvisoImpressaoPonte";
 
 const PONTE_LIBERADA_NO_PRODUTO = import.meta.env.VITE_PONTE_LOCAL_ATIVA !== "false";
 
-export default function PonteLocalBridge() {
+/** @param {{ estabelecimento?: string|null }} p - o da sessão (do token) */
+export default function PonteLocalBridge({ estabelecimento = null }) {
   const { isMobile, currentUser, tenant } = useSessao();
   const { redeOnline } = useOffline();
   const { ponteEndereco, setPonteEndereco, ponteLocalAtiva } = useConfig();
@@ -47,6 +48,9 @@ export default function PonteLocalBridge() {
     // Identidade do estabelecimento — é com ela que a Ponte se vincula
     // sozinha ao abrir o sistema neste computador (nada de digitar código).
     estabelecimento: tenant ? { id: tenant.id, nome: tenant.nome } : null,
+    // De quem é o que não saiu no papel (rodada 235, ajuste 1). O da sessão, e
+    // não o cadastro acima, que ainda não chegou se a leitura dele falhou.
+    estabelecimentoDaSessao: estabelecimento,
   });
 
   // O aviso mora aqui, e não no AppContext, porque é aqui que ele já nasce

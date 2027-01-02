@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { getPermissions, mesclarPermissoes, ROLES } from "@/constants/roles";
+import { getPermissions, mesclarPermissoes, montarMapaCargos } from "@/constants/roles";
 import { useSessaoCarga, COLUNAS_USERS } from "@/context/SessaoProvider";
 import { useSessao } from "@/context/SessaoContext";
 import { useOfflineCarga } from "@/context/OfflineProvider";
@@ -39,9 +39,13 @@ import { useCopiaOfflineDasComandas } from "./useCopiaOfflineDasComandas";
 import { useCopiaOfflineDoCaixa } from "./useCopiaOfflineDoCaixa";
 import IndicadorRede from "@/components/shared/IndicadorRede";
 import AvisoVendasGuardadas from "@/features/caixa/desktop/AvisoVendasGuardadas";
-import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe } from "@/features/caixa/regras/esperaDaFila";
+import AvisoPedidosGuardados from "@/features/comandas/componentes/AvisoPedidosGuardados";
+import AvisoDasTransferencias from "@/features/comandas/componentes/AvisoDasTransferencias";
+import { opNaoSobeAgora, textoDaEspera, cargoQueOBancoLe, LOGIN_ENCERRADO_NESTE_APARELHO } from "@/features/caixa/regras/esperaDaFila";
 import { lerCargoDoTokenLocal } from "@/utils/session";
 import AvisoFalhaNaCarga from "@/components/shared/AvisoFalhaNaCarga";
+import AvisoInternetVoltou from "@/components/shared/AvisoInternetVoltou";
+import PilhaDeAvisos from "./PilhaDeAvisos";
 import { partesQueNaoCarregaram } from "./regras/falhaNaCarga";
 import { DIAS_HISTORICO_LOCAL } from "@/features/relatorios/regras/relatorio";
 import PonteLocalBridge from "@/components/shared/PonteLocalBridge";
@@ -76,20 +80,9 @@ function esperarFilaHidratada() {
 }
 
 
-// Monta o mapa de permissões por cargo CIENTE do tenant: parte do default
-// do roles.js (fallback white-label, decisão 017) e mescla por cima as
-// linhas customizadas da tabela role_permissions daquele estabelecimento.
-// Cargo sem linha no banco = mantém o default. Puro e estável (nível de
-// módulo) para poder ser chamado no bootstrap com os dados recém-buscados.
-function montarMapaCargos(rows) {
-  const mapa = {};
-  for (const role of Object.keys(ROLES)) mapa[role] = { ...getPermissions(role) };
-  for (const row of rows || []) {
-    if (!row?.role) continue;
-    mapa[row.role] = mesclarPermissoes(getPermissions(row.role), row.permissions);
-  }
-  return mapa;
-}
+// O mapa de permissões por cargo ciente do estabelecimento (`montarMapaCargos`)
+// mora em src/constants/roles.js desde a rodada 297: a sessão também o monta, ao
+// ler o cadastro de quem entra.
 
 /**
  * A coordenação do app (tarefa 2.10 do plano de refatoração): a CARGA do
@@ -100,7 +93,7 @@ function montarMapaCargos(rows) {
  *
  * Não tem estado de assunto nenhum. Quem monta é o `AppProvider`.
  */
-export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef, recarregarRef, permsColunaIndisponivelRef }) {
+export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef, recarregarRef, permsColunaIndisponivelRef, drenandoRef }) {
   const [partesComFalha, setPartesComFalha] = useState([]);
   // ── Estado local ─────────────────────────────────────────────
   // F005 — sangrias e suprimentos da sessão de caixa (trilha de auditoria).
@@ -113,7 +106,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // O offline (rede, fila, notas pendentes) mora no OfflineProvider desde a
   // tarefa 2.9. Daqui sai só a DRENAGEM, que reenvia todos os assuntos.
   const {
-    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila,
+    redeOnline, pendenciasOffline, pendenciasDaSessao, esperaDaFila, opsGuardadas,
   } = useOffline();
   const cargaOffline = useOfflineCarga();
   // A configuração (pagamento, TEF, taxa, ponte, alertas) mora no
@@ -184,12 +177,14 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         pagamentosData = pagamentosRes.data ?? [];
       }
 
-      const itensPorVenda = {};
+      // Sem protótipo (rodada 291): o banco aceita qualquer texto como id da venda, e num
+      // objeto comum a de id "constructor" derrubava a leitura de todas.
+      const itensPorVenda = Object.create(null);
       for (const item of itensData) {
         if (!itensPorVenda[item.venda_id]) itensPorVenda[item.venda_id] = [];
         itensPorVenda[item.venda_id].push(item);
       }
-      const pagamentosPorVenda = {};
+      const pagamentosPorVenda = Object.create(null);
       for (const pag of pagamentosData) {
         if (!pagamentosPorVenda[pag.venda_id]) pagamentosPorVenda[pag.venda_id] = [];
         pagamentosPorVenda[pag.venda_id].push(pag);
@@ -251,15 +246,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   }
 
   // Matriz de permissões por cargo do tenant. Qualquer erro (tabela ausente
-  // antes da migration, RLS, rede) resolve para lista vazia → o app usa o
-  // default do roles.js. Nunca lança, nunca bloqueia o bootstrap.
+  // antes da migration, RLS, rede) resolve para `data: null`, a matriz não lida.
+  // Nunca lança, nunca bloqueia o bootstrap. Até o ajuste da revisão da rodada
+  // 297 o erro virava lista vazia, e o padrão de fábrica de todos os cargos
+  // entrava no lugar da matriz do estabelecimento.
   async function buscarRolePermissions() {
     try {
       const res = await listarPermissoesDosCargos();
-      if (res.error) return { data: [] };
-      return res;
+      return { data: res.error ? null : (res.data ?? []) };
     } catch {
-      return { data: [] };
+      return { data: null };
     }
   }
 
@@ -275,6 +271,10 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   // bloqueado, promessa rejeitada) não pode deixar o caixa preso em
   // "Conectando ao caixa…" nem a tela da Ponte em "Carregando…" para sempre.
   async function bootstrap() {
+    // Rodada 235: a pessoa pode sair com a carga a caminho. A resposta que chega
+    // depois é de quem saiu: não entra na tela de quem entrou em seguida, nem na
+    // cópia offline, nem no fuso, nem no registro de erros, nem mexe no loading.
+    const mesmaSessao = cargaSessao.acompanharSessao();
     cargaSessao.definirCarregando(true);
     // Até esta carga definir as comandas, a lista na tela não é a deste
     // estabelecimento (ou é a vazia do começo) e não pode ir para a cópia.
@@ -286,7 +286,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     cargaOffline.definirAbriuSemInternet(false);
     // R-08: fuso do estabelecimento para "hoje", relatórios, fechamento e
     // horário do delivery. Não bloqueia a carga; sem resposta fica o padrão.
-    lerFusoDoEstabelecimento().then(definirFusoDoEstabelecimento);
+    lerFusoDoEstabelecimento().then((fuso) => { if (mesmaSessao()) definirFusoDoEstabelecimento(fuso); });
     try {
       const [
         { data: productsData, error: eProducts },
@@ -322,6 +322,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         // da sessão aberta), então limita em vez de arrastar o histórico.
         listarMovimentosRecentes(200),
       ]);
+      if (!mesmaSessao()) return;
 
       if (eUsers)    console.error("[bootstrap] users error:", eUsers);
       if (eProducts) console.error("[bootstrap] products error:", eProducts);
@@ -365,6 +366,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
             // está na fila vai por cima da cópia, senão comanda cobrada voltava
             // aberta e item lançado sumia da tela. Só o deste estabelecimento.
             await esperarFilaHidratada();
+            if (!mesmaSessao()) return;
             cargaComandas.definirComandas(aplicarFilaNasComandas(snapshot.pending, filaOffline.listar(), tenant));
             copiaComandas.comandasCarregadas(tenant);
           }
@@ -390,16 +392,22 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         copiaComandas.comandasCarregadas(tenantIdRef.current);
       }
       if (salesData)               cargaCaixa.definirVendas(salesData);
-      // Matriz de permissões por cargo deste tenant (fallback no roles.js).
-      const mapaCargos = montarMapaCargos(rolePermsData);
-      cargaSessao.definirPermissoesDosCargos(mapaCargos);
+      if (salesData && movimentosData) cargaCaixa.definirFaltamVendas(false);
+      // Matriz de permissões por cargo deste tenant (fallback no roles.js). A que
+      // não pôde ser lida não vira o padrão de fábrica (ajuste da revisão da
+      // rodada 297): fica a que o app já tem, a lida com o cadastro de quem entrou
+      // ou a da carga anterior, e a lista de usuários é montada com ela. Sem
+      // nenhuma, a matriz segue vazia (não lida) e cada usuário fica com o padrão
+      // do cargo, como a sessão de quem entrou, que também não a leu.
+      const mapaCargos = rolePermsData ? montarMapaCargos(rolePermsData) : cargaSessao.matrizConhecida();
+      if (rolePermsData) cargaSessao.definirPermissoesDosCargos(mapaCargos);
       if (usersData?.length)       cargaSessao.definirUsuarios(usersData.map(u => ({
         ...u,
         // permissoesOverride = override cru do funcionário (users.permissions);
         // permissions = mapa EFETIVO (cargo do tenant ⊕ override). Consumidores
         // (PrivateRoute/Sidebar/...) leem sempre o efetivo.
         permissoesOverride: u.permissions ?? null,
-        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions),
+        permissions: mesclarPermissoes(mapaCargos[u.role] || getPermissions(u.role), u.permissions, u.role),
       })));
       if (fechamentosData)         cargaCaixa.definirFechamentos(fechamentosData.map(r => r.data));
 
@@ -419,7 +427,19 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         const sessao = configData.find(c => c.key === "sessao_aberta_em");
         if (fundo)   cargaCaixa.definirFundo(Number(fundo.value));
         if (caixa)   cargaCaixa.definirCaixaAberto(caixa.value === true || caixa.value === "true");
-        if (sessao?.value) cargaCaixa.definirSessaoAbertaEm(sessao.value);
+        // Rodada 234: a contratação não grava `caixa_aberto`, e sem a chave o banco
+        // lê o caixa como fechado. Estabelecimento novo, sem venda nos 90 dias, abre
+        // com ele fechado. Quem já vende sem nunca ter aberto o caixa segue como
+        // estava (decisão do dono, em specs/primeiros-passos.md). Só a lista vazia
+        // de quem pode ver as vendas conta: a leitura que falhou não veio (null), e
+        // o garçom e a sessão que o banco não reconhece recebem tudo vazio, sem erro.
+        else if (
+          salesData?.length === 0
+          && tenantData?.id === tenantIdRef.current
+          && ["caixa", "gerente", "admin"].includes(lerCargoDoTokenLocal(tenantIdRef.current))
+        ) cargaCaixa.definirCaixaAberto(false);
+        // Escrita também sem a chave: a sessão do login anterior, na mesma aba, não fica.
+        cargaCaixa.definirSessaoAbertaEm(sessao?.value || null);
         copiaCaixa.caixaCarregado(tenantIdRef.current);
         cargaConfig.hidratarDaCarga(configData);
       }
@@ -440,6 +460,8 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         if (tenantData.id) {
           sincronizarStatusAssinatura(tenantData.id)
             .then(({ data: statusServidor, error }) => {
+              // Sem isto, o "bloqueado" de quem saiu fechava a tela de quem entrou.
+              if (!mesmaSessao()) return;
               if (error) console.error("[bootstrap] falha ao sincronizar status da assinatura:", error);
               cargaSessao.definirTenant((anterior) => {
                 if (!anterior?.assinatura) return anterior;
@@ -484,7 +506,7 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
         }, tenantData?.id ?? tenantIdRef.current);
       }
     } finally {
-      cargaSessao.definirCarregando(false);
+      if (mesmaSessao()) cargaSessao.definirCarregando(false);
     }
   }
 
@@ -492,12 +514,16 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
   //    roda para gerente/admin e tem throttle interno de 6h) ──────
   useEffect(() => {
     if (loading || !currentUser) return;
-    void executarAnaliseJarvas({ products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId: tenantIdRef.current });
+    void executarAnaliseJarvas({
+      products, estoque, estoqueMinimos, sales, fechamentos, currentUser, tenantId: tenantIdRef.current,
+      // Rodada 235: a análise leva alguns segundos e grava com o login da hora.
+      continuar: cargaSessao.acompanharSessao(),
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, currentUser?.id]);
 
   // ── Offline-first (Leva 11): reenvio da fila local, em useDrenoFilaOffline ──
-  const { drenarAgora } = useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef });
+  const { drenarAgora } = useDrenoFilaOffline({ cargaOffline, currentUser, loading, pendenciasOffline, products, redeOnline, tenantIdRef, drenandoRef });
   // M-02: NFC-e pendente (contingência, SEFAZ fora do ar) volta à SEFAZ sozinha.
   useReenvioAutomaticoNfce({ currentUser, loading, redeOnline });
 
@@ -507,8 +533,9 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     ativo: !!currentUser,
     // A venda guardada esperando um gerente (rodada 210) não muda comanda
     // nenhuma: não impede reler as comandas ao voltar para o app. Nem o que
-    // espera alguém do caixa entrar (rodada 212): todo cargo grava comanda,
-    // então o que espera nunca é comanda.
+    // espera alguém do caixa entrar: a venda (rodada 212), e a exclusão da comanda
+    // paga ou a transferência que o banco recusou ao garçom (rodada 342). Ela pode
+    // esperar horas, e sem reler ele não veria o que os outros fizeram.
     filaVazia: () => {
       const ops = filaOffline.listar();
       const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);
@@ -524,6 +551,15 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
     recarregarRef.current = bootstrap;
   });
 
+  const aEnviar = Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0));
+  // Recarregar tiraria da tela o que ainda não chegou ao banco. A nota fiscal que
+  // insiste na fila (certificado faltando) não está na tela, e não conta.
+  const telaPorSubir = () => {
+    const doEstabelecimento = filaOffline.listar().filter((op) => op.__tenant === tenantIdRef.current);
+    const cargo = cargoQueOBancoLe(lerCargoDoTokenLocal(tenantIdRef.current), currentUser?.role);
+    return doEstabelecimento.some((op) => op.tipo !== "emitir_nfce" && !opNaoSobeAgora(op, doEstabelecimento, cargo));
+  };
+
   return (
     <>
       {children}
@@ -532,14 +568,24 @@ export function CoordenacaoDaCarga({ children, tenantIdRef, lockIndisponivelRef,
           Nem o que é de outro estabelecimento ou sem carimbo, que não sai nesta sessão (ajuste 1 da revisão). */}
       <IndicadorRede
         online={redeOnline}
-        pendencias={Math.max(0, (pendenciasDaSessao ?? 0) - (esperaDaFila?.quantidade ?? 0))}
-        aviso={textoDaEspera(esperaDaFila)}
+        pendencias={aEnviar}
+        aviso={textoDaEspera(esperaDaFila) ?? (cargaSessao.loginSumiu ? LOGIN_ENCERRADO_NESTE_APARELHO : null)}
         visivel={!!currentUser}
       />
-      {currentUser && <AvisoVendasGuardadas aoLiberar={drenarAgora} />}
-      {currentUser && <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />}
-      <PonteLocalBridge />
-      <ImpressaoLancamentosBridge />
+      {currentUser && (
+        <PilhaDeAvisos ativa={opsGuardadas > 0}>
+          <AvisoFalhaNaCarga partes={partesComFalha} aoRecarregar={() => window.location.reload()} />
+          {/* Rodada 235: só depois de a fila subir. Antes, recarregar tiraria da tela o que ainda não chegou ao banco. */}
+          {cargaSessao.internetVoltou && !telaPorSubir() && partesComFalha.length === 0 && (
+            <AvisoInternetVoltou aoRecarregar={() => window.location.reload()} aoDispensar={cargaSessao.dispensarInternetVoltou} />
+          )}
+          <AvisoVendasGuardadas aoLiberar={drenarAgora} />
+          <AvisoPedidosGuardados aoMudar={cargaOffline.definirPendencias} />
+          <AvisoDasTransferencias aoMudar={cargaOffline.definirPendencias} />
+        </PilhaDeAvisos>
+      )}
+      <PonteLocalBridge estabelecimento={tenantIdRef.current} />
+      <ImpressaoLancamentosBridge estabelecimento={tenantIdRef.current} />
     </>
   );
 }

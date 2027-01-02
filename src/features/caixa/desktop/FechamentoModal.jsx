@@ -1,6 +1,6 @@
 import { fecharAoClicarFora } from "@/lib/overlayFechar";
 import { useState, useMemo } from "react";
-import { totalPorMetodo, rotuloMetodo } from "@/utils/pagamentos";
+import { somarPorMetodo, rotuloMetodo, daForma } from "@/utils/pagamentos";
 import { round2 } from "@/features/caixa/regras/vendas";
 import { TOLERANCIA_CENTAVO, situacaoCaixa, ROTULO_SITUACAO } from "@/features/caixa/regras/caixa";
 import { movimentosDaSessao, totalPorTipo, ajusteEsperadoDinheiro } from "@/features/caixa/regras/caixaMovimentos";
@@ -8,12 +8,13 @@ import { LuLock, LuBanknote, LuPencil, LuTriangleAlert } from "react-icons/lu";
 import { useConfig, useCaixa, useSessao } from "@/context/AppContext";
 import { montarComprovanteFechamento } from "@/features/impressao/dados/impressao";
 import ImprimirComprovanteCaixa from "./ImprimirComprovanteCaixa";
+import CampoDinheiro from "@/components/shared/CampoDinheiro";
 import "./FechamentoModal.css";
 import { METODOS_POR_ID } from "@/constants/metodosPagamento";
 
 
 import { formatarReais } from "@/lib/dinheiro";
-import { conferirFechamento, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
+import { conferirFechamento, ajudaDasFormasDeFora, LIMITE_SEM_JUSTIFICATIVA } from "@/features/caixa/regras/conferenciaFechamento";
 import { inicioSessao, vendasDaSessao } from "@/features/caixa/regras/sessao";
 function fmtR(v) { return formatarReais(v ?? 0); }
 function parsVal(s) { return Math.max(0, parseFloat(String(s ?? "").replace(",", ".")) || 0); }
@@ -26,16 +27,15 @@ function buildSistema(sales, fundoAtual, sessaoAbertaEm, meios, movimentosCaixa)
   const inicio = inicioSessao(sessaoAbertaEm);
   // Leva 15.3: vendas canceladas ficam fora do fechamento.
   const hoje = vendasDaSessao(sales, sessaoAbertaEm);
-  const m = {};
-  const naoMapeados = {};
+  // Sem protótipo (TD073): com um objeto comum, a forma "constructor" já "existia"
+  // em `m`, e o valor dela sumia do fechamento em vez de ir para os não mapeados.
+  const m = Object.create(null);
+  const naoMapeados = Object.create(null);
   meios.forEach(k => { m[k] = 0; });
-  hoje.forEach(v => { Object.entries(totalPorMetodo(v)).forEach(([metodo, valor]) => {
-    if (m[metodo] !== undefined) {
-      m[metodo] += valor;
-    } else {
-      naoMapeados[metodo] = (naoMapeados[metodo] ?? 0) + valor;
-    }
-  }); });
+  Object.entries(somarPorMetodo(hoje)).forEach(([metodo, valor]) => {
+    if (m[metodo] !== undefined) m[metodo] += valor;
+    else naoMapeados[metodo] = valor;
+  });
   // F005 — só os movimentos desta abertura de caixa. Sem o recorte, a sangria
   // de ontem derrubaria o esperado de hoje.
   const movimentos = movimentosDaSessao(movimentosCaixa, inicio);
@@ -77,7 +77,8 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
   // contada, como manda o CAIXA.md. Antes vinha preenchida com o valor do
   // sistema, e quem confirmava sem contar fechava sempre como conferido.
   const [conf, setConf] = useState({});
-  const confDe = (k) => conf[k] ?? "";
+  const confDe = (k) => daForma(conf, k) ?? "";
+  const nomeDe = (k) => daForma(METODOS_POR_ID, k)?.label ?? rotuloMetodo(k, customLabels);
 
   const setMetodo = (k, v) => setConf(prev => ({ ...prev, [k]: v }));
 
@@ -99,8 +100,7 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
   const handleConfirm = async () => {
     if (salvando || !conferencia.podeFechar) return;
     setSalvando(true);
-    const conferidoPorMetodo = {};
-    meios.forEach(k => { conferidoPorMetodo[k] = parsVal(confDe(k)); });
+    const conferidoPorMetodo = Object.fromEntries(meios.map(k => [k, parsVal(confDe(k))]));
     try {
       // `totalEsperado` é o que o relatório, a exportação e o Jarvas precisam
       // para não recalcularem `totalVendas + fundo` e ressuscitarem a falsa
@@ -113,7 +113,7 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
       // comprovante quando o fechamento foi de fato gravado.
       if (resultado?.error) return;
       const porMetodo = meios.map(metodo => ({
-        rotulo: METODOS_POR_ID[metodo]?.label ?? rotuloMetodo(metodo, customLabels),
+        rotulo: nomeDe(metodo),
         sistema: sistema[metodo] ?? 0,
         conferido: parsVal(confDe(metodo)),
       }));
@@ -203,7 +203,7 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
           </div>
 
           {meios.map(metodo => {
-            const { Icon, label } = METODOS_POR_ID[metodo] ?? { label: rotuloMetodo(metodo, customLabels), Icon: LuBanknote };
+            const Icon = daForma(METODOS_POR_ID, metodo)?.Icon ?? LuBanknote;
             const sistemaVal = sistema[metodo] ?? 0;
             const confVal    = parsVal(confDe(metodo));
             const diff       = round2(confVal - sistemaVal);
@@ -213,12 +213,21 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
 
             return (
               <div key={metodo} className="fechamento-modal__linha">
+                {/* O campo de dinheiro (rodada 330) põe a frase do valor ilegível
+                    debaixo da linha inteira, e não espremida na coluna do campo. */}
+                <CampoDinheiro
+                  valor={confDe(metodo)}
+                  onValor={v => setMetodo(metodo, v)}
+                  aria-label={`Conferido em ${nomeDe(metodo)}`}
+                  className={`fechamento-modal__input-conferido${hasDiff ? ` fechamento-modal__input-conferido--${sinal}` : ""}`}
+                >
+                {(campo, aviso) => (<>
                 <div className="fechamento-modal__linha-grade">
                   {/* Nome do método */}
                   <div>
                     <div className="fechamento-modal__metodo-nome">
                       <Icon size={15} className="fechamento-modal__metodo-icone" />
-                      {label}
+                      {nomeDe(metodo)}
                     </div>
                     {metodo === "dinheiro" && (
                       <div className="fechamento-modal__fundo-nota">
@@ -237,15 +246,9 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                   </div>
 
                   {/* Input conferido */}
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={confDe(metodo)}
-                    onChange={e => setMetodo(metodo, e.target.value)}
-                    className={`fechamento-modal__input-conferido${hasDiff ? ` fechamento-modal__input-conferido--${sinal}` : ""}`}
-                  />
+                  {campo}
                 </div>
+                {aviso}
 
                 {/* Diferença por linha */}
                 {hasDiff && (
@@ -253,6 +256,8 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                     {isPositive ? "+" : ""}{fmtR(diff)} {isPositive ? "sobra" : "falta"}
                   </div>
                 )}
+                </>)}
+                </CampoDinheiro>
               </div>
             );
           })}
@@ -273,7 +278,10 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
                   diferença não fechava — agora fica claro que o valor está
                   fora da conferência, e o que fazer para trazê-lo para dentro. */}
               <div className="fechamento-modal__banner-ajuda">
-                Fica fora da conferência do caixa. Ative o método em Configurações para conferi-lo aqui.
+                {ajudaDasFormasDeFora(Object.keys(naoMapeados).map(id => ({
+                  nome: rotuloMetodo(id, customLabels),
+                  noCadastro: Object.hasOwn(METODOS_POR_ID, id) || Object.hasOwn(customLabels, id),
+                })))}
               </div>
             </div>
           </div>
@@ -333,7 +341,9 @@ export default function FechamentoModal({ sales, fundoAtual, sessaoAbertaEm, onC
         {!conferencia.podeFechar && (
           <div className="fechamento-modal__aviso" role="status">
             {conferencia.faltamContar.length > 0
-              ? `Conte e digite o valor de ${conferencia.faltamContar.map(m => METODOS_POR_ID[m]?.label ?? rotuloMetodo(m, customLabels)).join(", ")}. Se não tem nada, digite 0.`
+              ? `Conte e digite o valor de ${conferencia.faltamContar.map(nomeDe).join(", ")}. Se não tem nada, digite 0.`
+              : conferencia.ilegiveis.length > 0
+              ? `Confira o valor de ${conferencia.ilegiveis.map(nomeDe).join(", ")}.`
               : `A diferença passou de ${fmtR(LIMITE_SEM_JUSTIFICATIVA)}. Escreva o motivo na justificativa para fechar.`}
           </div>
         )}

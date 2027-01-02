@@ -24,7 +24,8 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { assinarInutDSig, transmitirInutSefazRS } from "../_shared/nfceTransmissao.ts";
-import { carregarCredenciaisDoEmitente } from "../_shared/credenciaisFiscais.ts";
+import { carregarCredenciaisDoEmitente, lerProvedorDoEstabelecimento } from "../_shared/credenciaisFiscais.ts";
+import { inutilizarPelaBrasilNfe } from "./pelaBrasilNfe.ts";
 import { decidirAcesso, mensagemRecusa, PAPEIS_ADMIN, registrarFalhaInterna } from "../_shared/guardaEntrada.ts";
 import {
   montarXmlInutilizacao,
@@ -136,6 +137,26 @@ Deno.serve(async (req: Request) => {
 
     // A inutilização usa o AMBIENTE ATUAL do tenant (não o de uma nota).
     const tpAmb = Number(config.ambiente) === 1 ? 1 : 2;
+
+    // Emissor de notas por provedor (rodada 240): com 'brasilnfe' a
+    // inutilização vai pelo emissor; com 'sefaz' (o padrão) nada abaixo muda.
+    const provedorFiscal = await lerProvedorDoEstabelecimento(supabase);
+    if (provedorFiscal === null) {
+      return json({ error: "Falha ao ler o emissor de notas do estabelecimento." }, 500);
+    }
+    if (provedorFiscal === "brasilnfe") {
+      return await inutilizarPelaBrasilNfe({
+        supabase,
+        tenantId: config.tenant_id as string,
+        serie,
+        nNFIni,
+        nNFFin,
+        ano,
+        justificativa,
+        tpAmb,
+        json,
+      });
+    }
     // cUF deriva da UF da config — nunca hardcodar (multi-tenant, white-label).
     let cUF: string;
     try {

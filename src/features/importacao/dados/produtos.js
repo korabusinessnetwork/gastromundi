@@ -10,6 +10,7 @@
 
 import { supabase } from "@/lib/supabase";
 import { TAMANHO_LOTE, planejarImportacaoProdutos, paraPayloadProduto } from "../regras/plano";
+import { SESSAO_MUDOU } from "../regras/sessaoMudou";
 
 export { TAMANHO_LOTE, planejarImportacaoProdutos, paraPayloadProduto };
 
@@ -18,15 +19,18 @@ export { TAMANHO_LOTE, planejarImportacaoProdutos, paraPayloadProduto };
  * primeiro erro do Supabase (nada de meio-importado silencioso).
  * @param {ReturnType<typeof planejarImportacaoProdutos>} plano
  * @param {(feitos:number, total:number) => void} [onProgresso]
+ * @param {() => boolean} [continuar] - conferido antes de cada gravação: falso
+ *   quando a pessoa saiu e o resto iria com o login de quem entrou depois
  * @returns {Promise<{criados:number, atualizados:number, error:object|null}>}
  */
-export async function aplicarImportacaoProdutos(plano, onProgresso) {
+export async function aplicarImportacaoProdutos(plano, onProgresso, continuar = () => true) {
   const total = plano.criar.length + plano.atualizar.length;
   let feitos = 0;
   let criados = 0;
   let atualizados = 0;
 
   for (let i = 0; i < plano.criar.length; i += TAMANHO_LOTE) {
+    if (!continuar()) return { criados, atualizados, error: SESSAO_MUDOU };
     const lote = plano.criar.slice(i, i + TAMANHO_LOTE).map(paraPayloadProduto);
     const { error } = await supabase.from("products").insert(lote);
     if (error) return { criados, atualizados, error };
@@ -37,6 +41,7 @@ export async function aplicarImportacaoProdutos(plano, onProgresso) {
 
   // UPDATE é por id (sem unique em name não há upsert confiável)
   for (const { id, changes } of plano.atualizar) {
+    if (!continuar()) return { criados, atualizados, error: SESSAO_MUDOU };
     const { error } = await supabase.from("products").update(changes).eq("id", id);
     if (error) return { criados, atualizados, error };
     atualizados += 1;

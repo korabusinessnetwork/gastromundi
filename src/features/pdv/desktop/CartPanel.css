@@ -114,12 +114,6 @@
   line-height: var(--lh-base);
 }
 
-/* Observação de item já lançado (era 18px literal). */
-.cart-panel__obs-lancado {
-  font-size: var(--fs-base);
-  line-height: var(--lh-base);
-}
-
 /* Motivo do cancelamento, exibido junto ao item (era 14px literal). */
 .cart-panel__motivo-cancelado {
   font-size: var(--fs-sm);
@@ -138,17 +132,6 @@
   font-size: var(--fs-xs);
   line-height: 1;
   letter-spacing: var(--tracking-label);
-}
-
-.cart-panel__btn-obs {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 3px 3px;
-  border-radius: 6px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
 }
 
 .cart-panel__qty-controles {
@@ -211,64 +194,6 @@
   font-size: var(--fs-lg);
   line-height: var(--lh-lg);
   font-variant-numeric: tabular-nums;
-}
-
-.cart-panel__obs-chip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: 8px;
-  padding: 5px 8px;
-}
-
-/* Texto da observação confirmada (era sz.fontSm + 1). */
-.cart-panel__obs-chip-texto {
-  font-size: var(--fs-sm);
-  line-height: 1.4;
-}
-
-.cart-panel__obs-remover {
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 1px 2px;
-  /* T-08: alvo de toque do tamanho padrão do PDV. */
-  min-width: var(--tap-min);
-  min-height: var(--tap-min);
-  justify-content: center;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  border-radius: 4px;
-}
-
-.cart-panel__obs-draft {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.cart-panel__obs-input {
-  flex: 1;
-  padding: 7px 10px;
-  border-radius: 8px;
-  outline: none;
-  box-sizing: border-box;
-  font-family: inherit;
-  font-size: var(--fs-base);   /* role: input (era sz.fontSm + 1) */
-  line-height: var(--lh-base);
-}
-
-.cart-panel__obs-confirmar {
-  min-width: var(--tap-min);   /* alvo tátil mínimo — princípio nº 1 */
-  min-height: var(--tap-min);
-  border-radius: 8px;
-  border: none;
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .cart-panel__rodape {
@@ -337,6 +262,59 @@
   justify-content: center;
   font-size: var(--fs-base);   /* role: botão (era sz.fontBase + 1) */
   line-height: var(--lh-base);
+}
+
+/* O sino do Jarvas fica fixo no canto de baixo, à direita (52 px, a 18 px das
+   bordas), bem onde fica este botão, em qualquer altura de tela. Quando o sino
+   está na tela, o botão abre espaço para ele, e o sino não cobre o F9. Sem o
+   sino (caixa, garçom ou plano sem o Jarvas), o botão fica com a largura toda.
+   Antes a regra valia só em tela baixa (até 820 px), e o sino cobria o botão
+   nas telas mais altas. */
+body:has(.jarvas-bell) .cart-panel__btn-finalizar {
+  width: calc(100% - 64px);
+}
+/* O valor já está no "Total da comanda", logo acima: no botão estreito ele só
+   empurrava o texto para duas linhas. */
+body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
+  display: none;
+}
+
+/* Reteste 4 (rodada 299): o rótulo e o valor moram numa linha comum dentro do
+   botão, e o F9 fica ao lado, fora dela. Soltos no flex do botão, o rótulo
+   encolhia e partia em "Finalizar" e "comanda" (o botão ia a 73,6 px) e o
+   espaço antes do ponto sumia. Agora o rótulo nunca quebra; o valor vem na
+   mesma linha quando cabe inteiro e, quando não cabe, desce para uma segunda
+   linha que a altura de uma linha esconde. O botão fica sempre com uma linha,
+   da mesma altura com qualquer total, e o valor continua no "Total da
+   comanda", logo acima, como já era com o sino. A largura mínima é a do
+   rótulo, para ele nunca ser cortado. */
+.cart-panel__finalizar-linha {
+  min-width: min-content;
+  height: 1lh;
+  overflow: hidden;
+  text-align: center;
+}
+
+.cart-panel__finalizar-rotulo {
+  white-space: nowrap;
+}
+
+/* Na linha comum a carteira se apoia na base do texto e subia uns 2 px; desce
+   para o meio do rótulo, onde o flex a deixava. */
+.cart-panel__finalizar-rotulo .cart-panel__icone-botao {
+  vertical-align: -0.15em;
+}
+
+/* Com o sino, num computador de 1024 a 1279 px, o botão fica com uns 197 px por
+   dentro, e a carteira, o rótulo do balcão (fonte maior) e o F9 pedem uns
+   205 px: o rótulo partia. Ali a carteira sai, e o rótulo e o F9 cabem
+   inteiros, no balcão e no salão. O carrinho muda de largura nesta mesma
+   divisa (getSizes, 320 px abaixo de 1280). Abaixo de 1024 px (tablet) o
+   carrinho tem a largura toda, o botão sobra, e a carteira fica. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  body:has(.jarvas-bell) .cart-panel__btn-finalizar .cart-panel__icone-botao {
+    display: none;
+  }
 }
 
 /* ── Popups (exclusão / finalização) — mesma casca ── */
@@ -649,13 +627,7 @@
 .cart-panel__item-qty-mult { font-weight: 500; }
 
 .cart-panel__combo-resumo { color: var(--gm-muted); }
-.cart-panel__item--lancado .cart-panel__combo-resumo { margin-top: 2px; }
 .cart-panel__item--novo .cart-panel__combo-resumo { margin-top: -4px; }
-
-.cart-panel__obs-lancado {
-  color: var(--gm-accent);
-  margin-top: 2px;
-}
 
 .cart-panel__motivo-cancelado {
   color: var(--gm-red);
@@ -681,13 +653,13 @@
 
 /* Tudo o que é texto do item cancelado fica riscado e apagado. */
 .cart-panel__item--cancelado .cart-panel__item-nome-texto,
-.cart-panel__item--cancelado .cart-panel__obs-lancado,
+.cart-panel__item--cancelado .detalhes-do-item--obs,
 .cart-panel__item--cancelado .cart-panel__item-preco-cancelado {
   color: var(--gm-muted);
   text-decoration: line-through;
 }
 
-.cart-panel__item--cancelado .cart-panel__combo-resumo { text-decoration: line-through; }
+.cart-panel__item--cancelado .detalhes-do-item--composicao { text-decoration: line-through; }
 
 .cart-panel__btn-remover {
   border: 1px solid color-mix(in srgb, var(--gm-red) 27%, transparent);
@@ -709,9 +681,6 @@
   text-transform: uppercase;
 }
 
-.cart-panel__btn-obs { color: var(--gm-muted); }
-.cart-panel__btn-obs--ativo { color: var(--gm-accent); }
-
 .cart-panel__preco-unitario {
   color: var(--gm-muted);
   flex: 1;
@@ -721,32 +690,6 @@
   font-weight: 800;
   color: var(--gm-text);
   flex-shrink: 0;
-}
-
-.cart-panel__obs-chip {
-  background: var(--gm-alow);
-  border: 1px solid color-mix(in srgb, var(--gm-accent) 27%, transparent);
-}
-
-.cart-panel__obs-chip-texto {
-  flex: 1;
-  color: var(--gm-accent);
-  font-weight: 600;
-}
-
-.cart-panel__obs-remover { color: var(--gm-muted); }
-
-/* No foco, a borda segue a regra global dos campos (src/styles/inputs.css),
-   como em todo o sistema; o inline de antes a escondia. */
-.cart-panel__obs-input {
-  border: 1px solid var(--gm-input-border);
-  background: var(--gm-input-bg);
-  color: var(--gm-text);
-}
-
-.cart-panel__obs-confirmar {
-  background: var(--gm-green);
-  color: #fff;
 }
 
 .cart-panel__rodape {
@@ -964,41 +907,19 @@
   white-space: nowrap;
 }
 
-/* Tela baixa: o botão flutuante do Jarvas fica no canto inferior direito,
-   em cima do botão de finalizar. O botão abre espaço para ele, e o total
-   continua legível. */
-@media (max-height: 820px) {
-  .cart-panel__btn-finalizar {
-    width: calc(100% - 56px);
-  }
-  /* O valor já está no "Total da comanda", logo acima: no botão estreito
-     ele só empurrava o texto para duas linhas. */
-  .cart-panel__btn-finalizar .cart-panel__valor-inteiro {
-    display: none;
-  }
-}
+/* O espaço para o sino do Jarvas ao lado do botão de finalizar fica junto da
+   regra do botão, lá em cima (body:has(.jarvas-bell)). */
 
 .cart-panel__valor-inteiro { white-space: nowrap; }
 
 /* ── Toque (avaliação de design, passo 4) ─────────────────────────────
- * Observação, tirar observação e mostrar senha eram alvos de 16 a 22px.
- * O botão de observação ganha o texto "Obs.", porque o title de antes nunca
- * aparece numa tela de toque. */
-.cart-panel__btn-obs,
-.cart-panel__obs-remover,
+ * Mostrar senha era um alvo de 16 a 22px. Os da observação estão em
+ * src/features/comandas/componentes/ObservacoesDoItem.css (rodada 343). */
 .cart-panel__senha-olho {
   min-width: var(--tap-min);
   min-height: var(--tap-min);
   align-items: center;
   justify-content: center;
-}
-
-.cart-panel__btn-obs {
-  gap: 4px;
-  padding: 0 8px;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  color: var(--gm-muted);
 }
 
 .cart-panel__senha-olho {
@@ -1009,7 +930,9 @@
  * Salão: Lançar pedido continua o principal, e Finalizar deixa de ser um
  * verde quase apagado (era o botão que cobra e parecia desligado).
  * Balcão: Finalizar é o principal, verde cheio e alto; Lançar fica em
- * contorno, para quando precisa mandar algo para a cozinha. */
+ * contorno, para quando precisa mandar algo para a cozinha. No balcão o botão
+ * não leva o total (decisão do dono, 26/12, rodada 330): o CartPanel.jsx nem
+ * põe o valor, e o total fica no Total da comanda, logo acima. */
 .cart-panel__btn-lancar,
 .cart-panel__btn-finalizar {
   min-height: 48px;

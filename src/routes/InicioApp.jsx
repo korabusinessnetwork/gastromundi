@@ -22,7 +22,7 @@ export default function InicioApp() {
   if (isMobile && currentUser?.permissions?.palm) {
     return <Navigate to="/palm" replace />;
   }
-  const destino = rotaInicialPermitida(currentUser?.permissions, moduloHabilitado);
+  const destino = rotaInicialPermitida(currentUser, moduloHabilitado);
   if (!destino) {
     return <SemAcesso />;
   }

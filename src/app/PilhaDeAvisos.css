@@ -1,0 +1,49 @@
+/* Rodada 348: os avisos do app inteiro que ficam no alto, um embaixo do outro. A caixa em volta tem a largura da tela e
+   não recebe toque: ele passa para os botões da tela de baixo. Acima das telas, e abaixo das janelas (9000) e do pedido
+   novo do delivery (8500), como cada um deles já era. */
+.pilha-de-avisos {
+  position: fixed;
+  top: var(--pilha-desce, env(safe-area-inset-top, 0px));
+  left: 0;
+  right: 0;
+  z-index: 60;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  /* Acima do indicador de rede, que fica no pé da tela por cima de tudo e diz quanto ocupa. */
+  max-height: calc(90vh - var(--pilha-desce, 0px) - var(--indicador-rede-ocupa, 0px));
+  padding: 12px 12px 20px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.pilha-de-avisos > * {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+/* Quem diz o lugar é a pilha. Quem rola também: um aviso só não esconde o seguinte dentro dele. */
+.pilha-de-avisos > .aviso-falha-carga,
+.pilha-de-avisos > .aviso-internet-voltou,
+.pilha-de-avisos > .aviso-vendas-guardadas,
+.pilha-de-avisos > .aviso-vendas-guardadas-selo {
+  position: static;
+  transform: none;
+}
+
+.pilha-de-avisos > .aviso-falha-carga,
+.pilha-de-avisos > .aviso-internet-voltou {
+  align-self: center;
+}
+
+.pilha-de-avisos > .aviso-vendas-guardadas {
+  max-height: none;
+  overflow: visible;
+}
+
+.pilha-de-avisos > .aviso-pedido-lancado {
+  max-width: min(380px, 100%);
+}

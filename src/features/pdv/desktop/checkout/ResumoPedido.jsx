@@ -6,12 +6,16 @@ import { LuTrash2, LuNotebookPen } from "react-icons/lu";
 // não chega à venda nem ao cupom.
 import { fmtComanda } from "@/features/comandas/regras/rotuloComanda";
 import { formatarReais } from "@/lib/dinheiro";
+import { textoParaEditar } from "@/lib/dinheiroDigitado";
+import { CASAS_DO_PERCENTUAL } from "@/features/caixa/regras/vendas";
 import { rotuloPercentual, percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
+import { composicaoDoItem } from "@/features/comandas/regras/composicaoDoItem";
+import MarcaDoPedidoDaMesa from "@/features/qrNaMesa/componentes/MarcaDoPedidoDaMesa";
 
 // Resumo do pedido: os itens da comanda e os totais.
 export default function ResumoPedido({ tela }) {
   const {
-    aplicarTaxa, setAplicarTaxa, taxaServico, percentualTaxa, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, abrirRemocao, isMob, comanda, onRemoverItem,
+    aplicarTaxa, setAplicarTaxa, taxaServico, percentualTaxa, ajusteAplicado, setAjusteAplicado, modoRemocao, setModoRemocao, itensVisiveis, subtotal, valorAjuste, total, contaIlegivel, abrirRemocao, isMob, comanda, onRemoverItem,
   } = tela;
   return (
     <div className={`checkout-view__resumo${isMob ? " checkout-view__resumo--mob" : ""}`}>
@@ -23,7 +27,9 @@ export default function ResumoPedido({ tela }) {
 
       {itensVisiveis.map((item, i) => {
         const obsArr = Array.isArray(item.obs) ? item.obs : [];
-        const qty = item.qty;
+        // A quantidade que não dá para ler (rodada 342, ajuste 3): o aviso junto do Receber diz o que fazer.
+        const qty = Number.isFinite(item.qty) ? item.qty : "?";
+        const composicao = composicaoDoItem(item);
         return (
           <div key={item.uid ?? i} className="checkout-view__item">
             <div className="checkout-view__item-icone">
@@ -37,11 +43,13 @@ export default function ResumoPedido({ tela }) {
               <div className="checkout-view__item-preco-unit">
                 {qty}× {formatarReais(Number(item.price))}
               </div>
+              {composicao && <div className="checkout-view__item-composicao">↳ {composicao}</div>}
               {obsArr.map((obs, j) => (
                 <div key={j} className="checkout-view__item-obs">
                   <LuNotebookPen size={12} className="gm-icone-texto" aria-hidden="true" /> {obs}
                 </div>
               ))}
+              <MarcaDoPedidoDaMesa item={item} />
             </div>
 
             <div className="checkout-view__item-total">
@@ -112,7 +120,7 @@ export default function ResumoPedido({ tela }) {
           <div className="checkout-view__linha-ajuste-grupo">
             <span className={`checkout-view__ajuste-aplicado-label checkout-view__ajuste-tom--${ajusteAplicado.tipo === "desconto" ? "desconto" : "acrescimo"}`}>
               {ajusteAplicado.tipo === "desconto" ? "Desconto" : "Acréscimo"}
-              {" "}({ajusteAplicado.mode === "percentual" ? `${ajusteAplicado.valor}%` : formatarReais(parseFloat(ajusteAplicado.valor))})
+              {" "}({ajusteAplicado.mode === "percentual" ? `${textoParaEditar(ajusteAplicado.valor, { percentual: true, casas: CASAS_DO_PERCENTUAL })}%` : formatarReais(parseFloat(ajusteAplicado.valor))})
             </span>
             <button
               onClick={() => setAjusteAplicado(null)}
@@ -137,7 +145,7 @@ export default function ResumoPedido({ tela }) {
       <div className="checkout-view__total-linha">
         <span className="checkout-view__total-label">Total</span>
         <span className="checkout-view__total-valor">
-          {formatarReais(total)}
+          {contaIlegivel ? "—" : formatarReais(total)}
         </span>
       </div>
 

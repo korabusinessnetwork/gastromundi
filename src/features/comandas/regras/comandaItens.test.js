@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados } from "./comandaItens";
+import { garantirUidItens, mesclarItensComanda, totalItensAtivos, comandaEsquecida, HORAS_COMANDA_ESQUECIDA, itensNaoCancelados, itensCancelados, quantidadeCancelada, linhasConhecidas, oQueATelaConhecia, porQueNaoSoma, contarUnidades } from "./comandaItens";
 
 describe("garantirUidItens", () => {
   it("adiciona uid a itens sem uid e preserva os existentes", () => {
@@ -71,6 +71,30 @@ describe("mesclarItensComanda", () => {
     const { items, houveMescla } = mesclarItensComanda({ base: [cafe], propostos: [cafe], banco: null });
     expect(houveMescla).toBe(false);
     expect(items).toEqual([cafe]);
+  });
+});
+
+// Rodada 342, ajuste 1 da revisão: o que o aparelho diz ao banco que conhecia.
+describe("o que este aparelho conhecia da comanda", () => {
+  it("para mesclar: o uid de cada linha, e as transferências que ela já mostrava", () => {
+    expect(oQueATelaConhecia([{ uid: "a" }, { name: "sem uid" }, { uid: "b", transferencias: ["k1", "k2"] }, null])).toEqual(["a", "b", "b#k1", "b#k2"]);
+    expect(oQueATelaConhecia(undefined)).toEqual([]);
+    // Uma marca que não é lista (a comanda reescrita à mão) não derruba o lançamento.
+    expect(oQueATelaConhecia([{ uid: "a", transferencias: "k1" }])).toEqual(["a"]);
+  });
+
+  it("para excluir: as linhas com a quantidade, e só o que diz qual é cada uma", () => {
+    expect(linhasConhecidas([
+      { uid: "a", id: 1, name: "Cerveja", price: 16.1, qty: 3, obs: ["gelada"], launched_at: "x" },
+      { name: "Água", price: 5 },
+      { uid: "c", name: "Pizza", price: 50, qty: 1, cancelado: true, autorizadoPor: "Gil" },
+      null,
+    ])).toEqual([
+      { uid: "a", name: "Cerveja", price: 16.1, qty: 3 },
+      { uid: null, name: "Água", price: 5, qty: 1 },
+      { uid: "c", name: "Pizza", price: 50, qty: 1, cancelado: true },
+    ]);
+    expect(linhasConhecidas(null)).toEqual([]);
   });
 });
 
@@ -181,5 +205,85 @@ describe("itensNaoCancelados", () => {
 
   it("lista ausente volta vazia", () => {
     expect(itensNaoCancelados(undefined)).toEqual([]);
+  });
+});
+
+// Rodada 299 (reteste do QA de 24/12, frente relatórios, novo-2): a janela
+// Comandas fechadas mostra à parte o que foi cancelado antes de fechar a conta.
+describe("itensCancelados", () => {
+  it("fica só com os itens cancelados, na ordem", () => {
+    const itens = [{ uid: "a" }, { uid: "b", cancelado: true }, { uid: "c", cancelado: true }];
+    expect(itensCancelados(itens).map((i) => i.uid)).toEqual(["b", "c"]);
+  });
+
+  it("lista ausente ou com buraco volta sem quebrar", () => {
+    expect(itensCancelados(undefined)).toEqual([]);
+    expect(itensCancelados([null, { uid: "x", cancelado: true }]).map((i) => i.uid)).toEqual(["x"]);
+  });
+});
+
+describe("quantidadeCancelada", () => {
+  it("soma a quantidade dos cancelados, sem os que valem", () => {
+    const itens = [{ qty: 2 }, { qty: 3, cancelado: true }, { cancelado: true }];
+    expect(quantidadeCancelada(itens)).toBe(4);
+  });
+
+  it("sem cancelado, zero", () => {
+    expect(quantidadeCancelada([{ qty: 1 }])).toBe(0);
+    expect(quantidadeCancelada(undefined)).toBe(0);
+  });
+});
+
+// Rodada 342, ajuste 3 (S-1 e B-1 da revisão de segurança): a linha que o banco lê como zero e a tela não sabia
+// somar virava a conta inteira em R$ 0,00 na hora de receber.
+describe("a conta é somada como o banco a soma", () => {
+  const CERVEJA = { uid: "u1", name: "Cerveja", price: 16.1, qty: 3 };
+  const BATATA = { uid: "u2", name: "Batata", price: 20, qty: 1 };
+
+  it.each([
+    ["sem o preço", { name: "Água", qty: 1 }, 68.3],
+    ["com o preço nulo", { name: "Água", price: null, qty: 1 }, 68.3],
+    ["com o preço vazio", { name: "Água", price: "", qty: 1 }, 68.3],
+    ["sem a quantidade, que vale um", { name: "Água", price: 5 }, 73.3],
+    ["com a quantidade vazia, que vale um", { name: "Água", price: 5, qty: "" }, 73.3],
+    ["com a quantidade em texto", { name: "Água", price: 5, qty: "2.0" }, 78.3],
+    ["com os dois em texto", { name: "Água", price: "5.50", qty: "2" }, 79.3],
+    ["que é uma lista", [], 68.3],
+    ["que é um número", 3, 68.3],
+    ["que é nula", null, 68.3],
+  ])("a linha %s não muda as outras", (_caso, linha, total) => {
+    expect(totalItensAtivos([CERVEJA, linha, BATATA])).toBe(total);
+    expect(porQueNaoSoma([CERVEJA, linha, BATATA])).toBeNull();
+  });
+
+  it.each([
+    ["o preço que não é número", { name: "Água", price: "abc", qty: 1 }],
+    ["a quantidade que não é número", { name: "Água", price: 5, qty: "5e0" }],
+    ["a quantidade acima do que o navegador conta", { name: "Água", price: 0, qty: JSON.parse("1e309") }],
+    ["o preço acima do que o navegador conta", { name: "Água", price: JSON.parse("1e309"), qty: 1 }],
+    ["o preço que é uma lista, que o Number leria como zero", { name: "Água", price: [], qty: 1 }],
+    ["a quantidade que é um sim ou não", { name: "Água", price: 5, qty: true }],
+  ])("%s não vira zero calado: a frase diz qual é o item, e as outras linhas continuam na conta", (_caso, linha) => {
+    expect(porQueNaoSoma([CERVEJA, linha])).toBe(
+      "Não dá para receber: o preço ou a quantidade de “Água” não é um número. Remova esse item e lance de novo. Se não der, fale com o suporte.",
+    );
+    expect(totalItensAtivos([CERVEJA, linha])).toBe(48.3);
+    // Cancelado, ele sai da conta e não trava mais nada.
+    expect(porQueNaoSoma([CERVEJA, { ...linha, cancelado: true }])).toBeNull();
+  });
+
+  it("dois itens que não dá para ler são ditos os dois, e o sem nome também", () => {
+    expect(porQueNaoSoma([{ name: "Água", price: "x" }, { price: "x" }])).toContain("de “Água” e um item sem nome não é um número. Remova esses itens e lance de novo.");
+  });
+
+  it("quantos itens são conta em número, e o que não é linha não conta", () => {
+    expect(contarUnidades([{ qty: "1.0" }, { qty: "2" }, {}, { qty: 3 }, null, [], { qty: 9, cancelado: true }])).toBe(7);
+    // A que não dá para ler é um, como a venda a grava.
+    expect(contarUnidades([{ qty: "abc" }, { qty: 2 }])).toBe(3);
+  });
+
+  it("o que não é linha não é item ativo, nem consumo", () => {
+    expect(itensNaoCancelados([null, 3, [], "x", CERVEJA])).toEqual([CERVEJA]);
+    expect(comandaEsquecida({ created_at: "2026-01-01T00:00:00Z", items: [null] }, Date.parse("2026-01-02T00:00:00Z")).esquecida).toBe(true);
   });
 });

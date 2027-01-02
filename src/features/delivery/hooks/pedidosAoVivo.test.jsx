@@ -33,6 +33,7 @@ vi.mock("@/features/delivery/dados/deliveryPedidos", () => ({ listarPedidosDeliv
 
 import { usePedidosDelivery } from "./usePedidosDelivery";
 import { TENANT_DE_TESTE, TOKEN_DE_TESTE } from "@/test/sessaoDeTeste";
+import { retomarTempoReal } from "@/lib/dados/tempoReal";
 import { usePedidosCozinha } from "@/features/cozinha/hooks/usePedidosCozinha";
 
 const supa = () => mockSupabase.atual;
@@ -91,6 +92,7 @@ async function montar(Tela) {
 }
 
 beforeEach(() => {
+  retomarTempoReal(); // há alguém em uso nesta aba (o SessaoProvider é quem diz)
   supa().reset();
   // O tempo real só abre com alguém logado (teste de intrusão de 18/12/2026),
   // e o canal leva o estabelecimento do token no nome.

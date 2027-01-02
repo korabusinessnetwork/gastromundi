@@ -1,6 +1,9 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSessao } from "@/context/AppContext";
-import { buscarConfigImpressao, salvarConfigImpressao, montarCupomPreNota } from "@/features/impressao/dados/impressao";
+import { montarCupomPreNota } from "@/features/impressao/dados/impressao";
+import { useConfigImpressaoGravada } from "@/features/impressao/hooks/useConfigImpressaoGravada";
+import { COMO_LER_DE_NOVO } from "@/lib/dados/leituraConferida";
+import { useSalvarSecao } from "@/features/impressao/hooks/useSalvarSecao";
 import {
   TIPOS_BLOCO,
   LAYOUT_COMANDA_PADRAO,
@@ -12,11 +15,14 @@ import {
   resolverBlocosComanda,
   largurasEmCaracteres,
 } from "@/features/impressao/regras/layoutComanda";
-import { gerarHtmlComPerfil } from "@/features/impressao/regras/drivers/browserRaster";
-import { formatarComprovanteEscpos } from "@/features/impressao/regras/escposFormatador";
+import { comQrCodeDesenhado, gerarHtmlComPerfil } from "@/features/impressao/regras/drivers/browserRaster";
+import { QR_CODE_DE_EXEMPLO, VENDA_EXEMPLO } from "@/features/impressao/regras/contaDeExemplo";
+import { montarPapelEscpos } from "@/features/impressao/regras/escposFormatador";
 import { colunasEscpos } from "@/features/impressao/regras/largura";
-import { logoUrlTenant } from "@/lib/tema";
+import { logoUrlTenant, nomeExibicaoTenant } from "@/lib/tema";
+import { novoUid } from "@/lib/uidLista";
 import BlocoComanda from "./BlocoComanda";
+import NaoSalvou from "./NaoSalvou";
 import { LuCircleCheck, LuCircleAlert, LuRefreshCw, LuPlus, LuRotateCcw, LuType } from "react-icons/lu";
 import "./LayoutComanda.css";
 
@@ -39,20 +45,6 @@ import "./LayoutComanda.css";
  * Multi-tenant (decisão 017): nome e logo vêm do tenant, nunca do código.
  */
 
-// Venda de exemplo da pré-visualização — nunca é uma venda real. Itens
-// genéricos de propósito: é um exemplo mostrado a todo estabelecimento,
-// não pode ser o cardápio de nenhum (decisão 017).
-const VENDA_EXEMPLO = {
-  comanda: "42",
-  items: [
-    { name: "Prato do dia", qty: 2, price: 32.5, obs: ["sem cebola"] },
-    { name: "Refrigerante lata", qty: 1, price: 6, obs: [] },
-  ],
-  valorTaxa: 7.1,
-  total: 78.1,
-  pagamentos: [{ metodo: "pix", valor: 78.1, troco: 0 }],
-};
-
 // Blocos que o dono acrescenta quantas vezes quiser. Os demais já
 // nascem na lista (ligados ou não) — ver `completarLayoutComanda`.
 const ADICIONAVEIS = [
@@ -61,22 +53,16 @@ const ADICIONAVEIS = [
   { tipo: "espaco", rotulo: "Espaço em branco", Icone: LuPlus },
 ];
 
+/** Os blocos do editor: os que a comanda tem, na ordem do papel, e os que ela pode ter. */
+const blocosDaConfig = (config) => completarLayoutComanda(layoutComandaDeConfig(config));
+
 const mesmoLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export default function LayoutComanda() {
   const { tenant } = useSessao();
 
   const [blocos, setBlocos] = useState([]);
-  // Última versão gravada (já normalizada) — é contra ela que "Salvar"
-  // decide se há algo a salvar, para o botão não convidar a gravar o
-  // que já está no banco.
-  const [blocosSalvos, setBlocosSalvos] = useState(null);
-  const [configCompleta, setConfigCompleta] = useState(null);
   const [selecionado, setSelecionado] = useState(null);
-  const [carregando, setCarregando] = useState(true);
-  const [erroCarga, setErroCarga] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-  const [status, setStatus] = useState(null); // null | "sucesso" | "erro"
   const [confirmandoPadrao, setConfirmandoPadrao] = useState(false);
   const [visao, setVisao] = useState("papel"); // papel | termica
   // Índice do bloco em movimento. É estado, e não ref, porque a lista
@@ -91,36 +77,33 @@ export default function LayoutComanda() {
   const [alvo, setAlvo] = useState(null);
 
   // Falha na LEITURA não pode virar tela normal com o layout de
-  // fábrica: o dono veria um papel que não é o dele e, ao salvar por
-  // cima, apagaria o layout real que só não foi lido.
-  const carregar = useCallback(() => {
-    setCarregando(true);
-    setErroCarga(null);
-    buscarConfigImpressao()
-      .then(({ data, error }) => {
-        if (error || !data) throw error ?? new Error("Não deu para ler a configuração de impressão.");
-        const lista = completarLayoutComanda(layoutComandaDeConfig(data));
-        setConfigCompleta(data);
-        setBlocos(lista);
-        setBlocosSalvos(normalizarLayoutComanda(lista));
-        // Quem imprime na térmica vê primeiro a saída da térmica: é a
-        // dele que vale, e é a que não tem letra grande nem negrito.
-        setVisao(data?.perfilImpressora?.driver === "escpos-ponte" ? "termica" : "papel");
-        setCarregando(false);
-      })
-      .catch((e) => {
-        setErroCarga(e?.message || "Não deu para ler a configuração de impressão.");
-        setCarregando(false);
-      });
+  // fábrica: o dono veria um papel que não é o dele. Ela tranca a tela.
+  const encherCampos = useCallback((config) => {
+    setBlocos(blocosDaConfig(config));
+    setSelecionado(null);
+    // Quem imprime na térmica vê primeiro a saída da térmica: é a
+    // dele que vale, e é a que não tem letra grande nem negrito.
+    setVisao(config.perfilImpressora?.driver === "escpos-ponte" ? "termica" : "papel");
   }, []);
+  const { gravada, carregando, erroCarga, carregar, salvar: gravarParte } = useConfigImpressaoGravada(encherCampos);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Só o que mudou nos blocos vai para o banco (rodada 254), com o espelho dos
+  // campos antigos (endereço, CNPJ, rodapé, mostrar logo), que a identidade
+  // resolvida ainda lê. Depois de salvar, o editor mostra o papel como ficou lá.
+  const { salvando, aviso, limparAviso, salvar } = useSalvarSecao(async () => {
+    const resposta = await gravarParte({ layoutComanda: blocos });
+    if (resposta.config) {
+      const ficaram = blocosDaConfig(resposta.config);
+      const aberto = blocos.findIndex((b) => b.id === selecionado);
+      setBlocos(ficaram);
+      setSelecionado(ficaram[aberto]?.tipo === blocos[aberto]?.tipo ? ficaram[aberto]?.id ?? null : null);
+    }
+    return resposta;
+  });
 
   const mexer = (proximos) => {
     setBlocos(proximos);
-    setStatus(null);
+    limparAviso();
     setConfirmandoPadrao(false);
   };
 
@@ -183,8 +166,11 @@ export default function LayoutComanda() {
   // Bloco novo entra logo abaixo do que está selecionado (é ali que o
   // dono está olhando) e já abre aberto para ser preenchido.
   const adicionarBloco = (tipo) => {
-    const novo = blocoNovo(tipo, blocos);
-    if (!novo) return;
+    const modelo = blocoNovo(tipo, blocos);
+    if (!modelo) return;
+    // Id que nenhum outro aparelho usaria: com o próximo da lista, um texto criado
+    // aqui e outro criado lá pareceriam o mesmo. Ao salvar, ele ganha o definitivo.
+    const novo = { ...modelo, id: novoUid() };
     const indice = blocos.findIndex((b) => b.id === selecionado);
     const proximos = [...blocos];
     proximos.splice(indice >= 0 ? indice + 1 : proximos.length, 0, novo);
@@ -212,59 +198,52 @@ export default function LayoutComanda() {
   };
 
   // O que vai para o banco é o mesmo que alimenta a pré-visualização:
-  // o dono salva exatamente o papel que está vendo.
+  // o dono salva exatamente o papel que está vendo. O botão compara com
+  // o que está gravado, para não convidar a salvar o que já está lá.
   const paraSalvar = useMemo(() => normalizarLayoutComanda(blocos), [blocos]);
+  const blocosSalvos = useMemo(() => gravada && blocosDaConfig(gravada), [gravada]);
   const alterado = blocosSalvos != null && !mesmoLayout(paraSalvar, blocosSalvos);
-
-  // Grava o layout E o espelho dos campos antigos (endereço, CNPJ,
-  // rodapé, mostrar logo), que a identidade resolvida ainda lê. Só a
-  // fatia do layout é tocada: salvar aqui nunca descarta a impressora
-  // escolhida na aba "Impressora e papel".
-  const salvar = async () => {
-    if (salvando || !alterado) return;
-    setSalvando(true);
-    setStatus(null);
-    try {
-      const config = { ...(configCompleta ?? {}), ...configLegadoDeLayout(paraSalvar), layoutComanda: paraSalvar };
-      const { error } = await salvarConfigImpressao(config);
-      if (error) {
-        setStatus("erro");
-        return;
-      }
-      setConfigCompleta(config);
-      setBlocosSalvos(paraSalvar);
-      setStatus("sucesso");
-    } finally {
-      setSalvando(false);
-      setTimeout(() => setStatus((s) => (s === "sucesso" ? null : s)), 2500);
-    }
-  };
 
   const documento = useMemo(() => {
     const configPreview = {
-      ...(configCompleta ?? {}),
+      ...(gravada ?? {}),
       ...configLegadoDeLayout(paraSalvar),
       layoutComanda: paraSalvar,
     };
-    return montarCupomPreNota({ venda: VENDA_EXEMPLO, tenant, configImpressao: configPreview });
-  }, [paraSalvar, tenant, configCompleta]);
+    // Rodada 323: com o QR Code do Pix ligado na conta, ele sai abaixo do TOTAL.
+    const pix = gravada?.pixNaConta
+      ? { codigo: QR_CODE_DE_EXEMPLO, valor: VENDA_EXEMPLO.total, nome: nomeExibicaoTenant(tenant?.tema, tenant?.nome) }
+      : null;
+    return montarCupomPreNota({ venda: VENDA_EXEMPLO, tenant, configImpressao: configPreview, pix });
+  }, [paraSalvar, tenant, gravada]);
 
+  // O desenho do QR Code fica pronto depois; o resto do papel não espera por ele.
+  const [desenhado, setDesenhado] = useState(null); // { documento, comQr }
+  useEffect(() => {
+    if (!documento.pix) return undefined;
+    let vale = true;
+    comQrCodeDesenhado(documento).then((comQr) => { if (vale) setDesenhado({ documento, comQr }); });
+    return () => { vale = false; };
+  }, [documento]);
   const htmlPreview = useMemo(
-    () => gerarHtmlComPerfil(documento, configCompleta?.perfilImpressora),
-    [documento, configCompleta],
+    () => gerarHtmlComPerfil(desenhado?.documento === documento ? desenhado.comQr : documento, gravada?.perfilImpressora),
+    [documento, desenhado, gravada],
   );
 
   // Colunas REAIS da impressora (48 no papel de 80mm, 32 no de 58mm).
   // Mandam em duas coisas: no texto da prévia e no tamanho da fonte com
   // que ele é exibido — sem isso a linha de 48 colunas não cabia na
   // moldura e os preços, que ficam na direita, sumiam atrás da rolagem.
-  const colunas = colunasEscpos(configCompleta?.perfilImpressora?.larguraMm);
+  const colunas = colunasEscpos(gravada?.perfilImpressora?.larguraMm);
 
 
-  const textoTermica = useMemo(
-    () => formatarComprovanteEscpos(documento, colunas).join("\n"),
-    [documento, colunas],
-  );
+  const textoTermica = useMemo(() => {
+    const { linhas, qrCode } = montarPapelEscpos(documento, colunas);
+    if (!qrCode) return linhas.join("\n");
+    const lugar = "[QR Code do Pix]";
+    const desenho = lugar.padStart(Math.floor((colunas + lugar.length) / 2));
+    return [...linhas.slice(0, qrCode.depoisDaLinha), ...qrCode.acima, desenho, ...qrCode.abaixo, ...linhas.slice(qrCode.depoisDaLinha)].join("\n");
+  }, [documento, colunas]);
 
   // Na térmica as colunas só valem se o nome do produto couber inteiro
   // na coluna dele — senão o pedido sai empilhado, como sempre saiu.
@@ -298,8 +277,7 @@ export default function LayoutComanda() {
         <LuCircleAlert size={20} />
         <div>
           <strong>Não deu para carregar o layout da comanda.</strong>
-          <p>{erroCarga}</p>
-          <p>Nada foi alterado. Verifique a internet e tente de novo.</p>
+          <p>Nada foi alterado. {COMO_LER_DE_NOVO}</p>
         </div>
         <button type="button" className="layout-comanda__botao-recarregar" onClick={carregar}>
           <LuRefreshCw size={16} /> Tentar de novo
@@ -325,40 +303,42 @@ export default function LayoutComanda() {
         <div className="layout-comanda__editor">
           <h3 className="layout-comanda__titulo-secao">Blocos da comanda, de cima para baixo</h3>
 
-          <ul className="layout-comanda__lista">
-            {blocos.map((bloco, i) => (
-              <BlocoComanda
-                key={bloco.id}
-                bloco={bloco}
-                selecionado={selecionado === bloco.id}
-                primeiro={i === 0}
-                ultimo={i === blocos.length - 1}
-                removivel={TIPOS_BLOCO[bloco.tipo]?.repetivel === true}
-                arrastavel={pegando === i}
-                arrastado={arrastando === i}
-                alvo={alvo?.indice === i ? alvo.posicao : null}
-                onSelecionar={() => setSelecionado((atual) => (atual === bloco.id ? null : bloco.id))}
-                onAlterar={(patch) => alterarBloco(bloco.id, patch)}
-                onMover={(delta) => moverBloco(i, delta)}
-                onRemover={() => removerBloco(bloco.id)}
-                onPegar={() => setPegando(i)}
-                onLargar={() => setPegando((atual) => (atual === i ? null : atual))}
-                onArrastarInicio={() => setArrastando(i)}
-                onArrastarFim={encerrarArrasto}
-                onArrastarSobre={(posicao) => marcarAlvo(i, posicao)}
-                onSoltarAqui={(posicao) => soltarEm(i, posicao)}
-              />
-            ))}
-          </ul>
+          <fieldset disabled={salvando} className="layout-comanda__campos">
+            <ul className="layout-comanda__lista">
+              {blocos.map((bloco, i) => (
+                <BlocoComanda
+                  key={bloco.id}
+                  bloco={bloco}
+                  selecionado={selecionado === bloco.id}
+                  primeiro={i === 0}
+                  ultimo={i === blocos.length - 1}
+                  removivel={TIPOS_BLOCO[bloco.tipo]?.repetivel === true}
+                  arrastavel={pegando === i}
+                  arrastado={arrastando === i}
+                  alvo={alvo?.indice === i ? alvo.posicao : null}
+                  onSelecionar={() => setSelecionado((atual) => (atual === bloco.id ? null : bloco.id))}
+                  onAlterar={(patch) => alterarBloco(bloco.id, patch)}
+                  onMover={(delta) => moverBloco(i, delta)}
+                  onRemover={() => removerBloco(bloco.id)}
+                  onPegar={() => setPegando(i)}
+                  onLargar={() => setPegando((atual) => (atual === i ? null : atual))}
+                  onArrastarInicio={() => setArrastando(i)}
+                  onArrastarFim={encerrarArrasto}
+                  onArrastarSobre={(posicao) => marcarAlvo(i, posicao)}
+                  onSoltarAqui={(posicao) => soltarEm(i, posicao)}
+                />
+              ))}
+            </ul>
 
-          <div className="layout-comanda__adicionar">
-            <span className="layout-comanda__rotulo-adicionar">Acrescentar:</span>
-            {ADICIONAVEIS.map(({ tipo, rotulo, Icone }) => (
-              <button key={tipo} type="button" onClick={() => adicionarBloco(tipo)} className="layout-comanda__btn-adicionar">
-                <Icone size={14} /> {rotulo}
-              </button>
-            ))}
-          </div>
+            <div className="layout-comanda__adicionar">
+              <span className="layout-comanda__rotulo-adicionar">Acrescentar:</span>
+              {ADICIONAVEIS.map(({ tipo, rotulo, Icone }) => (
+                <button key={tipo} type="button" onClick={() => adicionarBloco(tipo)} className="layout-comanda__btn-adicionar">
+                  <Icone size={14} /> {rotulo}
+                </button>
+              ))}
+            </div>
+          </fieldset>
 
           <div className="layout-comanda__acoes">
             <button
@@ -375,7 +355,7 @@ export default function LayoutComanda() {
               <span className="layout-comanda__confirmar">
                 Voltar à ordem e ao visual de fábrica? O que você escreveu e o que está
                 imprimindo continuam; os blocos que você acrescentou serão removidos.
-                <button type="button" onClick={restaurarPadrao} className="layout-comanda__btn-confirmar">
+                <button type="button" onClick={restaurarPadrao} disabled={salvando} className="layout-comanda__btn-confirmar">
                   Sim, voltar ao padrão
                 </button>
                 <button type="button" onClick={() => setConfirmandoPadrao(false)} className="layout-comanda__btn-cancelar">
@@ -388,17 +368,13 @@ export default function LayoutComanda() {
               </button>
             )}
 
-            {status === "sucesso" && (
+            {aviso === "salvo" && (
               <span className="layout-comanda__status layout-comanda__status--sucesso">
                 <LuCircleCheck size={13} /> Salvo, a próxima comanda já sai assim
               </span>
             )}
-            {status === "erro" && (
-              <span className="layout-comanda__status layout-comanda__status--erro">
-                <LuCircleAlert size={13} /> Falha ao salvar, nada mudou
-              </span>
-            )}
-            {!alterado && !salvando && status == null && (
+            <NaoSalvou aviso={aviso} onCarregarDeNovo={carregar} />
+            {!alterado && !salvando && aviso == null && (
               <span className="layout-comanda__ajuda">Tudo salvo.</span>
             )}
           </div>

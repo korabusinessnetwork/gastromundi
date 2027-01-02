@@ -69,6 +69,11 @@
   gap: 14px;
 }
 
+/* Só para travar os campos enquanto salva: não desenha caixa nenhuma. */
+.pontos-impressao__campos {
+  display: contents;
+}
+
 .pontos-impressao__titulo-secao {
   margin: 0;
   padding-bottom: 8px;

@@ -113,6 +113,53 @@ export function temConversaoCompra(insumo) {
   return getUnidadesCompra(insumo).length > 0;
 }
 
+const normalizarUnidade = (u) =>
+  String(u ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\.$/, "");
+
+// Só os nomes sem dúvida. "LT" fica de fora de propósito: na nota fiscal ele
+// costuma ser lata, e lata lida como litro daria um custo errado.
+const MEDIDAS = new Map([
+  ...["kg", "kgs", "quilo", "quilos", "kilo", "kilos", "quilograma", "quilogramas"].map((n) => [n, { tipo: "peso", base: 1000 }]),
+  ...["g", "gr", "grama", "gramas"].map((n) => [n, { tipo: "peso", base: 1 }]),
+  ...["l", "litro", "litros"].map((n) => [n, { tipo: "volume", base: 1000 }]),
+  ...["ml", "mililitro", "mililitros"].map((n) => [n, { tipo: "volume", base: 1 }]),
+  ...["un", "und", "unid", "unidade", "unidades"].map((n) => [n, { tipo: "contagem", base: 1 }]),
+]);
+
+/**
+ * Quanto vale 1 `de` em `para`, só entre medidas do mesmo tipo (1 g = 0,001 kg).
+ * `null` quando o sistema não tem certeza.
+ */
+export function fatorEntreMedidas(de, para) {
+  const a = MEDIDAS.get(normalizarUnidade(de));
+  const b = MEDIDAS.get(normalizarUnidade(para));
+  return a && b && a.tipo === b.tipo ? a.base / b.base : null;
+}
+
+const mesmaUnidade = (a, b) => normalizarUnidade(a) === normalizarUnidade(b) || fatorEntreMedidas(a, b) === 1;
+
+/**
+ * Quanto 1 `unidade` (texto livre da ficha técnica) gasta na unidade do estoque
+ * do produto, ou `null` quando não dá para converter com certeza (rodada 233).
+ *
+ * Existe à parte de `consumoParaEstoque` por dois motivos: aquela confia que a
+ * quantidade já está na unidade de consumo e trata o fator vazio como 1, e
+ * arredonda em 3 casas, o que serve para saldo e estraga custo (0,0005 L viraria
+ * 0,001 L, o dobro).
+ */
+export function fatorSeguroParaEstoque(unidade, produto) {
+  if (!produto || !normalizarUnidade(unidade)) return null;
+  const estoque = labelEstoque(produto);
+  if (mesmaUnidade(unidade, estoque)) return 1;
+  const medida = fatorEntreMedidas(unidade, estoque);
+  // Fator 1 entre unidades diferentes é o valor de quem não preencheu o campo.
+  const fator = Number(produto.fator_consumo_estoque);
+  const doCadastro = produto.unidade_consumo && mesmaUnidade(unidade, produto.unidade_consumo)
+    && Number.isFinite(fator) && fator > 0 && fator !== 1 ? fator : null;
+  if (medida !== null && doCadastro !== null && Math.abs(doCadastro / medida - 1) > 0.01) return null;
+  return medida ?? doCadastro;
+}
+
 /**
  * Formata número removendo zeros à direita desnecessários.
  */

@@ -1,3 +1,873 @@
+## Rodada 348: o pedido lançado numa comanda que outro aparelho já fechou não some calado, 2027-01-01
+- TD121, defeito antigo achado na revisão da 342. O banco não acha a comanda e devolve nulo, e o app dizia que tinha lançado. Agora ele
+  pergunta de quem é a comanda, o pedido não sai da tela, e o que subiu tarde da fila fica guardado, com aviso.
+- A rodada mais longa até aqui: cinco revisões seguidas acharam defeito de dinheiro, quase sempre criado pelo ajuste anterior, e a sexta
+  aprovou. O que fez diferença no fim foi o sorteio ao acaso ligado a um Postgres com as funções de verdade. O banco de mentira dos
+  testes não imitava a trava, o eco do tempo real nem as marcas da transferência, e por isso a suíte passava com a conta errada. Ele
+  agora imita os três.
+- A regra que ficou: a tela é a comanda do banco com a fila deste aparelho por cima, pela mesma conta que o banco fará.
+- A segurança, no fim: nada crítico, alto nem médio. Sete baixos, quatro fechados na integração com teste visto falhando antes (um deles de
+  dinheiro, provado num Postgres), e três no backlog.
+- Junta na `main` depois das rodadas 347, 349 e 350, que nasceram depois dela. Fecha também a TD123 e a TD128. Oito itens novos no backlog
+  (TD129 a TD136) e uma decisão do dono na pendência BC. Verificação na integração: ver o PR.
+
+## Merge da rodada 350, 2026-12-31
+- Verificação da integração: lint, build e 6.880 testes das pastas tocadas, na máquina local (dois repetidos sozinhos: um editado durante a
+  passada, outro por tempo); a suíte completa, verde no CI do PR #375. Sem banco. Mesclado pela regra de rodada terminada em 140561b3;
+  deploy 8977324768. Duas perguntas ao dono na pendência BB.
+
+## Rodada 350: no celular, o item montado de novo leva a observação junto, 2026-12-31
+- Decisão do dono (073, item 3). O item que trava porque a escolha acabou ganhou o Montar de novo, no carrinho, no lançamento e na espera: a
+  mesma folha da grade, e o novo na mesma linha, com a quantidade e as observações, pelo preço de agora.
+- Achado junto: o toque duplo no Tirar do pedido tirava também o item de baixo. Uma camada segura o segundo toque por 700 ms: 0 errado em 320
+  no Chrome, contra 46 em 120 sem ela.
+- Aprovada na primeira revisão, com quatro menores. A segurança achou dois baixos, que são dois dos quatro: o botão mudo no carrinho durante o
+  envio das esperas, e o item montado sem perguntar uma escolha que o celular ainda não conhecia. Os quatro fechados na integração.
+- Nasceu sobre a 348 e foi para a `main` antes dela, com quatro conflitos simples. Duas perguntas ao dono na pendência BB. Verificação na
+  integração: ver o PR.
+
+## Merge da rodada 349, 2026-12-31
+- Verificação da integração: lint, build e 5.910 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #374. Sem banco. Mesclado pela regra de rodada terminada em 31e2304b; deploy 8975691417. Um teste no iPhone com o dono (pendência BA).
+
+## Rodada 349: o toque no cardápio cria linha sem observação, e tirar a do cliente pergunta antes, 2026-12-31
+- Decisões do dono (073, itens 1 e 2). O toque no cardápio soma na linha sem observação, ou cria uma; o mais da linha continua somando nela.
+  Na linha do pedido da mesa, o xis vira a pergunta na própria etiqueta, com o Deixar no lugar do xis.
+- Dois ajustes da revisão, os dois do mesmo gesto: o segundo toque no "Tirar" levava o item do cliente, e a correção por tempo fazia a lista
+  andar sozinha e o clique cair na lixeira do vizinho. O relógio saiu: o espaço só fecha no toque fora da lista. Medido no Chrome, 0 erro em
+  371 casos. Revisão aprovada, com dois menores.
+- A segurança achou dois baixos: o aviso da alergia que calava quando já havia outro item igual com ela no carrinho, e um teste novo que
+  falhava sozinho. Os quatro pontos fechados na integração. Verificação na integração: ver o PR.
+
+## Merge da rodada 347, 2026-12-30
+- Verificação da integração: lint, build e 6.471 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #373. Sem banco. Mesclado pela regra de rodada terminada em 0cca76f0; deploy 8973503351. Duas perguntas e um teste no iPhone com o dono
+  (pendência AZ).
+
+## Rodada 347: o garçom troca a mesa pelo celular, e os Manuais abrem com o caixa fechado, 2026-12-30
+- Decisões do dono (072, itens 2 e 4). "Mudar mesa" é a própria mesa, no topo da folha da comanda. A mesa digitada no lançamento, que sumia
+  calada numa comanda que já tem mesa, deixou de ter campo. A lista de comandas do celular passou a mostrar a mesa.
+- Um ajuste da revisão: a frase nova empurrava o teclado, e quem digitava 15 lançava na 12. Medido em 14 tamanhos de tela. Revisão aprovada,
+  com dois menores. A segurança achou um médio (o aviso de que a mesa digitada não valeu ficava atrás do fundo escurecido) e três baixos:
+  a mesa velha voltando durante o reenvio da fila (dois revisores, o mesmo ponto), a espera devolvendo o apelido apagado e o botão apertado
+  no iPhone.
+- Os sete fechados ou registrados na integração, com teste visto falhando antes. Duas perguntas ao dono na pendência AZ, quatro itens novos no
+  backlog (TD123 a TD126). Verificação na integração: ver o PR.
+
+## Merge da rodada 343, 2026-12-30
+- Verificação da integração: lint, build e 5.679 testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #372. Sem banco. Mesclado pela regra de rodada terminada em 925ae6ff; deploy 8970651379. Três decisões e um teste em aparelho com o dono
+  (pendência AY).
+
+## Rodada 343: o garçom escreve a observação do item no celular, 2026-12-30
+- Decisão do dono (071, item 1). O "Obs." do computador, em cada linha do carrinho do celular, com um componente só para as duas telas.
+  Como pode ser alergia, o texto escrito e não confirmado nunca se perde calado: a Frente de Caixa o perdia em seis saídas.
+- Um ajuste da revisão (o carrinho que sai da tela sozinho e a lista de esperas que cortava a observação). Revisão aprovada, com um menor.
+  A segurança achou dois pontos: a observação escrita durante o "Salvando...", que sumia calada (três revisores, o mesmo ponto, e o defeito
+  era antigo), e o texto dela no relatório de erros, pelo rótulo do botão tocado.
+- Os dois fechados na integração: enquanto grava, o carrinho da Frente de Caixa não muda e o produto tocado avisa; e o relatório de erros
+  não leva mais rótulo de elemento nenhum. Verificação na integração: ver o PR.
+
+## Merge da rodada 342 e migration 20270521 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e 3.277 testes das pastas tocadas, verdes na máquina local; 4.630 conferências nos cenários de banco,
+  com a 20270521 e a 20270522 juntas; a suíte completa, verde no CI do PR #371. Mesclado com o ok do dono em 0fcb5c7f; deploy 8967236053.
+- Só lendo, antes: vigia em 0, `gravar_itens_comanda` e `cozinha_itens_da_comanda` iguais às do repositório, nenhuma transação longa, 15
+  comandas abertas, nenhuma com linha ilegível.
+- Aplicada às 19:09 UTC, de primeira, numa transação. Depois: os 12 corpos iguais aos do arquivo, nenhum executável por visitante, o gatilho
+  ligado, as 15 comandas idênticas, vigia em 0 com os 14 aceites. Só lendo, com o login do Caixa e com o de garçom simulado: a trava vale só
+  para o garçom e não barraria nenhuma comanda de hoje. Nenhum garçom ativo cadastrado: falta o teste do dono com um.
+
+## Rodada 342, TD116 e TD118: o garçom transfere itens pelo celular, com a senha da gerência, 2026-12-30
+- Decisão do dono (070, item 2). A transferência inteira é uma função do banco, com a senha conferida no mesmo passo e o limite de tentativas
+  do cancelamento. Pela API o banco aceitava do garçom tirar item sem senha: a trava nova recusa, e guarda na fila o que é do caixa. A
+  transferência deixou de juntar linhas com observação diferente (TD118).
+- Construção com dois ajustes da revisão (o aparelho preso sem internet, a releitura das comandas parada, a cozinha com a lista velha). A
+  segurança não achou senha vazando nem loja alcançando outra, e achou três médios: a conta que virava R$ 0,00 com uma linha gravada pela API
+  (dois revisores, o mesmo ponto) e o pedido da fila que sumia ao transferir. Um terceiro ajuste corrigiu os dez pontos, com 4.500 listas e
+  1.200 comandas sorteadas no banco. Revisão final aprovada, com quatro menores.
+- Na integração: os quatro menores (a transferência espera também o pedido que está a caminho do banco, e o Sair não conta a comanda que
+  espera o caixa), a junção com a 346 e uma releitura da migration inteira, sem achado.
+- Achada no caminho a TD121, que é a rodada 348. Verificação na integração: ver o PR.
+
+## Merge da rodada 346 e migration 20270522 aplicada em produção, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; 4.360 conferências nos cenários de banco,
+  nenhuma falha; a suíte completa, verde no CI do PR #370. Mesclado com o ok do dono em 93ad692b; deploy 8965972910.
+- Só lendo, antes: vigia em 0, 11 regras em `config`, nenhuma consulta longa, e o login de Caixa lendo as duas chaves com custo que a loja tem.
+- Aplicada às 18:09 UTC, de primeira, numa transação. Depois: o corpo de `fichas_da_cozinha` igual ao do arquivo, sem execução para o
+  visitante; 12 regras; o Caixa lê 0 chaves com custo e continua lendo as da abertura; o administrador lê todas; a função devolve as três
+  fichas sem custo; vigia em 0, com o aceite registrado.
+
+## Rodada 346, TD116: quem cozinha lê a Ficha Técnica, sem os custos, 2026-12-30
+- Decisão do dono (072, item 3). Botão Receita no item que tem ficha, no computador e no celular, sem afastar o Acabou. O banco entregava a
+  ficha inteira, com o custo, a qualquer login da loja: a leitura das cinco chaves de custo fica só com a gerência ativa no cadastro, e a
+  cozinha lê por uma função que monta a resposta por lista do que pode sair.
+- Revisão aprovada de primeira, com quatro menores; segurança sem vazamento, com dois pontos de uso, um médio: o Caixa com Relatórios veria na
+  Gestão um aviso falso de conexão. O ajuste corrigiu os seis. Revisão do ajuste aprovada, com um menor, fechado na integração (a
+  releitura quando a internet volta era pedida uma vez por canal do tempo real).
+- Abertas a TD121 (achada na revisão da rodada 342) e a TD122. Verificação na integração: ver o PR.
+
+## Merge da rodada 345, 2026-12-30
+- Verificação da integração: lint, build e os testes das pastas tocadas, verdes na máquina local; a suíte completa, verde no CI do PR
+  #369. Sem banco. Mesclado pela regra de rodada terminada em 03a9832f; deploy 8963894814. TD119 e TD120 abertas (pendência AV).
+
+## Rodada 345: o comprovante reimpresso em Relatórios sai igual ao da hora, 2026-12-30
+- Decisão do dono (072, item 1). O botão usa a mesma `itensDoPapel` do caixa. A comparação do papel inteiro achou mais duas diferenças,
+  corrigidas junto: o desconto saía como "Acréscimo" negativo, e a data era a da reimpressão. A venda do delivery fica linha por linha.
+- Revisão aprovada de primeira, com dois menores; segurança sem achado. Na integração: os dois menores e um defeito antigo que a rodada
+  achou, a venda com 100% de desconto imprimindo o total cheio nos dois papéis. Abertas a TD119 e a TD120.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 344, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15230 testes, verdes na máquina local. O primeiro CI do PR #368 reprovou num
+  teste instável do Cardápio no celular, sem relação com a rodada: ele cobrava a rolagem antes de o efeito rodar. Corrigido no teste, com
+  a corrida provocada para provar; o CI seguinte ficou verde. Sem banco. Mesclado em f39a33bb; deploy 8960247941.
+
+## Rodada 344: na conta impressa e no comprovante, cada sabor na sua linha, 2026-12-30
+- Decisão do dono (071, item 2). `itensDoPapel` passa a separar pelas escolhas que o papel escreve; a observação e o dono continuam sem
+  separar, para o mesmo Chope não parecer cobrado duas vezes. Total, venda, nota, estoque e Pix iguais.
+- Revisão aprovada de primeira, com um menor de texto; segurança com um ponto baixo (nome de sabor com espaço a mais saía em duas linhas
+  iguais), os dois fechados na integração. Consulta só de leitura em produção: nenhuma loja tem as escolhas desligadas no layout.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 340, 2026-12-30
+- Verificação da integração: lint, build e 895 arquivos com 15215 testes, verdes na máquina local, e o CI do PR #365 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 3946c839; deploy 8952280135. TD118 aberta, entra na rodada 342 (pendência AT).
+
+## Rodada 340, TD115: o que a equipe soma no pedido da mesa vai em outra linha, 2026-12-30
+- Decisão do dono (069, item 2), que muda a da rodada 320 no celular do garçom e na Frente de Caixa. A linha do cliente nunca passa do
+  que ele pediu e leva a marca "Pedido da mesa".
+- Construção com um ajuste da revisão (a frase nascia atrás do carrinho aberto). A segurança achou dois pontos médios de alergia
+  depois de lançar: a tela de finalizar juntava as duas linhas e "remover 1" cancelava a do cliente, e a folha da comanda e a janela
+  Transferir mostravam as duas iguais. O ajuste corrigiu oito pontos; a revisão dele achou o aviso verde por cima da frase da alergia
+  com o Entendi à mostra, corrigido num segundo ajuste. Revisão final aprovada, com um menor.
+- Na integração: o menor (o aviso de que a internet voltou espera o Entendi, medido em 360, 390 e 412 px), e o aviso de que o acesso
+  mudou, que passou a descer para baixo da frase. Fica de fora o aviso de falha na carga, que tapa também o botão.
+- Aberta a TD118 (a transferência perde a observação da equipe). Verificação na integração: ver o PR.
+
+## Merge da rodada 341, 2026-12-30
+- Verificação da integração: lint, build e 887 arquivos com 15074 testes, verdes na máquina local, e o CI do PR #364 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 898a9b45; deploy 8950953195. TD117 aberta (pendência AS).
+
+## Rodada 341, TD116: os Manuais para toda a equipe, cada cargo só com os dele, 2026-12-30
+- Pedido do dono (decisão 070). Um mapa só diz quem lê cada artigo e cada seção; a lista, a busca, a contagem e o artigo aberto
+  saem dele. De fábrica: garçom 9, caixa 25, gerente 84, administrador 93. Artigo sem cargo só aparece para o administrador e
+  reprova a suíte. Item no pé do menu do computador, cartão na aba Mais do celular.
+- Revisão aprovada de primeira, com seis menores; segurança com um ponto médio e quatro baixos, todos confirmados. O médio: no
+  celular, 16 dos 25 manuais do caixa terminavam no PDV rápido, que não faz o que eles ensinam. O ajuste classificou os 64
+  artigos cuja tela tem versão do celular. Revisão do ajuste aprovada, com três menores.
+- Na integração: os textos do garçom e do balcão que dependiam dos arquivos da rodada 340, a busca por "fundo de caixa", e os
+  três menores (o aviso de pedido novo do delivery no celular, o aviso embaixo do botão no tablet, uma justificativa do spec).
+- Aberta a TD117: o arquivo principal do app está perto do limite do modo sem internet.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 319, 2026-12-30
+- Verificação da integração: lint, build e 880 arquivos com 14946 testes, verdes na máquina local, e o CI do PR #363 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 13a7d42d; deploy 8948286313. TD116 aberta (pendência AR 2).
+
+## Rodada 319, TD113: a tela de permissões só oferece o que funciona para o cargo, 2026-12-30
+- Decisão do dono (069, item 1). A lista de quem pode ter cada acesso mora em `src/constants/roles.js`, e o guarda a compara com
+  as policies e funções das migrations. Transferir comandas saiu: ninguém lia a chave. Ninguém ganhou permissão (1.684.480
+  conferências contra a main). Em produção ninguém tinha nenhuma ligada.
+- Revisão aprovada de primeira. Segurança: três pontos baixos.
+- Na integração, os sete menores: o quadro da pessoa diz por que faltam acessos e o que fazer; o desligado escondido não se
+  perde ao mexer noutro; a tela de quem não tem acesso ganhou o Sair; o guarda passou a ler as policies que só estreitam; dois
+  textos do manual do cardápio; uma perda que faltava no spec; um comentário com nome antigo.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 316, 2026-12-29
+- Verificação da integração: lint, build e 880 arquivos com 14846 testes, verdes na máquina local, e o CI do PR #360 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 88556d65; deploy 8941448825. TD114 e TD115 abertas. Falta tocar em
+  Atualizar nos celulares do salão (pendência AQ 1).
+
+## Rodada 316: no celular, o item que acaba com o pedido aberto trava o lançamento, 2026-12-29
+- Decisão do dono (068, item 1), que muda a da rodada 231 só no celular do garçom. O carrinho aberto, a espera da sessão e o
+  pedido da mesa passam pela conferência da rodada 315. O caixa não foi tocado.
+- Dois ajustes. O primeiro: observação do cliente que se perdia ao refazer o item. O segundo, da revisão de segurança (média,
+  confirmada na tela inteira): o item da mesa refeito pela grade podia ir duas vezes para a cozinha; agora a escolha é trocada
+  sempre pelo próprio pedido. Revisão final aprovada.
+- Na integração, os menores: a frase lembra sempre de pôr de novo o que o garçom acrescentou, também quando ele somou na linha
+  do pedido, e sem internet manda esperar antes de limpar o carrinho. Abertas a TD114 e a TD115.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 318, 2026-12-29
+- Verificação da integração: lint, build e 878 arquivos com 14766 testes, verdes na máquina local, e o CI do PR #359 verde.
+  Sem banco. Mesclado pela regra de rodada terminada em 2a90e590; deploy 8940481231. TD112 e TD113 abertas (pendência AP).
+
+## Rodada 318, TD081: o Cadastro de Produtos deixa de ser oferecido ao caixa e ao garçom, 2026-12-29
+- Decisão do dono (068, item 3). A regra de quem pode ter a permissão mora só em `src/constants/roles.js`: não aparece nas
+  telas de permissão, e a ligada antes não vale, sem gravar nada no banco. Um guarda confere com as migrations. Ninguém
+  ganhou permissão (441.408 casos comparados com a main).
+- Duas voltas de ajuste: o que o Caixa perdia no Delivery foi escrito no spec, e o Caixa que só cuida do delivery passou a
+  entrar direto nele, em vez de ler que não tem acesso a nenhuma tela. Revisão aprovada; segurança sem ponto no código, dois
+  baixos no texto do spec, fechados na integração.
+- Consulta só de leitura em produção: ninguém tinha a opção ligada, então a pergunta sobre o Fechamento do Delivery não
+  segurou o merge. Virou a TD112. As outras permissões que o banco não aceita viraram a TD113.
+- Na integração: o rodapé dos manuais (mandava o Caixa pedir uma permissão que não existe para ele, e negava o Delivery que
+  ele abre) e as dicas do manual do delivery.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 317, 2026-12-29
+- Verificação da integração (a main não andou, c9c28e5b): no CI do PR #358, lint, build e 876 arquivos com 14699 testes,
+  verde de primeira; lint e build também na máquina local. Sem banco. Mesclado pela regra de rodada terminada em
+  b71ee9c4; deploy 8940204710. Falta tocar em Atualizar nos caixas (pendência AO 1).
+
+## Rodada 317, parte da TD103: a venda parada no aparelho, de um cliente excluído, tem saída, 2026-12-29
+- Decisão do dono (068, item 2). Na recusa GMK03, pelo código: sem fiado, "Enviar sem o cliente"; com fiado, a busca do
+  fechamento escolhe outro cliente, que fica com a dívida. É a mesma venda (id, itens, pagamentos, hora, quem cobrou),
+  com a receita e a nota juntas, trocadas na fila antes do envio, numa gravação só. Resposta perdida, dois toques e
+  outra aba não criam outra venda (provado também num Postgres local). Sem migration.
+- Revisão aprovada; segurança com pontos baixos fechados no ajuste: a nota saía com o nome do excluído, o toque dobrado
+  enviava a dívida, o erro técnico sem internet e a recusa atrasada de outra aba. Defeito antigo fechado junto: a receita
+  de uma venda que foi para a fila era tentada direto, recusada e perdida; agora vai para a fila atrás da venda.
+- Na integração: a nota também vai direto para a fila com a venda, e a busca de cliente que falhou se refaz quando a
+  internet volta.
+- Verificação na integração: ver o PR.
+
+## Merge da rodada 315, 2026-12-29
+- Verificação da integração (a main não andou, 51cee1e8): lint sem erro, 872 arquivos e 14597 testes, build limpo, sem
+  banco. PR #357 com CI verde de primeira, mesclado pela regra de rodada terminada em c9c28e5b; deploy 8935787795.
+  Falta tocar em Atualizar nos celulares (pendência AN 1).
+
+## Rodada 315, TD102: o pedido que volta guardado no celular é conferido com o cardápio de agora, 2026-12-29
+- O defeito: o carrinho e a espera guardados no aparelho (rodadas 281 e 314) voltavam até 2 horas depois como estavam; o
+  produto pausado, excluído ou que acabou ia para a cozinha, e o preço velho entrava na comanda.
+- `conferirItem` (regra pura) diz, item a item, igual, mudou de preço, fora da venda ou montar de novo, com a mesma conta
+  de quando o item é montado. O preço de agora vale, com o de antes ao lado; o que saiu da venda fica marcado e trava até
+  "Tirar do pedido". Só confere com o cardápio vindo do banco: o `CatalogoProvider` passou a dizer se os produtos são da
+  cópia do aparelho. A espera levada ao Wi-Fi do caixa ganhou a marca do carrinho.
+- Revisão aprovada; segurança com três focos, seis pontos baixos confirmados com sonda, fechados no ajuste com os menores
+  (entre eles dois caminhos raros de pedido em dobro e o item que acabava no meio do envio). A marca que evita o dobro
+  agora fica enquanto houver no carrinho algum item que voltou do aparelho (muda a regra da rodada 314).
+- Na integração: a comanda que abria vazia quando o aviso chegava durante a busca, e a lixeira desligada durante o envio.
+- Decisão pendente do dono: conferir também o carrinho aberto e a espera da mesma sessão, sem recarregar.
+- Verificação na integração: ver o PR.
+
+## Merge da integração das rodadas 330 a 336 e quatro migrations aplicadas em produção, 2026-12-29
+- A main de 28/12 (cópia de segurança diária do banco) entrou por merge (d46f8369), com conflito só nos registros: o
+  bloco das notas desta integração passou a ser de 29/12. Verificação com ela junta: lint sem erro, 867 arquivos e
+  14479 testes, build limpo; os cenários de banco não rodaram de novo porque o merge não trouxe migration. CI verde.
+  PR #351 mesclado com a autorização do dono, deploy 8918393139.
+- Só lendo, antes: vigia em 0; `combo_indisponivel`, `delivery_baixas_da_venda` e `operator_logs_autor_do_login`
+  iguais à última definição do repositório; a consulta do spec 331, seção 8, sem linha (nenhum combo de montar sai do
+  site); as duas contagens do spec 335, seção 7, sem linha; nenhuma transação longa aberta.
+- Aplicadas: a 20270511 antes do merge (00:38 UTC); a 20270513 logo depois (00:48) e, em seguida, a `manage-user`
+  (versão 20), a `provisionar-estabelecimento` (17) e a `cadastro-self-service` (16), as três sem a verificação de
+  login do gateway, como antes; a 20270510 e a 20270514 (00:49).
+- Depois: os corpos das quatro funções iguais aos dos arquivos, as duas novas sem execução para visitante nem usuário
+  logado, os dois gatilhos ligados, as seis regras RESTRICTIVE, a coluna `products.chave_do_cadastro` com a chave
+  única por loja, vigia em 0 sem divergência aberta e os quatro aceites registrados. O cardápio online abre nas duas
+  lojas, e as três funções respondem.
+- Fica com o dono: a 20270512 e a `importar-dados` fora do horário de movimento, depois o `npm run tipos:banco`.
+
+## Integração das rodadas 330 a 336: os erros abertos do QA, 2026-12-27
+- Pedido do dono: "Pode aplicar as alterações e corrigir os erros encontrado". Os tipos do banco foram gerados de
+  novo a partir de produção (5abcfa7b). Os erros abertos do QA (TD085 a TD096, a parte aberta da TD037 e o botão
+  Finalizar comanda do balcão) viraram sete frentes em paralelo, cada uma com construção, revisão adversarial, ajustes
+  e revisão de segurança. Decisões do dono de 26/12: o botão do balcão sem o total; o login delivery travado no banco e
+  reservado; a chave das baixas de estoque por loja; a entrada de estoque só para gerente e admin (o zerar segue
+  aberto). Decisão desta sessão: o aviso só dos agendados sai (TD094).
+- Rodadas, na ordem do merge: 333 (20270512, chave por loja e importações na ordem do produto), 332 (20270511, regras
+  RESTRICTIVE do tipo da categoria e autor conferido no histórico), 334 (o Sair espera o lançamento), 331 (20270510,
+  combo de montar sem opção e os outros produtos do combo), 336 (20270514, chave do cadastro), 335 (20270513, a comanda
+  do delivery só pelo servidor e o login delivery reservado) e 330 (campo de dinheiro único). A main de 26/12 (rodadas
+  313 e 314, migration 20270426) entrou por merge.
+- Revisão do conjunto (quatro focos com verificador): nada crítico nem importante. Dois ajustes da integração em
+  paralelo, código (onze pontos, 3887dac3) e documentos (treze pontos, 68a56a0f), cada um aprovado por revisão
+  independente; os menores das duas revisões foram corrigidos pelo integrador (afee3d30, ed6d1546). Uma revisão
+  adversarial final do que o integrador escreveu (três focos com verificador) achou três frases das notas de
+  atualização que prometiam mais do que o código faz e 18 menores confirmados (4 refutados); todos corrigidos no
+  commit de registros.
+- Verificação final: ver o commit de registros e o PR.
+- Migrations 20270510 a 20270514 não aplicadas: a ordem combinada (20270511 antes do merge; 20270513 e o manage-user,
+  depois 20270510 e 20270514 logo após o deploy; 20270512 fora do horário de movimento) e as voltas estão em cada
+  spec. Resíduos nos TDs atualizados e nos novos TD104 a TD111.
+
+## Merge da rodada 313 e migration 20270426 aplicada em produção, 2026-12-26
+- Verificação da integração com a main junta (03016e2e): lint sem erro, 843 arquivos e 13983 testes, build limpo,
+  cenários 3952 conferências e 0 falhas. PR #350 com CI verde, mesclado com a autorização do dono (548bd874), deploy
+  8871906174, e a 20270426 aplicada logo depois.
+- Só lendo, antes: as duas funções não existiam; classificação de letras en_US.UTF-8. Depois: os três gatilhos ligados
+  (clientes AFTER UPDATE OF nome, telefone; vendas BEFORE INSERT OR UPDATE OF cliente_id, tenant_id; lancamentos
+  BEFORE INSERT OR UPDATE OF cliente_id, tenant_id, status, valor, tipo), as duas funções com uma versão e o corpo
+  igual ao da migration, nenhuma chamável por anon nem authenticated; vigia sem diferença e a 20270426 registrada.
+  Pendência AL 1 feita.
+
+## Rodada 313: cliente com fiado protegido e cliente excluído sem venda nova, 2026-12-26
+- Decisões do dono (067, itens 2 e 3, e "Fechar para todos"). Migration 20270426: o gatilho AFTER
+  clientes_contato_so_gerencia_apaga recusa (GMK02), para quem não é da gerência, deixar qualquer cliente sem nome
+  (nenhuma letra nem algarismo, tirando os preenchimentos invisíveis do coreano) ou com telefone inválido (a mesma regra
+  de telefoneValido, conferida em 6000 números), só quando o valor muda; a resposta não depende do fiado. Gatilhos em
+  vendas e lancamentos recusam (GMK03) venda e fiado para cliente excluído, e a reabertura ou o aumento do fiado dele;
+  a migration confere antes a classificação de letras do banco.
+- App: validação igual à do banco na tela do cliente; no fechamento, o cliente excluído sai da venda com aviso; a
+  receita sem o cliente é gravada de novo conferindo o login, e vai para a fila se ele mudou.
+- Revisões: construção, dois ajustes e revisão de segurança com três focos (o ajuste fechou o oráculo de quem deve, os
+  nomes invisíveis, o fiado reaberto e a segunda gravação). Cenário 197 com 138 conferências. Resíduos na TD103.
+- Verificação com a main junta: ver o commit de registros.
+
+## Merge da rodada 314, 2026-12-26
+- Verificação da integração com a main junta (4e6873f8): lint sem erro, 836 arquivos e 13930 testes, build limpo, sem
+  banco. PR #349 com CI verde de primeira, mesclado pela regra de rodada terminada (sem migration), em 03016e2e;
+  deploy 8871710639. Falta pedir para recarregar a página nos celulares (pendência AK 1).
+
+## Rodada 314: o pedido que o garçom está montando no celular fica guardado no aparelho, 2026-12-26
+- Decisão do dono (067, item 5, e "Aviso da volta oferece limpar"). O carrinho segue o caminho das esperas da rodada
+  281, numa chave própria (kora.carrinho.v1:<estabelecimento>:<conta>), com validade de 2 horas; as peças de item,
+  validade, carimbo, limpeza e cota viraram genéricas (useGuardadoNoAparelho). Volta com "Confira e lance, ou limpe o
+  carrinho.", e sai do aparelho pela camada de dados quando vira lançamento ou espera.
+- Revisão de segurança: o carrinho levado à página do Wi-Fi do caixa voltava só com "voltou" (pedido em dobro, média,
+  confirmada). Agora ele é marcado no toque e volta pedindo para conferir a comanda; o lançamento interrompido também
+  deixa marca, com linha fixa no carrinho e no lançamento até o carrinho mudar. O pedido da mesa (rodada 320) não vai
+  para o aparelho, e o aviso dele sobrevive a um segundo recarregar.
+- Na integração: a nova tentativa que falha devolve a marca de antes, e a marca de levado ao caixa vai também para a
+  tela (volta pela memória do navegador). Resíduos na TD102.
+- Verificação com a main junta: ver o commit de registros.
+
+## Migration 20270425 aplicada, merge da rodada 312 e Jarvas republicado, 2026-12-26
+- Verificação da integração com a main junta (24796f95): lint sem erro, 831 arquivos e 13814 testes, build limpo,
+  cenários 3813 conferências e 0 falhas. CI verde de primeira (PR #348).
+- Com a autorização do dono, a migration antes do merge: aplicada a 20270425; depois, só lendo,
+  verificar_senha_relatorio com uma versão e o corpo igual ao da migration, SECURITY DEFINER com search_path fixo,
+  authenticated chama e anon não; verificar_senha_admin intacta (corpo 44dc2e10, uma versão); vigia sem diferença e a
+  20270425 registrada. Depois, PR #348 mesclado (4e6873f8), deploy 8868228073, e jarvas-assistente republicada a
+  partir de 4e6873f8 (versão 24) com o guia novo. Pendência AJ 1 e 2 feitas; falta os caixas recarregarem a página.
+
+## Rodada 312: só quem tem a permissão Relatórios libera o Relatório para o Caixa, 2026-12-26
+- Decisão do dono (067, item 1). Função nova `verificar_senha_relatorio` (migration 20270425), cópia do ramo com
+  usuário da `verificar_senha_admin` (mesma loja, cadastro ativo, gerente ou admin, mesma tabela de tentativas e mesmo
+  bloqueio), mais a permissão Relatórios efetiva lida do cadastro na hora; responde liberado, sem_permissao ou
+  senha_incorreta, e só revela a falta de permissão a quem acertou a senha; conferência à toa para quem não existe.
+  A `verificar_senha_admin` não muda. O cadeado usa a nova e diz o que falta e a quem pedir.
+- Cenário 196 com 52 conferências; manuais e guia do Jarvas atualizados. Revisão aprovada; segurança sem achado nos
+  focos de skills e burla, um baixo no app (a frase da senha própria), corrigido na integração.
+- Ordem: a migration entra antes do merge (só cria a função; o app novo sem ela não libera ninguém).
+- Verificação com a main junta: ver o commit de registros.
+
+## Merge das rodadas 320 a 323, migrations 20270501 e 20270502 e Kora Printer 1.8.0 em produção, 2026-12-26
+- Pedido do dono: "Sim" ao PR, à publicação do sistema e do Kora Printer 1.8.0, às consultas só de leitura e às duas migrations.
+- Antes do PR, a main tinha ganhado o PR #340 (303 arquivos). Junção eae1b574: o pedido da mesa passou a caber no "Lançar e sair" do Voltar
+  e do Sair, no computador e no celular; débitos renumerados (TD097 a TD101), e a seção das pendências virou AI. O roteiro de cenários
+  segue a ordem da main, que é a da produção, com as duas migrations no fim.
+- Verificação: lint e build limpos; 830 arquivos e 13.791 testes no CI do PR; 3.760 conferências de banco, 0 falhas. Um cenário de impasse
+  (174, item 16) caiu com a suíte rodando ao mesmo tempo e passou sozinho: ele depende de tempo, e não deve dividir a máquina.
+- PR #346 mesclado por avanço rápido (69e59c56); deploy 8867417705 com sucesso antes das migrations.
+- Antes, só lendo: vigia sem diferença, as funções recriadas iguais às da última definição, 0 consultas longas, ninguém da gestão deixaria
+  de gravar a configuração do delivery, nenhum pedido agendado em aberto, nenhuma das 2 lojas no horário automático.
+- 20270501 e 20270502 aplicadas de primeira, cada uma numa transação. Depois: as 29 funções iguais às das migrations, uma versão de cada;
+  RLS ligada; o visitante alcança só mesa_publica, mesa_situacao, mesa_chamar, mesa_pedir e mesa_meus_pedidos, e lê zero linhas de
+  config_delivery; as três travas novas no lugar; tudo desligado; vigia sem diferença.
+- Kora Printer 1.8.0 publicado pelo Actions, e o versao.json aponta para ele: o programa instalado passa a oferecer a atualização.
+- Falta: regerar os tipos (`npm run tipos:banco`), atualizar o programa em cada caixa e testar o Pix no papel com o aplicativo do banco.
+
+## Rodadas 320 a 323, em paralelo: pedido pela mesa, dias fechados, preço sugerido e Pix na conta impressa, 2026-12-25
+- Pedido do dono: "Pode começar as próximas features em paralelo". Construir e testar, sem publicar. Nada em produção.
+- 320: migration 20270501, cenário 190, specs/pedido-da-mesa.md. O cliente manda, a equipe confere e lança. Dois ajustes.
+- 321: migration 20270502, cenário 191, specs/dias-fechados-e-limite-por-horario.md. Três ajustes. Fecha config_delivery na TD072.
+- 322: sem migration, specs/preco-de-venda-sugerido.md. 323: sem migration, specs/pix-na-conta-impressa.md, depende do Kora Printer 1.8.0
+  na impressora térmica.
+- Nasceram como 310 a 313 e trocaram de número: outra sessão tinha ficado com 310 a 319.
+- O limite de uso parou os fluxos três vezes; os parciais foram guardados em commit e os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste visto falhando antes: a releitura dos produtos que não era tentada de novo; o registro de preço que afirmava
+  autoria sem saber; a conta que não saía quando a resposta guardada do Kora Printer vencia; o mesmo pedido da mesa gravado duas vezes
+  numa comanda nova; o lançamento feito por uma tela que já não existia; o aviso que sumia antes de alguém ler; e a sacola do cliente que
+  soltava o número do envio na recusa.
+- A leitura independente dos acertos achou três importantes que os testes não viam: a barra do carrinho empurrada para fora da tela do
+  celular, o aviso fora da vista com a lista rolada e o lançamento perdido calado pelo menu da Frente de Caixa. Peça nova na tela do
+  celular pede medida no Chromium, com a lista rolada e com o carrinho cheio.
+- Verificação com tudo junto: lint e build limpos; 3.568 conferências de banco, 0 falhas; suíte com 763 arquivos e 12.804 testes, em que só
+  um falhou, por esperar a frase antiga do registro de preço: corrigido e repetido com os 63 da pasta dele.
+- Um teste da 323 passava sem provar nada: a espera montada antes de abrir a tela era gasta pela leitura da abertura. Montar a espera
+  depois de abrir, e conferir que nada saiu antes de soltar.
+
+## Rodadas 300 e 301 publicadas e as duas migrations em produção, 2026-12-25
+- PR #341 mesclado na main (13a69ff8) depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram
+  aplicadas a 20270420 e a 20270421, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: vigia sem diferença; as sete funções que as migrations recriam iguais às da última versão; nada novo já existente; 6 mesas em
+  2 lojas, todas com gestão ativa, e ninguém ficaria sem mexer nelas; as 2 lojas já abriram o caixa alguma vez.
+- Depois: as funções das duas iguais às das migrations, com uma versão de cada; as quatro tabelas novas com RLS, sem gravação para quem
+  está logado e sem nada para o visitante, que alcança só mesa_publica, mesa_situacao e mesa_chamar; as três travas em mesas; as duas
+  novidades desligadas nas duas lojas; vigia sem diferença.
+## Merge do PR #340 e migrations 20270413, 20270430 e 20270412 aplicadas em produção, 2026-12-26
+- Pedido do dono: "Go ahead" para mesclar o PR #340 e aplicar a 20270413 e a 20270430 logo depois, deixando a 20270412
+  para depois do fechamento; depois, "You can" para a 20270412.
+- Antes do merge, a main tinha andado (09d0ef56: rodada 311 e o Kora Cérebro) e o PR ficou com conflito. Junção
+  2cd873af: o teste do Conta entregue ficou com o arquivo da main (mesmo código do 7c502b1b) e o histórico do loop com
+  as duas entradas. Testes e lint dos arquivos que a main trouxe passando (8 arquivos, 80 testes); CI verde no
+  2cd873af (lint, testes e build, CodeQL e as análises). A verificação inteira continua a do f980f096: lint sem erro,
+  800 arquivos e 13093 testes, build limpo, cenários 3512 conferências e 0 falhas, com as 62 migrations reaplicando.
+- PR #340 mesclado na main (2cd873af) por avanço rápido, sem reescrever nada; deploy de produção 8865273263 com sucesso
+  antes de qualquer migration.
+- Antes, só lendo: salvar_combo com a assinatura de sete parâmetros, sem combo_nao_fica_vazio, e
+  delivery_pedido_so_operacao com a recusa do agendado e sem a da retirada. Aplicadas a 20270413 (13 objetos aceitos
+  pelo vigia) e a 20270430 (1).
+- 20270412: aplicada às 13h40 de sábado (Brasília), com o "You can" do dono. Antes, só lendo: estoque_baixas_aplicadas
+  com 10 linhas (48 kB) e a última baixa em 10/08, nenhuma na última hora, então o CHECK e o índice não concorrente
+  não tinham baixa para travar; só existiam baixar_estoque e baixar_estoque_subproduto. Aplicada (5 objetos aceitos).
+- Depois, só lendo: os corpos de salvar_combo, combo_nao_fica_vazio, delivery_pedido_so_operacao, baixar_estoque,
+  baixar_estoque_subproduto, cancelar_venda_devolvendo_estoque e estoque_devolver_da_venda iguais, hash a hash, aos
+  das migrations; o gatilho combo_nao_fica_vazio nas cinco tabelas do combo; as colunas saiu, venda_id e baixa_op_id,
+  o CHECK e o índice único da devolução no lugar. Permissões: nenhuma para anon; authenticated executa salvar_combo,
+  as duas baixas e cancelar_venda_devolvendo_estoque; estoque_devolver_da_venda só por dentro. Vigia: 0 diferenças
+  entre o catálogo e a referência, 0 divergências abertas.
+- Tipos: `npm run tipos:banco` contra produção não muda nada destas rodadas (as funções e colunas novas já estavam em
+  `src/types/database.ts`); só acrescenta objetos de outras rodadas da main (QR Code na mesa, agendar pedido, cozinha,
+  conta pedida e outros), que a pendência AG 3 já prevê. Não foi gravado aqui, para não misturar com aquela frente.
+- Ficam com o dono as decisões do PR #340 (Pendências do dono, na descrição dele), entre elas o valor no botão
+  Finalizar comanda do balcão e a TD096.
+
+## Rodadas 298 a 300 do QA de 24/12 e a junção com a main de 25/12, 2026-12-25
+- Pedido do dono: "Pode corrigir", para os 14 achados do reteste da versão integrada (seção "Correção e reteste" do
+  documento de QA). Três frentes pelo método paralelo, sobre o 753833a3 da branch `integracao-qa-2412`.
+- 298, delivery, `specs/delivery-sem-sobra-do-reteste.md`, migration 20270414 (hoje 20270430) e cenário 175: a aba
+  Delivery do Relatório deixa de fora o pedido da venda cancelada no caixa ("Fora destas contas"); o pedido de
+  retirada não tem entregador nem corrida, e o banco recusa; o Histórico de ações legível; a chave travada diz por
+  quê; a confirmação de cancelar cabe no cartão.
+- 299, caixa, `specs/comandas-e-avisos-que-batem.md`, sem migration: as comandas do celular seguem a regra do
+  computador (sem o delivery); o item cancelado sai dos consumidos, à parte e depois do Total; os avisos sobem acima
+  do indicador de internet.
+- 300, acesso, `specs/acesso-mudado-com-frase-clara.md`, sem migration: o Cadastro de Produtos relê o cadastro de quem
+  foi rebaixado; a recusa diz o que resolve, nunca o texto do banco; a tela seguinte diz por que o menu mudou; Meios de
+  Pagamento não grava antes de ler a lista do banco; o recado da chave do Delivery junto dela; o topo dos add-ons.
+- Ajustes da revisão na integração: o espelho do delivery só com as três marcas juntas (S-1, a comanda do salão de
+  quem entra com o login delivery voltava a sumir); a exportação da aba Delivery desligada com a dica enquanto lê ou
+  falha; a janela do produto do Delivery sem texto cru e sem produto repetido; o produto gravado sem resposta achado na
+  lista relida pelo nome, a categoria e o preço, no grupo de escolha e no Delivery; a foto que falha não segura a
+  camada do delivery; os extras gravados viram a base do Salvar seguinte; o Salvo sem temporizador solto.
+- Preço e produto fora do grupo (e52815b9, 734fac2a, af4d8b2b e 2edc3aaf): o painel de novos produtos guarda uma
+  lista só de candidatos; o preço de três casas é arredondado como o sistema guarda (1,005 vira 1,01) e o grande demais
+  é recusado na tela com o maior valor aceito; o produto já entregue ao grupo não serve a outra linha; o candidato sem
+  linha e sem produto não segura o painel. O 734fac2a passava a chave para a linha casada pelo nome, e a revisão achou
+  que isso renomeava calado um produto gravado e o punha no grupo no meio da digitação (sondas R1, R3, R8 e R9): o
+  ajuste 6 desfez só essa passagem, e o produto repetido que a tela anuncia ficou como resíduo da TD093. A revisão do
+  ajuste 6 achou mais um caso no meio da digitação (o espaço no fim na própria linha da tentativa, sonda P5), corrigido
+  com teste visto falhando antes, e o texto da regra passou a dizer as exceções (P1 e P3, na TD093).
+- Junção com a main de 25/12 (rodadas 300 e 301 da outra sessão e a 310 da TD078; migrations 20270420, 20270421 e
+  20270428; cenários 180, 181 e 195):
+  - Os números de rodada colidem: a main usou 291 (TD073) e 300 (agendar pedido). Os desta branch ficam como estão,
+    cada rodada identificada pelo spec, como a main fez com a 290: os números estão em 696 linhas e nas mensagens de
+    commit já empurradas.
+  - Os TD082 a TD087 desta branch viraram TD085 a TD090 (a main usou TD082 a TD084).
+  - A 20270414 virou 20270430: a 20270420 redefiniu a mesma função (`delivery_pedido_so_operacao`). A 20270430 tem o
+    corpo da 20270420 letra por letra mais a recusa da retirada, e para no começo se a 20270420 não foi aplicada. O
+    cenário 175 ganhou um pedido agendado (a recusa do agendado continua) e o bloco 7 (antes da 20270420 a 20270430 não
+    aplica); a reaplicação do `rodar.sh` põe as da main e depois a 20270412, a 20270413 e a 20270430.
+  - A regra única do delivery (291) com o agendado (300 da main): o Caixa começa o agendado e anda com o pedido, e
+    cancelar continua da gerência. O aviso só dos agendados não chega a montar (TD094); os testes dele o montam direto,
+    e quem recebe o quê é testado pelo provedor de verdade.
+  - Na junção, com teste visto falhando antes: a espera "Conferindo acesso" (297) desconta a faixa dos agendados (o
+    guarda da main pegou), e o teste do agendar da main espera a resposta do envio (falhava 6 de 6 com a máquina
+    carregada, passa 6 de 6).
+- Reteste 3 pela tela no espelho local (o 323ca85b, com a main junta), cada resultado conferido por um verificador:
+  delivery D1, D2, D5, D6 e D7, caixa C1 a C5 e acesso A1 a A7 passaram. D3 (o Histórico de ações com o código cru do
+  Começar o preparo) e D4 (as abas do Delivery travadas para o caixa sem dizer por quê) falharam e foram corrigidos
+  (9c29fd84 e 97a644ab: o registro do Começar o preparo leva o número, o nome e o cargo, e as abas que só a gerência
+  muda dizem isso). A razão escrita para tirar o atalho do caixa estava errada (dizia que o banco recusava; era a aba
+  da gerência) e foi corrigida em quatro lugares.
+- Três achados novos do reteste 3, todos corrigidos com teste visto falhando antes, cada ajuste com revisão
+  independente e os menores dela corrigidos pelo integrador:
+  - "1 item consumidos" e mais frases no plural com um item (8521b6ab, e o "0 de 1 marcado" da janela de importar no
+    fd55fe87; o 00241e81 formata os dois números iguais com mil ou mais).
+  - O X do aviso do agendado o perdia para quem recebe pela central: agora vira a faixa que traz o aviso de volta
+    (524d759a), que sai com a tela do Delivery inteira e não por aba, para a casca não pular (fd55fe87), também no
+    endereço digitado com maiúscula (00241e81). O X diz "Deixar para depois" quando só há agendado. A TD094 diz o que
+    fica se o aviso só dos agendados sair.
+  - O aviso de cargo mudado se perdia no F5: fica guardado na aba (sessionStorage) até o Entendi, o Sair ou o fim da
+    sessão, só para a mesma conta, o mesmo estabelecimento e o mesmo cargo (6214f8ec). Só o aviso de cargo é guardado,
+    e a abertura sem internet o retoma (b126f3c7); depois do F5 volta só a frase do cargo, porque a do menu só a tela
+    de antes confirmava, e a aba guarda só a conta, o estabelecimento e o cargo (3fccac46); o aviso de telas do
+    primeiro formato guardado não volta como de cargo (d06a1886).
+- Na verificação, um teste da main (rodada 252, o Conta entregue) falhou uma vez com a máquina carregada: montava o
+  pedido encerrado e o aberto com o relógio de dois instantes. Corrigido no teste (7c502b1b), com o milissegundo
+  forçado entre as linhas falhando antes e passando depois. A rodada 311 da main fez a mesma correção, com o mesmo
+  código; na junção de 26/12 ficou o arquivo da main.
+- Reteste 4 pela tela no espelho local (o d06a1886), cada resultado conferido por um verificador adversarial que refez
+  o caminho: delivery D3, D4, F1 a F4 e D6r, caixa N1, N1b, N1c, C2r e C5r, acesso N2, N2b, N2c, N2d e A1r, e produtos
+  P1 a P5, 23 pontos, todos passaram. O N2d (a abertura sem internet com o aviso guardado) não abriu no espelho com
+  a rede desligada pelo navegador (o service worker fica bloqueado lá); o verificador o conferiu imitando a falta de
+  internet, com o aviso voltando só com a frase do cargo. Dois achados novos, os dois de antes desta branch:
+  - O botão Finalizar comanda partia o rótulo em duas linhas com total de dois dígitos e perdia o espaço antes do
+    ponto com um dígito (A1). Corrigido (58004d36): o rótulo nunca quebra, o espaço dos dois lados do
+    ponto é texto, e o valor que não cabe sai do botão inteiro (continua no Total da comanda, logo acima), com a
+    mesma altura em qualquer total; 146 casos medidos pela tela passam, contra 19 de 21 que falhavam na base. A
+    revisão aprovou com quatro menores: a carteira que saía também no tablet com o sino (f980f096, guarda visto
+    falhando antes), dois casos de fonte no spec, as cópias das comandas de teste no espelho (apagadas), e o
+    rótulo que anda uns 37 px quando o valor entra ou sai no balcão, que ficou para o dono. Conferido pela tela
+    pelo integrador em cinco larguras, do tablet a 1400 px.
+  - Com o navegador em inglês, os campos de dinheiro descartam a vírgula e 1,005 vira 1005 (N1). São 29 telas com o
+    campo de número do navegador, desde antes desta branch: virou a TD096, para uma rodada própria.
+- Verificação no f980f096, com a main de 25/12 junta: lint limpo; suíte com 800 arquivos e 13.093 testes, nenhum
+  falhando; build limpo; cenários de banco com 3.512 conferências, 0 falhas, e as 62 migrations reaplicando sem erro
+  (as três desta branch e as três da main incluídas). Depois dele entraram só registros.
+- Revisão de segurança com as skills `security-review` e `security-audit` e mais dois focos, cada um com verificador
+  adversarial, em duas vezes: até o ef0a5df8 (as rodadas, a junção com a main e os testes dela) e de lá até o 2edc3aaf
+  (o preço e o produto fora do grupo), uma terceira no ajuste do reteste 3 (654e3f01 a 9c29fd84) e uma quarta no que
+  veio depois (91fa73a1 a d06a1886: o aviso guardado na aba, a faixa e o singular, com sondas de forja do que fica
+  guardado, troca de pessoa na mesma aba e a faixa por cargo e estabelecimento). Nenhum achado confirmado; a terceira apontou, como coisa de antes, o nome e o cargo do Histórico de ações vindos do aparelho
+  (TD095). O caminho de outro login gravar o espelho do delivery
+  pela API não é novo (TD040 e TD049) e virou texto corrigido e a TD092; o preço foi comparado com o `numeric(12,2)` do
+  banco em cerca de 500 mil entradas, sem divergência, e nenhum cargo de um estabelecimento vê ou muda produto de outro. Depois do d06a1886 só mudaram o desenho do botão
+  Finalizar comanda, testes e registros, sem dado, acesso nem banco, e não houve revisão de segurança nova.
+- Backlog: TD079 em parte; TD091 (três gravações da gestão sem trava no banco), TD092 (o login `delivery`), TD093 (o
+  produto igual de outro aparelho), TD094 (o aviso só dos agendados) e TD095 (o Histórico de ações mostra o nome que o
+  aparelho mandou) e TD096 (a vírgula do preço com o navegador em inglês) novos.
+- Migrations sem aplicar em produção: 20270412, 20270413 e 20270430 desta branch. Esperam o dono. As da main (20270420,
+  20270421 e 20270428) já estão em produção, conferido só lendo em 25/12 pelos objetos de cada uma (a produção não tem a
+  tabela de histórico de migrations); com isso a condição da 20270430 (a 20270420 antes) já vale lá.
+
+## Rodada 311: o teste "Conta entregue tira o destaque e confirma" deixa de falhar com a máquina carregada, 2026-12-25
+- A causa era do teste: ele montava o mesmo pedido aberto duas vezes, cada uma lendo o relógio. Quando o milissegundo
+  virava entre as duas, o pedido aberto ficava 1 ms mais novo que o encerrado, e a tela entendia, com razão, que a mesa
+  tinha pedido de novo e esquecia o aviso "Conta entregue". Agora o encerrado nasce do aberto, como no banco, onde os
+  dois são a mesma linha. A mesma causa estava em "a mesa que insiste" (mesasChamando): as duas horas saem de uma
+  leitura só.
+- Prova antes: 6 falhas em 40 execuções com a CPU disputada, e 5 em 5 com 2 ms de espera de propósito entre as leituras.
+  Depois: 0 em 80 e 0 em 10. Nenhum teste pulado, desligado, repetido ou com tempo de espera aumentado; nenhum arquivo
+  de produção mudou.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Spec: specs/teste-conta-entregue-estavel.md.
+
+## Merge da rodada 310 e migration 20270428 aplicada em produção, 2026-12-25
+- PR #342 mesclado na main (154055a7) depois do CI verde, com a autorização do dono; deploy de produção 8834966728.
+  O CI da primeira tentativa caiu no teste instável "Conta entregue tira o destaque e confirma, sem fechar a comanda"
+  (PDVView.contaPedida.test.jsx), que a rodada não toca e que passou 5 de 5 vezes localmente; a repetição do job passou.
+- Verificação da integração, com a main junta (13a69ff8): lint sem erro, 733 arquivos e 12109 testes, build limpo,
+  cenários 3320 conferências e 0 falhas.
+- Antes, só lendo: relatorio_vendas com o corpo 40b849f5 e jarvas_retrato_do_negocio com fcd94d7b, como a migration
+  espera. Aplicada a 20270428. Depois, só lendo: c144edad e fff3b09b, os esperados; SECURITY INVOKER, volatilidade,
+  search_path e permissões (authenticated e service_role, sem anon) idênticos aos de antes; vigia sem diferença e a
+  20270428 registrada. TD078 fechado em produção; pendência AF 1 feita.
+
+## Rodada 310, TD078: o ranking dos mais vendidos não pula mais, 2026-12-25
+- O defeito: relatorio_vendas ordenava os mais vendidos só pela receita, e a lista dentro do jsonb_agg não tinha ordem
+  nenhuma; dois empatados trocavam de lugar conforme o plano (visto na rodada 290), e o corte podia levar um ou outro.
+- Migration 20270428: redefine relatorio_vendas (a partir da 20261223) e jarvas_retrato_do_negocio (a partir da
+  20270221) mudando só as ordens: receita, quantidade, nome e código, com o item sem produto por último, no corte e na
+  lista; formas de pagamento pelo total e pelo código; origem pelo total e pelo nome. O resto é cópia letra por letra,
+  e o guarda prova isso contra a migration anterior.
+- Cenário 195 com 31 conferências: seis leituras com planos forçados a ser diferentes dão a mesma resposta, igual à
+  da função antiga fora a ordem, e as recusas e permissões ficam idênticas. O app não mudou; testes travam que ele
+  mantém a ordem do banco.
+- Revisão aprovada; revisão de segurança com três focos sem achado. Produção conferida só lendo: os corpos de antes
+  são os esperados.
+- Verificação com a main junta: ver o commit de registros.
+- Antes desta rodada, a TD077 foi juntada à TD072 por decisão do dono: recado mandado à sessão "Lote de tarefas
+  paralelas" para pôr o subselect nas regras que ela reescrever. Números desta sessão: rodadas 310 a 319, migrations
+  20270425 a 20270429, cenários 195 a 199.
+
+## Merge da rodada 290 e migration 20270405 aplicada em produção, 2026-12-24
+- PR #338 mesclado na main (6d7f20b6) depois do CI verde, com a autorização do dono; deploy de produção 8820194708.
+- Antes, só lendo, a consulta da seção 9 do spec: zero linhas (as 23 regras como a migration espera). Aplicada a
+  20270405_vendas_rls_sem_custo_por_linha; a conferência de chegada da própria migration passou no Postgres 17.
+- Depois, só lendo: 6 regras com subselect em cada uma das três tabelas (18 no total), as 5 sempre falsas intactas,
+  os mesmos comandos, tipos e papéis; o texto do catálogo é o que a migration espera; vigia sem diferença e a
+  20270405 registrada. TD059 fechado em produção; pendência AE 1 feita.
+
+## Rodadas 300 e 301, em paralelo: agendar pedido com a loja fechada e QR Code na mesa, 2026-12-24 e 25
+- Pedido do dono: "Sim, pode começar as duas novidades". As duas nascem desligadas. Nada em produção.
+- 300: migration 20270420, cenário 180, spec specs/agendar-pedido-com-a-loja-fechada.md. O pedido agendado só vira comanda quando
+  alguém toca em Começar o preparo, e o aviso da hora chega também ao Caixa que não abre o Delivery. Três ajustes.
+- 301: migration 20270421, cenário 181, spec specs/qr-code-na-mesa.md. Página pública por um código de 128 bits por mesa, com três
+  funções para o visitante e nenhuma tabela. Dois ajustes.
+- O limite de uso parou os fluxos três vezes. O trabalho parcial do segundo ajuste da 300 foi guardado num commit e aproveitado, e
+  os fluxos voltaram do ponto em que pararam.
+- Na integração, com teste ou cenário visto falhando antes: a categoria tocada com a busca aberta; a resposta de Começar o preparo que
+  chega depois da releitura; a Frente de Caixa com a altura da casca (a faixa da mensalidade cortava o Finalizar comanda em
+  produção); a página da mesa que trocava a versão da Frente de Caixa em uso; o limite por telefone, que contava a um estranho o que
+  a pessoa tinha marcado; a conta cancelada que respondia pela da outra comanda; e a máscara do registro de erros em profundidade.
+- Aprendizados: um ajuste aprovado também abre defeito (foram três assim), então o que muda depois da revisão de segurança passa por
+  outra, só do que mudou. O app instalado é um só por endereço: página pública que o registra mexe nas abas da equipe. Um limite que
+  recusa por dado de outra pessoa conta algo sobre ela.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AG das pendências).
+## Rodadas 290 (TD072) e 291 (TD073) publicadas e as duas migrations em produção, 2026-12-24
+- PR #339 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então foram aplicadas a
+  20270331 e a 20270411, cada uma em transação única, de primeira, sem consulta longa no caminho.
+- Antes: as três consultas limpas (ninguém ficaria sem gravar, nenhum restaurante sem gestão ou sem quem emita, nenhuma venda com
+  valor ou código inválido), as três funções iguais às da última migration, vigia sem diferença.
+- Depois: 51 regras em 17 tabelas (39 da gestão, 6 do administrador, 6 de quem emite); as três funções, mais a do código da venda,
+  iguais às das migrations e com uma versão de cada; três travas NOT VALID e o gatilho em vendas; as 70 vendas gravadas até hoje
+  com código que a trava aceita; vigia sem diferença.
+
+## Rodadas 291 a 297, em paralelo: as correções do QA de 24/12 (29 defeitos, g1 a g29), 2026-12-24
+- Sete frentes pelo método paralelo (decisão 052), cada uma com construção, revisão adversarial, revisão de
+  segurança e ajustes, e a integração uma de cada vez na branch `integracao-qa-2412`.
+- 291, delivery (g3, g4, g7, g9, g24), `specs/central-do-delivery-para-o-caixa.md`: regra única de acesso ao delivery
+  (o caixa vê, avança, escolhe o entregador e confirma; cancelar é da gerência); retirada com rótulos e WhatsApp
+  próprios; Fechamento sem a venda cancelada no caixa; painel diz o que está no site; registro de etapa legível.
+  Na integração: o caixa não troca a corrida do pedido entregue ou pago (`mudarEntregadorDoPedido`), o menu lateral e o
+  Mais do celular seguem a regra única.
+- 292, vitrine (g8, g10, g26), `specs/pedir-de-novo-com-preco-de-hoje.md`: Pedir de novo relê o cardápio, texto da
+  opção do espelho e a vírgula da frase sem área.
+- 293, caixa (g5, g6, g18, g19, g22, g23, g25), `specs/caixa-sem-aviso-falso.md`: comanda em aberto só do salão,
+  Pagamento confirmado fica, Sair com itens não lançados pergunta, indicador sem número, teclas maiores, Venda
+  cancelada, a venda guarda a mesa. Três ajustes. Na integração: o Finalizar comanda conta como lançamento para o Sair e
+  o Voltar.
+- 294, relatórios (g12, g13, g14, g20), `specs/planilha-de-vendas-que-soma.md`. Na integração: o Painel não manda o
+  caixa a uma aba que ele não abre, e o item cancelado sai da soma da Qtd.
+- 295, estoque (g2), `specs/cancelar-venda-devolve-o-que-saiu.md`, migration 20270412 e cenário 174: o cancelamento
+  devolve só o que a baixa tirou, no banco. Na integração: a linha do PDV que passa a venda para a baixa.
+- 296, combos (g11, g29), `specs/combo-so-de-escolhas.md`, migration 20270413 (renumerada na integração, nasceu
+  20270346 e passou por 20270401) e cenário 171: combo só de escolhas, gatilho do combo vazio com trava por
+  estabelecimento, add-ons sem jargão. Três ajustes.
+- Junção com a main de 24/12 (rodadas 290 e 291 da outra sessão, migrations 20270331 e 20270411, cenários 172 e
+  173): a 295 virou migration 20270412 e cenário 174, a 296 virou 20270413; a planilha Por dia junta a coluna Outras
+  formas da main com os valores em número da 294.
+- 297, usuários (g1, g15, g16, g17, g21, g22 do login, g27, g28), `specs/usuarios-e-sessao-sem-tranca.md` (nasceu como
+  290 e foi renumerada, porque outra sessão usou o 290): administrador sem perder Configurações, login fixo, matriz no
+  F5, releitura do cadastro. Dois ajustes. Na integração: dois logins seguidos não deixam a matriz de um
+  estabelecimento valer no outro.
+- Revisão do que entrou só na integração (dez achados, todos confirmados por verificador; um repetido): o
+  Finalizar e o Lançar do PDV passam a se travar um ao outro (importante, regressão do acerto da 293); a janela de
+  cancelar venda e o manual não prometem mais devolver o subproduto do combo (importante); o Itens do Resumido e
+  o cartão do Detalhado não contam o item cancelado; a 20270413 pede as tabelas sem esperar, de novo a cada 50 ms
+  por até 3 s (com espera por tabela, duas leituras escalonadas derrubavam o cardápio online por impasse; lição em
+  `memory/learnings.md`); a devolução do estoque tenta de novo quando cai em impasse com a nota fiscal, e as
+  marcas da baixa atrasada não se perdem com nenhuma falha (TD090 para a ordem das importações); cabeçalho da
+  20270412, resíduo do spec da 294 e comentário do `schema.sql`. Todos com teste ou cenário visto falhando antes.
+- Verificação com tudo junto: lint sem erro, build limpo, 733 arquivos e 11779 testes, cenários 2967 conferências e 0
+  falhas, com a 20270405, a 20270412 e a 20270413 reaplicando.
+- Backlog: TD037 atualizado; TD085 a TD089 novos (nasceram TD079 a TD083 e foram renumerados duas vezes, porque a
+  main usou esses números), e TD090 da revisão da integração. Tipos e schema com as colunas e funções novas.
+- Migrations 20270412 e 20270413 não aplicadas em produção: esperam o dono. A 20270412 fora do horário de movimento
+  (CHECK e índice não concorrente travam as baixas por um instante).
+
+## Rodadas 290 (TD072) e 291 (TD073), em paralelo: desligado não muda preço nem fiscal, e a venda falsa, 2026-12-24
+- Pedido do dono: "Sim" para os dois consertos. O número 290 saiu igual ao da TD059, feita ao mesmo tempo por outra sessão.
+- 290 (TD072): migration 20270331, cenário 172, spec specs/so-gestao-ativa-muda-cardapio-e-fiscal.md. 51 travas em 17 tabelas e três
+  funções. Na integração: a conferência repetida depois da espera (provada com duas conexões, vista falhando antes), os combos
+  antes de products no bloqueio e a espera de meio segundo.
+- 291 (TD073): spec specs/forma-de-pagamento-estranha.md. Construída só no app; a revisão de segurança achou vizinhos piores (venda
+  com código ou valor inválido que impede o restaurante de fechar o caixa), e dois ajustes trouxeram a migration 20270411 e o
+  cenário 173. Nenhuma venda paga é recusada: os códigos que o app e o delivery geram passam.
+- Aprendizados: reservar número de migration que seja uma data de verdade (20270340 reprova no guarda). O agente de um fluxo não
+  recebe mensagem enquanto roda: o acerto fica para a integração. A descrição de uma conferência não pode ter a palavra ERROR,
+  que o contador dos cenários lê como falha.
+- Falta o dono: autorizar a publicação e, depois do deploy, as consultas e as duas migrations (seção AF das pendências).
+## Trava do Console (20270314) aplicada em produção, 2026-12-24
+- PR #335 mesclado na main em 2026-12-23 depois do CI verde. A migration ficou para o dia seguinte, porque a consulta de antes
+  trouxe um segundo cadastro de plataforma, sem conta de acesso, e o combinado com o dono era parar em qualquer diferença.
+- Antes: um super-admin ativo com conta (`console`), confirmado pelo dono; vigia sem diferença. O dono dizia ter entrado e a última
+  entrada não mudava: era a renovação de uma sessão já aberta, vista em auth.sessions.
+- Depois: só is_super_admin() mudou e só super_admin_ativo_no_cadastro() nasceu, iguais às da migration e com uma versão de cada;
+  dono das funções igual ao da tabela users; vigia sem diferença.
+- Aprendizado: last_sign_in_at só muda com usuário e senha digitados. Para saber se alguém está usando uma conta, olhar
+  a renovação da sessão.
+## Rodada 290, TD059: as regras de acesso das vendas leem o login uma vez por consulta, 2026-12-24
+- O defeito: as regras de vendas, venda_itens e venda_pagamentos chamavam tenant_atual_id(), o cargo do token e
+  assinatura_atual_ativa() uma vez por linha. Com um ano sintético (300 vendas por dia), o Relatório do ano levava
+  29,9 s, acima dos 15 s de quem está logado.
+- Migration 20270405: ALTER POLICY nas 18 regras que leem o login, com cada chamada num subselect (InitPlan); as 5
+  sempre falsas ficam. Confere no catálogo o estado de partida e o de chegada e recusa sem mudar nada se divergir.
+  Na integração: pede as três tabelas de uma vez, na ordem da venda, com 2 s de espera.
+- Cenário 170: a mesma matriz (13 logins, 299 provas nas três tabelas, mais o Relatório e o retrato do Jarvas) com as
+  regras antigas e com as novas na mesma execução, todas iguais; EXPLAIN com InitPlan. Guarda novo contra a chamada
+  por linha nas três tabelas, estendido na integração às regras entre aspas e ao laço com esquema em %I.
+- Medição: ano 29,9 s para 0,9 s, mês 1,8 s para 53 ms, 90 dias 7,3 s para 213 ms, retrato do Jarvas 5,3 s para
+  315 ms. O app não muda.
+- Revisão aprovada; revisão de segurança com três focos sem achado (777 provas de burla idênticas entre as regras
+  antigas e as novas). Produção conferida só lendo: as 23 regras como a migration espera, no Postgres 17.
+- Verificação com a main junta: lint sem erro, 696 arquivos e 11314 testes, build limpo, cenários 2822 conferências e
+  0 falhas. Resíduos: TD077 (as outras tabelas) e TD078 (desempate do Relatório).
+
+## Merge da rodada 258 e migration 20270320 aplicada em produção, 2026-12-23
+- PR #334 mesclado na main depois do CI verde, com a autorização do dono; a Vercel publicou o app (que não muda) e a
+  20270320 foi aplicada. Antes, só lendo: maior id menor ou igual à contagem nas três tabelas (operator_logs 912 e 912,
+  products 303 e 331, users 22 e 22), nenhum plantado; a função id_pelo_banco não existia; vigia sem diferença, último
+  aceite a 20270308. Depois: os três gatilhos (operator_logs_id_pelo_banco, products_id_pelo_banco,
+  users_id_pelo_banco) ligados, a função igual à da migration, uma versão, SECURITY INVOKER com search_path fixo e sem
+  EXECUTE para anon e authenticated; vigia sem diferença e a 20270320 registrada. TD054 fechado em produção.
+
+## Merge das rodadas 280 e 281, migration 20270330 aplicada e Jarvas republicado, 2026-12-24
+- PR #337 mesclado na main (27e7b794) depois do CI verde, com a autorização do dono; deploy de produção 8809406455.
+- Antes da migration, só lendo: excluir_cliente não existia, clientes_delete_gerencia existia, vigia sem diferença
+  (último aceite a 20270320). Aplicada a 20270330_cliente_so_gerencia_exclui logo depois do deploy.
+- Depois, só lendo: no DELETE de clientes ficam só regras RESTRICTIVE (clientes_assinatura_delete e
+  clientes_sem_delete), a clientes_delete_gerencia saiu; o gatilho clientes_exclusao_protegida ligado; as três funções
+  com uma versão e o corpo igual ao da migration (excluir_cliente e cliente_tem_fiado_em_aberto SECURITY DEFINER com
+  search_path fixo, authenticated chama e anon não; clientes_exclusao_protegida sem EXECUTE para os dois); vigia sem
+  diferença e a 20270330 registrada.
+- jarvas-assistente republicada a partir de 27e7b794 (versão 23, ativa), com o guia novo das telas.
+- Pendências AD 1 e 2 feitas. TD068 e TD069 fechados em produção.
+
+## Rodadas 280 e 281, em paralelo: tela e servidor concordam (TD068) e espera guardada no celular (TD069), 2026-12-24
+- 280 (TD068): Usuários só do administrador na tela; cadeado do Relatório liberando de verdade (prova no cenário 160
+  de que a RLS já entrega ao Caixa o que o Relatório mostra), só com a senha de outra pessoa, só naquela visita e
+  respeitando o plano; Acessos só do administrador (o gerente lê só a própria linha de users); Gestão para quem tem
+  Configurações, Financeiro ou Relatórios, com as seções que gravam pedindo Configurações; exclusão de cliente na
+  função excluir_cliente (gerência ativa, fiado conferido no banco, código GMK01), gatilho contra o UPDATE que
+  anonimiza feito por quem não é gerência e fim do DELETE da linha. Migration 20270330, cenário 160 com 60
+  conferências. Guia do Jarvas e pergunta como_gestao atualizados.
+- 281 (TD069): esperas no localStorage, chave por estabelecimento e conta do token, validade de 2 horas, aviso da
+  volta e do descarte, sair pergunta; ajuste da revisão de segurança (B-1, média, confirmada com sonda): sair durante
+  o Enviar todos deixava pedido em dobro; agora sair espera o envio, e cada espera enviada sai do aparelho pela
+  camada de dados. Gravação que estoura a cota regrava só o que continua igual.
+- Revisões: 280 aprovada depois de dois ajustes (o gerente sem Relatórios liberava para si mesmo; manual dos
+  impostos) e três achados baixos de segurança no cadeado (autopreenchimento da senha, plano, frase). 281 aprovada
+  depois de três ajustes. Na integração: Cancelar e Enter vazio no cadeado, e o aviso passageiro do celular deixando
+  o toque passar para o Sair.
+- Verificação com tudo junto e a main (025df102): lint sem erro, 695 arquivos e 11304 testes, build limpo,
+  cenários 2794 conferências e 0 falhas (a 20270330 aplicando duas vezes).
+## Rodada 260, o super-admin desligado perde na hora o acesso ao Console da Kora, 2026-12-23
+- Pedido do dono: "Sim" para começar a construir a trava do Console (TD071, achado na rodada 253).
+- Migration 20270314, cenário 144, spec specs/super-admin-ativo-no-cadastro.md, decisão 060.
+- Revisão aprovada na primeira volta. Segurança com três focos e verificadores: nenhuma brecha, um achado baixo de tela.
+- Na integração: o Console confere o acesso também ao trocar de aba, ao abrir pagamentos e com uma loja só na lista. Sem isso
+  o desligado lia R$ 0,00 recebido no mês. Seis testes, quatro vistos falhando antes.
+- Aprendizado: guarda usada em regra de tabela roda por linha. SECURITY DEFINER direto nela deixava a leitura dos
+  restaurantes cerca de 70% mais lenta; a conferência do cadastro ficou numa auxiliar que só quem é da plataforma alcança.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta de antes e a migration (seção AC das pendências).
+## Cozinha por rodada (20270311) aplicada em produção, 2026-12-23
+- Aplicada em transação única, com autorização própria do dono, com 14 comandas abertas e nenhuma mudança nelas desde o dia 20.
+- Antes: nenhum produto ativo com "Vai para a cozinha preparar" desligado e vigia sem diferença.
+- Depois: as 14 comandas com uma rodada cada, na mesma situação de antes; itens, horas e última mudança idênticos (comparados
+  por resumo); os dois gatilhos ligados em pending e as regras dela iguais; as oito funções iguais às da migration, com uma
+  versão de cada, e só cozinha_mover_rodada aberta para quem está logado; vigia sem diferença.
+- Com isso, as quatro migrations das rodadas 250 a 254 estão em produção.
+## Merge das rodadas 250 a 254 e três das quatro migrations aplicadas em produção, 2026-12-23
+- PR #332 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, foram aplicadas a 20270313, a 20270310 e a 20270312, cada uma em transação única.
+- Antes: as três consultas vazias (gestão que ficaria sem salvar, restaurante sem gestão com conta e produto com "Vai para a
+  cozinha preparar" desligado), nenhum objeto novo no banco, vigia sem diferença, último aceite a 20270307.
+- Depois: só o esperado mudou em cada aceite do vigia; as oito funções iguais às das migrations e com uma versão de cada;
+  taxas_pagamento (leitura por coluna, sem quem_auth) e pedidos_de_conta com RLS, a RESTRICTIVE de isolamento e só leitura
+  para quem está logado, vazias; nenhum gatilho novo em pending.
+- Falta: a 20270311 (cozinha por rodada), com nova autorização e de preferência fora do pico.
+## Rodada 258, TD054: o número de cada gravação do app vem do banco, 2026-12-23
+- O defeito: em operator_logs, products e users o banco aceitava o número (id) que o navegador manda, de uma contagem
+  dividida por todos os estabelecimentos; um login plantava números à frente e a gravação seguinte de todos os outros
+  falhava com chave repetida. Achado novo: o mesmo ataque funcionava pelo UPDATE do id em products e users.
+- Levantamento no banco dos cenários e na produção, só lendo o catálogo: 14 tabelas com número de sequência, só as três
+  expostas (jarvas_eventos já fechada pela 20270220; fechamentos e grupos_categoria fechadas; nada do delivery).
+- Migration 20270320: gatilho id_pelo_banco (BEFORE INSERT OR UPDATE OF id) nas três; o app e as funções chamadas pelo
+  app recebem o número da contagem, o servidor grava o que mandar, o gatilho nunca recusa. O app não muda (nenhum ponto
+  manda id). Cenário 150 com 50 conferências.
+- Construção, revisão (aprovada) e revisão de segurança com três focos e verificadores, sem achado. Na integração: as
+  fixtures dos cenários 99 e 102 gravam o produto como o dono do banco, o lock_timeout de 5 segundos na migration
+  (menor da revisão) e a junção com a main.
+- Verificação com a main junta: cenários 2687 conferências e 0 falhas. Produção conferida só lendo: maior id menor ou
+  igual à contagem nas três tabelas (nenhum plantado). Spec: specs/ids-pelo-banco.md.
+## Rodadas 250 a 254, três novidades e dois consertos em paralelo, 2026-12-23
+- Pedido do dono: "Pode começar as próximas features em paralelo" e, depois, os dois consertos de segurança anotados.
+- 250, taxa da maquininha e quando o dinheiro cai: migration 20270310, cenário 140, spec specs/taxa-da-maquininha.md.
+- 251, cozinha por rodada com o total a fazer: migration 20270311, cenário 141, spec specs/cozinha-por-rodada.md.
+- 252, pedir a conta pelo celular do garçom: migration 20270312, cenário 142, spec specs/pedir-a-conta.md.
+- 253, só gestão ativa muda a configuração (TD060): migration 20270313, cenário 143, spec
+  specs/so-gestao-ativa-muda-a-config.md.
+- 254, leitura vazia não apaga a impressão nem as categorias (parte do TD061): sem banco, spec
+  specs/leitura-vazia-nao-apaga-impressao.md.
+- Cada uma com construção em cópia isolada, revisão adversarial até a aprovação e revisão de segurança com três focos e
+  verificadores. O limite de uso de 5 horas parou quatro delas no meio, retomadas do cache e de um commit parcial.
+- Na integração: a frase do lucro que acusava mudança que não houve (250); a janela Categorias que fechava no meio da troca
+  (254); a resposta atrasada e a folha que apagava a seguinte (252); a assinatura curta na busca da cozinha (251); os Manuais
+  das três novidades; as decisões 058 e 059; os débitos TD071 a TD076.
+- Verificação com tudo junto e a main (Manuais, emissor de notas, delivery e combo): lint sem erro, build limpo, suíte 675
+  arquivos e 10974 testes, cenários 2591 conferências e 0 falhas.
+- Aprendizado: a pasta temporária é dividida entre os agentes, e um deles a apagou inteira. As instruções passaram a exigir
+  subpasta própria.
+- Falta o dono: autorizar a publicação e, depois do deploy, as quatro migrations (seção AA das pendências).
+## Merge das rodadas 230 a 236 e migrations 20270301 a 20270304 aplicadas em produção, 2026-12-22
+- PR #326 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então, com outra
+  autorização dele, as quatro migrations foram aplicadas, cada uma em transação única, na ordem 20270304, 20270301,
+  20270302 e 20270303.
+- Antes: as duas consultas da seção 8 de specs/pix-no-valor-certo.md vazias, nenhum objeto novo no banco, as funções que
+  seriam trocadas iguais às do repositório, vigia sem diferença, último aceite a 20270222.
+- Depois: só o esperado mudou em cada aceite do vigia; as 14 funções iguais às das migrations e com uma versão de cada;
+  chave_pix, chave_pix_trocas e produtos_em_falta com RLS, a RESTRICTIVE de isolamento e só leitura para quem está
+  logado, vazias; as seis travas do administrador; o cardápio online dos 2 restaurantes com a mesma resposta de antes.
+- Falta o dono: recarregar cada caixa e celular, cadastrar a chave Pix e pagar o QR Code de teste de R$ 0,01.
+## Rodadas 226, 227 e 228, os Manuais na Gestão em estilo blog, 2026-12-22
+- Pedido do dono: "uma page na aba de gestão com manuais... não precisa estar em PDF, pode estar descrito" e "Monta em
+  estilo blog". Três frentes em paralelo, com um contrato de formato: 226, a página (seção Manuais da Gestão, índice por
+  assunto com busca e cartões, artigo com passos numerados, dicas e o "Ir para" a tela, filtro pelo plano, e o guarda
+  que reprova manual que cita botão ou tela que não existe); 227, 33 artigos de caixa, vendas, cardápio, estoque e
+  cozinha; 228, 58 artigos de relatórios, financeiro e clientes, equipe, configurações, nota fiscal, Jarvas, delivery
+  (só lido) e celular.
+- As três passaram por construção, revisão e ajustes (a 226 dois, a 227 um, a 228 dois) e por revisão de segurança com
+  três focos e verificadores; partes pararam no limite de uso e foram retomadas do cache. A segurança achou trechos
+  que descreviam o sistema de outro jeito (fiado, pedido em espera, Jarvas, documento do cliente), corrigidos.
+- Na integração: o "Ir para" de um manual da Gestão abre a seção certa (tela.secao), em vez de navegar para onde já
+  está (A-1 da 226, média); os menores de texto da 227 e da 228; a junção com a main (rodadas 230 a 236 e o emissor de
+  notas). As falhas do sistema que os escritores acharam viraram os TD066 a TD070.
+- Specs: specs/manuais-pagina.md, specs/manuais-caixa-vendas-cardapio.md e specs/manuais-gestao-equipe.md.
+## Rodadas 230 a 236, cinco novidades e dois consertos em paralelo, 2026-12-22
+- Origem: análise de novidades pedida pelo dono (42 ideias, 12 finalistas); ele mandou construir as cinco primeiras em
+  paralelo e incluiu os dois consertos achados no caminho. Decisão 056.
+- 230, Pix com QR Code no valor certo: migration 20270301, cenário 130, spec specs/pix-no-valor-certo.md. Junto dela, a
+  20270304 (cenário 134), só o administrador ativo mexe em usuários e permissões.
+- 231, Acabou na cozinha: migration 20270302, cenário 131, spec specs/acabou-na-cozinha.md.
+- 232, Pedir de novo no cardápio online: migration 20270303, cenário 132, spec specs/pedir-de-novo.md.
+- 233, preço do ingrediente em dia: sem banco, spec specs/preco-do-ingrediente-em-dia.md.
+- 234, Primeiros passos: sem banco, spec specs/primeiros-passos.md.
+- 235, troca de login sem dado do anterior: sem banco, spec specs/troca-de-login-sem-dado-do-anterior.md. Foi a que mais
+  voltou: a revisão com tudo junto achou retrocessos do próprio conserto (a aba que caía calada, a venda sem carimbo, o
+  pedido que ia ao banco como visitante enquanto o login era renovado, este já existente em produção). No fim, a tela não
+  é mais relida sozinha: um aviso oferece recarregar depois de a fila subir.
+- 236, leitura vazia não apaga cadastros da Área Admin: sem banco, spec specs/leitura-vazia-nao-apaga-cadastros.md.
+- Cada uma com construção em cópia isolada, revisão adversarial e revisão de segurança com três focos e verificadores.
+- Aprendizado: dois defeitos antigos vizinhos entraram na 235 como "conserto simples", e um deles abriu três voltas de
+  revisão. Defeito antigo que muda a abertura do app é rodada própria.
+- Verificação com a main junta (217 e 222): lint sem erro, suíte 630 arquivos e 9941 testes, build limpo, cenários 2146
+  conferências e 0 falhas. Na junção, os débitos desta leva passaram a TD060 até TD065 e a decisão a 056.
+- Falta o dono: autorizar a publicação e, depois do deploy, a consulta só de leitura da 20270304 e as quatro migrations,
+  na ordem 20270304, 20270301, 20270302, 20270303 (seção Y das pendências).
+## Aba Tutoriais no painel do Jarvas, 2026-12-22
+- Pedido do dono, com foto do painel: o "Como usar" sai do menu da conversa e vira a aba Tutoriais, com o passo a
+  passo de cada tela que a pessoa pode abrir (os 8 do menu, os 5 que só a busca achava e o que o Jarvas sabe fazer),
+  aberto no próprio lugar, sem IA, contando como pergunta pronta. As três abas numa linha só.
+- Testes novos vistos falhando antes; conferido num navegador. Spec: specs/jarvas-perguntas-prontas.md, seção "Aba
+  Tutoriais". O guia das telas não mudou, então o pedido à IA é o mesmo.
+## Merge das rodadas 217 e 222, migration 20270222 aplicada e função publicada, 2026-12-22
+- PR #323 mesclado na main depois do CI verde, com a autorização do dono. A Vercel publicou o app e só então a 20270222
+  foi aplicada. Antes: os seis planos com 30, o módulo jarvas só no Avançado, nenhuma das funções novas nem o CHECK,
+  vigia sem diferença, último aceite a 20270221, os dois estabelecimentos no Avançado. Depois: as quatro funções iguais
+  às da migration, uma versão de cada, SECURITY DEFINER com search_path fixo; os planos Avançado 50, Completo 10 e os
+  outros 0, o módulo jarvas no Avançado e no Completo; o CHECK de 0 a 200; jarvas_portas_do_login fechada a todos;
+  jarvas_perguntas_restantes e jarvas_contar_uso_do_painel só para quem está logado; vigia sem diferença e a 20270222
+  registrada.
+- Em seguida, jarvas-assistente publicada pela API de gestão a partir da main 7cd5e52f (versão 22): as portas da 222,
+  a frase nova de IA fora do ar e o guia das telas compartilhado. A correção da pergunta de tela fora do guia
+  (b749ce1a) continua só na máquina do dono.
+## Rodadas 217 e 222, perguntas prontas do Jarvas e as portas do plano, 2026-12-22
+- Duas frentes em paralelo, sem arquivo em comum, com um contrato combinado (`jarvas_perguntas_restantes` e
+  `jarvas_contar_uso_do_painel`). 217: o painel, com o menu de perguntas prontas (31 no catálogo), o reconhecedor
+  sem IA (Você quis dizer, recusa local, continuação), a confirmação antes da pergunta paga, a resposta direta
+  desligada até o teste com as frases do dono, o sino só para quem tem a permissão Jarvas e o plano com o módulo, a
+  conversa limpa ao trocar de pessoa e o botão da importação de cardápio da 218. 222: as portas no banco e na função
+  de borda (módulo, mensalidade, cargo e permissão), os planos (Avançado 50, Completo 10, os outros 0), o CHECK de 0 a
+  200 e a medição de tempo com um ano de vendas sintéticas (TD059).
+- Decisão do dono no meio da 222 (decisão 055): o Completo, plano do pacote de R$ 89,90, fica com o Jarvas simples,
+  10 por dia, e não com o forte.
+- 217: construção, revisão, dois ajustes (o segundo continuado de um commit parcial depois do limite de uso) e
+  revisão de segurança com três focos e verificadores (dois baixos confirmados, corrigidos). 222: construção, revisão,
+  quatro ajustes (o terceiro continuado de um commit parcial) e revisão de segurança com três focos e verificadores
+  (três baixos confirmados, corrigidos). Aprovadas as duas.
+- Na integração: a descrição da permissão Jarvas que as duas pediam, a linha 272 do cenário 109 (Alto em vez de
+  Completo), o sino que cobria o "Finalizar comanda" (a regra valia só em tela baixa), a decisão 055, a regra da
+  assinatura, o documento de custos e o TD059.
+- Migration 20270222, cenário 113. Specs: specs/jarvas-perguntas-prontas.md e specs/jarvas-portas-do-plano.md.
+## Grade de produtos da comanda: preço dentro do cartão e categorias só no botão, 2026-12-22
+- Pedido do dono, com foto da comanda da Casa Coffee: o preço dos produtos de nome com duas linhas vazava para fora do
+  cartão, e na barra devia ficar só o botão Categorias.
+- Causa do vazamento: com o cardápio maior que a tela, a grade rola, e o navegador encolhe as linhas até o min-height do
+  cartão (96 px). Reproduzido num navegador com 110 produtos; corrigido com grid-auto-rows: max-content. Medido depois:
+  nenhum preço fora do cartão.
+- A fileira de categorias e o arrasto dela saíram. Fica o botão Categorias (o menu com busca que já existia) e, com uma
+  categoria escolhida, o nome dela ao lado, que volta a todos com um toque. Testes novos vistos falhando antes.
+- As notas do Jarvas novo, guardadas na integração da spec da 221 até a publicação da função, entraram neste push.
+## Merge das rodadas 216 e 221 e migration 20270221 aplicada em produção, 2026-12-21
+- PR #312 mesclado na main depois do CI verde, por decisão do dono sem esperar a avaliação com a chave (não havia
+  computador ligado à sessão). A Vercel publicou o app e só então, com a autorização do dono, a 20270221 foi
+  aplicada. Antes: nenhum objeto da 20270221, vigia sem diferença, último aceite a 20270219. Depois: as três funções
+  iguais às da migration, uma versão de cada (jarvas_retrato_do_negocio SECURITY INVOKER para quem está logado;
+  jarvas_contar_uso e limpar_jarvas_contagem_de_uso SECURITY DEFINER só para o servidor), a tabela
+  jarvas_contagem_de_uso com RLS, a RESTRICTIVE de isolamento e só SELECT para quem está logado, vazia, o agendamento
+  limpar-jarvas-contagem-de-uso ativo às 7h40 UTC, vigia sem diferença e a 20270221 registrada.
+- A função jarvas-assistente não foi publicada: a de produção continua a de antes até a avaliação (28 de 28) e a
+  regra de alerta do Sentry. As notas da função estão guardadas na integração da spec da 221.
+- 2026-12-22, com a autorização do dono ("Sim, pode publicar a função nova"): jarvas-assistente publicada pela API de
+  gestão a partir da main 25ff8ad6 (216, 221 e a correção do Financeiro da avaliação), versão 21, ACTIVE, verify_jwt
+  falso como a 20. Segredos conferidos só pelo nome: ANTHROPIC_API_KEY e SENTRY_DSN presentes, sem JARVAS_MODEL. A
+  correção da pergunta de tela fora do guia (b749ce1a, só na máquina do dono) não foi junto; publicar de novo quando
+  entrar na main. Voltar atrás: os arquivos da versão 20 (main 68fcb914) guardados para republicar. A regra de alerta
+  do Sentry continua pendente com o dono. As notas da função (seção de integração da spec da 221) entram no próximo push.
 ## Rodadas 216 e 221, o Jarvas só fala do negócio e com os números certos, 2026-12-21
 - 216: o assistente responde só sobre o estabelecimento e o sistema, recusa outro assunto contando no limite do
   dia, trata histórico forjado e instrução escondida em nome como dado, passa ao Haiku 5.5 e diz quando a IA está

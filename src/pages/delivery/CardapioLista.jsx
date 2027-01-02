@@ -17,7 +17,7 @@ function CardProduto({ item, onAbrir }) {
   // por produto (key), este estado é por produto e não vaza para os outros.
   const [fotoFalhou, setFotoFalhou] = useState(false);
   const mostrarFoto = Boolean(item.foto_url) && !fotoFalhou;
-  // Combo não tem descrição própria: o que vem nele É a descrição.
+  // Combo sem descrição própria (20270206): o que vem nele É a descrição.
   const descricao = item.descricao || textoDoCombo(item.inclui);
 
   return (

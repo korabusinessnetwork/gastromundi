@@ -1,0 +1,87 @@
+/* As mesas que chamaram (rodada 301). Fundo cheio na cor do estabelecimento, como o
+   selo de quem pediu a conta: é gente esperando, e tem de ser visto de longe. Com
+   muitas mesas a faixa rola por dentro, para não empurrar as comandas para fora. */
+.mesas-chamando {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 8px;
+  max-height: 34vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mesas-chamando__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 8px 8px 14px;
+  border-radius: 14px;
+  background: var(--gm-accent);
+  color: #fff;
+}
+
+.mesas-chamando__icone {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.mesas-chamando__textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mesas-chamando__mesa {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-lg);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.mesas-chamando__tempo {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.mesas-chamando__ajuda {
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+}
+
+.mesas-chamando__botao {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap-min);
+  padding: 0 16px;
+  border: 2px solid #fff;
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  font-family: inherit;
+  font-size: var(--fs-base);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mesas-chamando__botao svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mesas-chamando__botao:hover:not(:disabled) {
+  background: color-mix(in srgb, #fff 15%, transparent);
+}
+
+.mesas-chamando__botao:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}

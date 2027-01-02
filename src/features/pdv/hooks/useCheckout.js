@@ -5,6 +5,7 @@ import { LuWallet } from "react-icons/lu";
 import { useSessao, useOffline, useConfig } from "@/context/AppContext";
 import { verificarSenhaAdmin } from "@/features/sessao/dados/adminAuth";
 import { buscarClientePorId } from "@/features/clientes/dados/clientes";
+import { recusaPorClienteExcluido, mensagemDoClienteExcluido, CLIENTE_EXCLUIDO_SAIU_DA_VENDA } from "@/features/clientes/regras/clienteComFiado";
 import { ajusteExigeSenha, round2, validarAjuste } from "@/features/caixa/regras/vendas";
 import { autorizarDescontoNoBanco } from "@/features/caixa/dados/vendas";
 import { funcaoAindaNaoExiste } from "@/features/caixa/dados/caixa";
@@ -23,7 +24,8 @@ import { percentualTaxaValido } from "@/features/pdv/regras/modoPdv";
 import { METODOS_CATALOG } from "@/constants/metodosPagamento";
 import { useEstadoAjusteCheckout } from "./useEstadoAjusteCheckout";
 import { useEstadoRemocaoCheckout } from "./useEstadoRemocaoCheckout";
-import { itensNaoCancelados } from "@/features/comandas/regras/comandaItens";
+import { itensDoPapel, itensDoResumo, mesmoNoResumo } from "@/features/comandas/regras/itensDaConta";
+import { contarUnidades, porQueNaoSoma, totalItensAtivos } from "@/features/comandas/regras/comandaItens";
 import { RECUSAS_DA_SENHA } from "@/features/comandas/regras/cancelamentoNaComanda";
 
 // Estado e ações da finalização da comanda: pagamentos, divisão, taxa de serviço,
@@ -87,23 +89,17 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   const [cpfNotaAberto, setCpfNotaAberto] = useState(false);
 
   const {
-    modoRemocao, setModoRemocao, remocao, setRemocao, remSenha, setRemSenha, remSenhaErro,
+    modoRemocao, setModoRemocao, remocao: escolhida, setRemocao, remSenha, setRemSenha, remSenhaErro,
     setRemSenhaErro, remSenhaVis, setRemSenhaVis, remErro, setRemErro, removendo, setRemovendo,
   } = useEstadoRemocaoCheckout();
 
-  // Agrupa itens ativos pelo mesmo produto (name + price), somando qty e unindo obs
-  const itensAgrupados = itensNaoCancelados(items).reduce((acc, item) => {
-    const chave = `${item.name}||${item.price}`;
-    const obs   = Array.isArray(item.obs) ? item.obs : (item.obs ? [item.obs] : []);
-    if (acc[chave]) {
-      acc[chave].qty += (item.qty ?? 1);
-      obs.forEach(o => { if (!acc[chave].obs.includes(o)) acc[chave].obs.push(o); });
-    } else {
-      acc[chave] = { ...item, qty: item.qty ?? 1, obs };
-    }
-    return acc;
-  }, {});
-  const itensVisiveis = Object.values(itensAgrupados);
+  const itensVisiveis = itensDoResumo(items);
+  // A conta muda com a janela de remover aberta (rodada 348): os itens de uma transferência que não aconteceu voltam, e o
+  // "Remover tudo" de duas valia para três. A quantidade é a da conta de agora. O item não se troca: ele é achado pelo que é,
+  // e não pelo lugar. O que saiu da conta fica como estava, e a recusa fecha a janela.
+  const naContaAgora = escolhida && itensVisiveis.find((i) => mesmoNoResumo(i, escolhida.item));
+  const qtyMax = escolhida ? contarUnidades([naContaAgora ?? escolhida.item]) : 1;
+  const remocao = escolhida && { ...escolhida, qtyMax, qtySel: Math.min(escolhida.qtySel, qtyMax) };
 
   // Todo valor cobrado é arredondado a centavos: taxa de 10% e ajuste
   // percentual geram frações de centavo que estouravam a tolerância do
@@ -111,7 +107,10 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // Um arredondamento de dinheiro só, o de `vendas`: arredondado de dois
   // jeitos na mesma tela é como nasce a diferença de um centavo no fechamento.
 
-  const subtotal      = round2(itensVisiveis.reduce((s, i) => s + i.price * i.qty, 0));
+  // Rodada 342, ajuste 3: a soma é a da comanda, e a mesma que a venda grava. Com um item que não dá para
+  // ler não há conta: a tela diz qual é, e o Receber fica travado, em vez de cobrar R$ 0,00.
+  const contaIlegivel = porQueNaoSoma(items);
+  const subtotal      = contaIlegivel ? 0 : totalItensAtivos(items);
   // Percentual do estabelecimento (padrão 10%), não mais cravado no código.
   const valorTaxa     = aplicarTaxa ? round2(subtotal * (percentualTaxaValido(percentualTaxa) / 100)) : 0;
   const baseComTaxa   = round2(subtotal + valorTaxa);
@@ -194,7 +193,20 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // R$ 30 (item removido depois) zerava o total e a venda saía de graça.
   const ajusteAplicadoErro = ajusteAplicado ? validarAjuste(ajusteAplicado, baseComTaxa).erro : null;
 
-  const podeConfirmar = !ajusteAplicadoErro && itensVisiveis.length > 0 && (isSplit
+  // O campo de dinheiro entrega NaN quando o texto não dá para entender (rodada
+  // 330): nenhuma parte nem o recebido ilegível confirma a venda. A frase do
+  // porquê está junto do campo; o aviso do botão aponta para ele. O recebido só
+  // conta na parte em dinheiro, a única que mostra o campo (ajuste 1 da revisão):
+  // a parte que passou para Pix ou cartão não trava com um campo que sumiu.
+  // Pela mesma razão, o valor da parte só conta na conta dividida (ajuste 2 da
+  // revisão): quando sobra uma parte só, a tela volta ao pagamento único, que
+  // não tem campo de valor (lá vale o total), e o valor ilegível que a parte
+  // levou não pode travar a venda sem campo à vista.
+  const valorIlegivel = pagamentos.some(
+    p => (isSplit && Number.isNaN(p.valor)) || (p.metodo === "dinheiro" && Number.isNaN(p.recebido))
+  );
+
+  const podeConfirmar = !contaIlegivel && !ajusteAplicadoErro && !valorIlegivel && itensVisiveis.length > 0 && (isSplit
     ? pagamentos.every(p => !!p.metodo) && Math.abs(faltaAlocar) < 0.005
     : !!singleMetodo) && !dinheiroInsuficiente && (!usaFiado || !!clienteFiado) && !tefOffline;
 
@@ -294,7 +306,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
 
   // Leva 15.1 — abre o popup de remoção para um item agrupado da lista
   const abrirRemocao = (item) => {
-    setRemocao({ item, qtyMax: item.qty, qtySel: 1, motivo: "" });
+    setRemocao({ item, qtySel: 1, motivo: "" });
     setRemSenha("");
     setRemSenhaErro("");
     setRemSenhaVis(false);
@@ -312,7 +324,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     setRemErro("");
     try {
       const { error } = await onRemoverItem(
-        { name: remocao.item.name, price: remocao.item.price },
+        remocao.item,
         remocao.qtySel,
         remocao.motivo.trim(),
         remSenha,
@@ -354,7 +366,16 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
       // NFC-e automaticamente (destDoCliente). Quando não há cliente, ambos
       // ficam nulos e a nota sai anônima, como antes.
       const resultado = await onConfirm({ vendaId, pagamentos: payloadPagamentos, total, taxaServico: aplicarTaxa, valorTaxa, ajuste: ajusteAplicado, valorAjuste, clienteId: clienteFiado?.id ?? null, cliente: clienteFiado ?? null, dest });
-      if (resultado?.error) {
+      if (resultado?.error && recusaPorClienteExcluido(resultado.error)) {
+        // Rodada 313: o cliente foi excluído em outro aparelho com a conta
+        // aberta, e o banco recusou a venda (GMK03). Ele sai da venda: no fiado,
+        // o seletor pede outro cliente; nas outras formas, o próximo Receber vai
+        // sem cliente, com o mesmo id da venda. Ajuste 1 da revisão: a frase do
+        // banco ("Escolha outro cliente") fica para o fiado, onde o seletor
+        // aparece; sem fiado, a tela diz que o cliente saiu e o que fazer.
+        setClienteFiado(null);
+        setErroConfirmar(usaFiado ? mensagemDoClienteExcluido(resultado.error) : CLIENTE_EXCLUIDO_SAIU_DA_VENDA);
+      } else if (resultado?.error) {
         // O banco recusou o desconto sem autorização ou a conta que não fecha:
         // a frase diz o que fazer (rodada 210).
         setErroConfirmar(falhaAoConfirmarVenda(resultado.error)
@@ -403,7 +424,7 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
   // F015 — dados para os templates de impressão (comprovante/pré-nota).
   const montarVendaParaImpressao = () => ({
     comanda: comanda?.comanda,
-    items: itensVisiveis,
+    items: itensDoPapel(items),
     valorTaxa,
     ajuste: ajusteAplicado,
     valorAjuste,
@@ -446,11 +467,11 @@ export function useCheckout({ comanda, items, onConfirm, onBack, onConcluir, onR
     ajusteSenhaErro, setAjusteSenhaErro, ajusteSenhaVis, setAjusteSenhaVis, aplicandoAjuste,
     setAplicandoAjuste, modoRemocao, setModoRemocao, remocao, setRemocao, remSenha, setRemSenha,
     remSenhaErro, setRemSenhaErro, remSenhaVis, setRemSenhaVis, remErro, setRemErro, removendo,
-    setRemovendo, sz, catalogCompleto, ativos, METODOS, itensAgrupados, itensVisiveis, round2,
+    setRemovendo, sz, catalogCompleto, ativos, METODOS, itensVisiveis, round2,
     subtotal, valorTaxa, baseComTaxa, calcAjuste, valorAjuste, total, ajusteValidacao,
     podeAplicarAjuste, ajusteErroVisivel, ajusteExigeAutorizacao, podeConfirmarAjuste, isSplit,
     singleMetodo, singleRecebido, singleTroco, somaValores, faltaAlocar, usaFiado,
-    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro,
+    metodoIndisponivelOffline, tefOffline, dinheiroInsuficiente, faltaEmDinheiro, podeConfirmar, ajusteAplicadoErro, valorIlegivel, contaIlegivel,
     updatePagamento, removePagamento, addPagamento, dividirPagamento, voltarParaUnico,
     abrirAjuste, fecharAjuste, aplicarAjuste, abrirRemocao, confirmarRemocao,
     buildPayloadPagamentos, finalizar, handleConfirm, confirmarCpfNota, buildPrintPagamentos,

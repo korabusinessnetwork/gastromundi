@@ -31,7 +31,7 @@ function avisoNaoSaiu(pedido, erro) {
   return `Pedido da ${fmtComanda(pedido?.comanda)} lançado, mas não saiu na produção${detalhe}`;
 }
 
-export function useImpressaoLancamentos({ ativo, pending, loading, notify }) {
+export function useImpressaoLancamentos({ ativo, pending, loading, notify, estabelecimento = null }) {
   const semeadoRef = useRef(false);
   const filaRef = useRef(Promise.resolve());
   // Em ref para o efeito não rodar de novo só porque o `notify` mudou de
@@ -44,9 +44,13 @@ export function useImpressaoLancamentos({ ativo, pending, loading, notify }) {
 
     // Primeira passada: tudo que já está na tela nasce marcado. Sem isso,
     // abrir o sistema de manhã reimprimiria toda comanda aberta da véspera.
-    if (!semeadoRef.current) {
+    // Uma vez por estabelecimento enquanto a página estiver aberta: quem entra
+    // na troca de turno ainda imprime o que o Palm lançou nesse meio tempo.
+    const jaSemeado = estabelecimento ? registroLancamentos.jaAbriu(estabelecimento) : semeadoRef.current;
+    if (!jaSemeado) {
       registroLancamentos.marcarPedidos(pending);
       semeadoRef.current = true;
+      if (estabelecimento) registroLancamentos.abrir(estabelecimento);
       return;
     }
 
@@ -80,5 +84,5 @@ export function useImpressaoLancamentos({ ativo, pending, loading, notify }) {
         }
       }
     });
-  }, [ativo, pending, loading]);
+  }, [ativo, pending, loading, estabelecimento]);
 }

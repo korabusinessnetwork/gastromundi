@@ -84,6 +84,29 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+// Rodada 342, ajuste 3: a soma que não era um número virava R$ 0,00 na venda gravada, sem senha de desconto.
+describe("a linha que a tela não sabia somar", () => {
+  const comMais = (linha) => ({ ...selectedComanda, items: [...selectedComanda.items, linha] });
+
+  it.each([
+    ["sem o preço", { uid: "n", id: 3, name: "Água", qty: 1 }],
+    ["com a quantidade em texto", { uid: "n", id: 3, name: "Água", price: 0, qty: "1.0" }],
+    ["que nem é linha", null],
+  ])("%s: o subtotal da venda é o da comanda", async (_caso, linha) => {
+    const { appMock, finalizarPagamento } = setup();
+    await finalizarPagamento(comMais(linha), [], payload);
+    expect(appMock.addSale.mock.calls[0][0]).toMatchObject({ subtotal: 30, total: 30 });
+  });
+
+  it("com um preço que não dá para ler, nada é gravado, e o erro diz qual é o item", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    await expect(finalizarPagamento(comMais({ uid: "n", name: "Água", price: JSON.parse("1e309"), qty: 1 }), [], payload))
+      .rejects.toThrow("Não dá para receber: o preço ou a quantidade de “Água” não é um número.");
+    expect(appMock.addSale).not.toHaveBeenCalled();
+    expect(appMock.removePending).not.toHaveBeenCalled();
+  });
+});
+
 describe("useFinalizarPagamento (regressão do incidente)", () => {
   it("finaliza o pagamento sem lançar exceção e completa todo o fluxo esperado", async () => {
     const { appMock, finalizarPagamento } = setup();
@@ -102,8 +125,9 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     // libera a reserva da mesa
     expect(rpcMock).toHaveBeenCalledWith("limpar_reserva_mesa", { mesa_numero: "5" });
 
-    // baixa estoque do item vendido (chave de objeto sempre vira string)
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    // baixa estoque do item vendido (chave de objeto sempre vira string), com a
+    // venda: é por ela que o cancelamento acha o que de fato saiu (rodada 295).
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: saleGravada.id });
 
     // registra o log com o resumo do método de pagamento (sem ReferenceError)
     expect(logActionMock).toHaveBeenCalledWith(
@@ -129,8 +153,8 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
       { id: 2, name: "Refrigerante", price: 8, qty: 2 },
     ]);
     // baixa estoque dos dois produtos vendidos
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2, { vendaId: expect.any(String) });
   });
 
   it("não desconta estoque de item cancelado nem de item sem produto vinculado", async () => {
@@ -147,7 +171,34 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(comandaComCancelado, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
+  });
+
+  // Rodada 331 (TD088): o combo sem principal (id nulo) baixava só as
+  // escolhas. Os outros produtos fixos e os subprodutos dele ficavam de fora.
+  it("combo sem principal baixa os outros produtos fixos, as escolhas e os subprodutos, uma vez cada", async () => {
+    const baixarEstoqueSubproduto = vi.fn(() => Promise.resolve({ error: null }));
+    const { appMock, finalizarPagamento } = setup({ baixarEstoqueSubproduto });
+    const comandaComMonteSeu = {
+      ...selectedComanda,
+      items: [{
+        id: null, name: "Monte seu lanche", price: 30, qty: 2,
+        combo: {
+          comboId: "c1",
+          produtos: [{ id: 2, nome: "Refrigerante", quantidade: 1 }],
+          subprodutos: [{ id: "s1", nome: "Molho", quantidade: 1, controla_estoque: true }],
+          escolhas: [{ produtoId: 1, nome: "Hambúrguer", qtd: 1 }],
+        },
+      }],
+    };
+
+    await finalizarPagamento(comandaComMonteSeu, [], { ...payload, total: 60, pagamentos: [{ metodo: "pix", valor: 60 }] });
+
+    expect(appMock.baixarEstoque).toHaveBeenCalledTimes(2);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 2, { vendaId: expect.any(String) });
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("2", 2, { vendaId: expect.any(String) });
+    expect(baixarEstoqueSubproduto).toHaveBeenCalledTimes(1);
+    expect(baixarEstoqueSubproduto).toHaveBeenCalledWith("s1", 2, "Molho");
   });
 
   it("produto zerado AINDA passa pela baixa (a RPC clampa em zero e o Jarvas sinaliza a venda sem estoque)", async () => {
@@ -155,7 +206,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("produto fora do mapa de estoque do aparelho TAMBÉM passa pela baixa", async () => {
@@ -167,7 +218,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
 
     await finalizarPagamento(selectedComanda, [], payload);
 
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("mapa de estoque vazio (carga falhou) não impede a baixa de nenhum item", async () => {
@@ -176,7 +227,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     expect(appMock.baixarEstoque).toHaveBeenCalledTimes(1);
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 1, { vendaId: expect.any(String) });
   });
 
   it("crítico 7: converte a quantidade vendida para unidade de estoque via fator_consumo_estoque", async () => {
@@ -187,7 +238,7 @@ describe("useFinalizarPagamento (regressão do incidente)", () => {
     await finalizarPagamento(selectedComanda, [], payload);
 
     // 1 unidade de consumo × fator 0,5 = 0,5 em unidade de estoque
-    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5);
+    expect(appMock.baixarEstoque).toHaveBeenCalledWith("1", 0.5, { vendaId: expect.any(String) });
   });
 
   it("não chama a RPC de liberar mesa quando a comanda não tem mesa", async () => {
@@ -619,6 +670,60 @@ describe("useFinalizarPagamento, Leva 12 (offline-first no checkout)", () => {
     expect(appMock.enfileirarOffline.mock.calls[0][0].dados.id).toBe(enviado.id);
   });
 
+  // Rodada 317, ajuste da revisão: a venda foi para a fila e a internet voltou no
+  // instante seguinte. Tentada direto, a receita era recusada (a venda ainda não está no
+  // banco, 23503), que não é erro de rede, e o Financeiro ficava sem ela.
+  it.each([
+    ["dinheiro", { status: "recebido", descricao: "Venda, comanda 5" }],
+    ["fiado", { status: "previsto", descricao: "Fiado, comanda 5", vencimento: diaLocalDaqui(30) }],
+  ])("a receita de uma venda que foi para a fila vai direto para a fila, em %s", async (metodo, esperado) => {
+    const ordem = [];
+    const { finalizarPagamento } = setup({
+      addSale: vi.fn(async (sale) => { ordem.push(["insert_venda", sale.id]); return { error: null, offline: true }; }),
+      enfileirarOffline: vi.fn((op) => { ordem.push([op.tipo, op.dados]); }),
+    });
+    const onAviso = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], { ...payload, pagamentos: [{ metodo, valor: 30 }], clienteId: "cli-1" }, { onAviso });
+    await waitFor(() => expect(ordem).toHaveLength(2));
+    expect(ordem).toEqual([
+      ["insert_venda", sale.id],
+      ["insert_lancamento", expect.objectContaining({ id: expect.any(String), venda_id: sale.id, valor: 30, cliente_id: "cli-1", ...esperado })],
+    ]);
+    expect(criarLancamentoMock).not.toHaveBeenCalled();
+    expect(onAviso).not.toHaveBeenCalled();
+    expect(reportarFalhaMock).not.toHaveBeenCalled();
+  });
+
+  // Integração da rodada 317 (menor da revisão do ajuste): a nota ainda era tentada na
+  // hora, e o banco a recusava de qualquer jeito, porque a venda não está lá. Pendurada,
+  // ela só entrava na fila depois, com o nome de quem já tinha saído da venda.
+  it("a nota de uma venda que foi para a fila também vai direto para a fila, e a janela diz isso", async () => {
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    const sale = await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(onNfce).toHaveBeenCalled());
+    expect(appMock.enfileirarOffline.mock.calls.map(([op]) => op).filter((op) => op.tipo === "emitir_nfce"))
+      .toEqual([{ tipo: "emitir_nfce", vendaId: sale.id, venda: sale, usuario: "maria" }]);
+    expect(emitirDocumentoFiscalMock).not.toHaveBeenCalled();
+    expect(onNfce.mock.calls).toEqual([[{ estado: "concluido", resultado: { status: "erro", vendaId: sale.id, naFila: true }, venda: sale }]]);
+  });
+
+  it("a venda na fila de quem não emite nota continua sem nota e sem fila", async () => {
+    emissaoFiscalLigadaMock.mockResolvedValueOnce(false);
+    const { appMock, finalizarPagamento } = setup({
+      addonHabilitado: (a) => a === "nfe",
+      addSale: vi.fn(() => Promise.resolve({ error: null, offline: true })),
+    });
+    const onNfce = vi.fn();
+    await finalizarPagamento(selectedComanda, [], payload, { onNfce });
+    await waitFor(() => expect(appMock.enfileirarOffline).toHaveBeenCalledTimes(1));
+    expect(appMock.enfileirarOffline.mock.calls[0][0].tipo).toBe("insert_lancamento");
+    expect(onNfce).not.toHaveBeenCalled();
+  });
+
   it("erro DEFINITIVO do lançamento (não-rede) segue fire-and-forget, sem enfileirar", async () => {
     criarLancamentoMock.mockResolvedValueOnce({ data: null, error: { message: "violates row-level security policy" } });
     const { appMock, finalizarPagamento } = setup();
@@ -726,6 +831,40 @@ describe("useFinalizarPagamento, venda de balcão (semComanda)", () => {
 
     await expect(finalizarPagamento(selectedComanda, [], payload)).resolves.toBeDefined();
     expect(appMock.removePending).toHaveBeenCalledWith("pend-1");
+  });
+});
+
+// Rodada 293 (g25): a venda da comanda de mesa chegava ao banco com
+// vendas.mesa vazio (QA de 24/12/2026, comandas 32, 35 e 36), enquanto o
+// arquivo das comandas guardava a mesa. A venda leva a mesa da comanda; o PDV
+// rápido do celular continua sem mesa, de propósito.
+describe("useFinalizarPagamento, a venda guarda a mesa da comanda", () => {
+  it("a comanda da mesa 5 vira venda com a mesa 5, até a linha de vendas", async () => {
+    const { mapearVendaParaLinhas } = await import("@/features/caixa/regras/vendas");
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento(selectedComanda, [], payload);
+
+    const [venda] = appMock.addSale.mock.calls[0];
+    expect(venda.mesa).toBe("5");
+    expect(mapearVendaParaLinhas(venda).venda.mesa).toBe("5");
+  });
+
+  it("comanda sem mesa (balcão) vira venda sem mesa, nula e não texto vazio", async () => {
+    const { appMock, finalizarPagamento } = setup();
+
+    await finalizarPagamento({ ...selectedComanda, mesa: "" }, [], payload);
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
+  });
+
+  it("o PDV rápido do celular (balcão, sem comanda) continua sem mesa", async () => {
+    const { appMock, finalizarPagamento } = setup();
+    const balcao = { id: "b1", comanda: "Balcão", mesa: null, items: [], garcom: null, created_by: "maria" };
+
+    await finalizarPagamento(balcao, [{ id: 1, name: "Hambúrguer", price: 30, qty: 1 }], payload, { semComanda: true });
+
+    expect(appMock.addSale.mock.calls[0][0].mesa).toBeNull();
   });
 });
 

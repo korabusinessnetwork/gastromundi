@@ -14,6 +14,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -86,7 +87,7 @@ const telaCheiaDeErro = () => screen.queryByText(/não conseguimos carregar os p
 const faixaDeErro = () => screen.queryByText(/não conseguimos atualizar agora/i);
 
 async function montar() {
-  render(<DeliveryView notify={vi.fn()} />);
+  render(<DeliveryView notify={vi.fn()} />, { wrapper: MemoryRouter });
   // A view carrega cardápio e config no mount; sem esperar, o React reclama.
   await screen.findByText(/pedido em andamento|nenhum pedido em andamento/i);
 }
@@ -234,7 +235,7 @@ describe("DeliveryView, mudar o status do pedido", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Aceitar e preparar/ }));
 
-    await waitFor(() => expect(avancarPedido).toHaveBeenCalledWith(PEDIDO, "ana"));
+    await waitFor(() => expect(avancarPedido).toHaveBeenCalledWith(PEDIDO, expect.objectContaining({ username: "ana", role: "admin" })));
   });
 
   it("cancelar pede confirmação e só então cancela", async () => {
@@ -245,6 +246,6 @@ describe("DeliveryView, mudar o status do pedido", () => {
     expect(cancelarPedido).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /Cancelar mesmo/ }));
-    await waitFor(() => expect(cancelarPedido).toHaveBeenCalledWith(PEDIDO, "ana"));
+    await waitFor(() => expect(cancelarPedido).toHaveBeenCalledWith(PEDIDO, expect.objectContaining({ username: "ana", role: "admin" })));
   });
 });

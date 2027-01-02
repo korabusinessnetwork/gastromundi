@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase", async () => {
   return { supabase: createMockSupabase() };
 });
 
-import { buscarVendaCompleta, listarItensDasVendas } from "./vendas";
+import { buscarVendaCompleta, listarItensDasVendas, existeAlgumaVenda } from "./vendas";
 import { supabase } from "@/lib/supabase";
 
 const COMPOSICAO = {
@@ -161,4 +161,33 @@ describe("quem autorizou o item cancelado, na leitura (TD041)", () => {
       expect(leiturasDeItens()[1]).toMatch(/(^|,)composicao(,|$)/);
     },
   );
+});
+
+// Rodada 234: os Primeiros passos perguntam se o estabelecimento já vendeu
+// alguma vez, e não só nos 90 dias que o app carrega.
+describe("existeAlgumaVenda, a pergunta leve", () => {
+  const chamadas = () => supabase.calls.filter((c) => c.table === "vendas");
+
+  it("lê no máximo uma linha, só o id, sem recorte de data", async () => {
+    supabase.setTableResult("vendas", { data: [{ id: "v-antiga" }], error: null });
+
+    expect(await existeAlgumaVenda()).toEqual({ data: true, error: null });
+
+    expect(chamadas().map((c) => [c.method, ...c.args])).toEqual([["select", "id"], ["limit", 1]]);
+  });
+
+  it("nenhuma venda: falso, com certeza", async () => {
+    supabase.setTableResult("vendas", { data: [], error: null });
+    expect(await existeAlgumaVenda()).toEqual({ data: false, error: null });
+  });
+
+  it("leitura que falhou não vira nenhuma venda", async () => {
+    supabase.setTableError("vendas", { message: "Failed to fetch" });
+    expect(await existeAlgumaVenda()).toEqual({ data: null, error: { message: "Failed to fetch" } });
+  });
+
+  it("resposta sem a lista também não é certeza", async () => {
+    supabase.setTableResult("vendas", { data: null, error: null });
+    expect((await existeAlgumaVenda()).data).toBeNull();
+  });
 });

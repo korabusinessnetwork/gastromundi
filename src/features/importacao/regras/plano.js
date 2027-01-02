@@ -181,6 +181,21 @@ export function planejarImportacaoEstoque(itensPlanilha, produtosExistentes, est
   return { definir, iguais, naoEncontrados };
 }
 
+/**
+ * As linhas do plano de estoque na ordem do produto (o número, não o texto),
+ * e no mesmo produto na ordem da planilha. É a ordem em que a função de
+ * servidor importar-dados grava os lotes: o upsert de várias linhas trava o
+ * estoque na ordem em que elas vêm, e a devolução do cancelamento trava na
+ * ordem do produto (ajuste da revisão da rodada 333, B-01). Na ordem da
+ * planilha, as duas ao mesmo tempo caíam em impasse, e o banco derrubava uma.
+ * Devolve uma cópia: o plano fica na ordem da planilha, que é a da tela.
+ * @param {Array<{produto_id:number|string}>} definir - o `definir` do plano
+ * @returns {Array} as mesmas linhas, na ordem do produto
+ */
+export function emOrdemDoProduto(definir) {
+  return [...(definir || [])].sort((a, b) => Number(a.produto_id) - Number(b.produto_id));
+}
+
 /** Achata o resultado do join estoque→products no shape do CSV de export. */
 export function paraLinhasExportEstoque(linhas) {
   return (linhas || [])

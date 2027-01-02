@@ -11,8 +11,10 @@
 //   2. Erro que não é de senha (link do estabelecimento torto, leva 7) acendia
 //      um pip por uma tentativa que nunca foi gasta.
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, act, screen } from "@testing-library/react";
-import { Routes, Route } from "react-router-dom";
+import { fireEvent, act, render, screen } from "@testing-library/react";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 
 vi.mock("@/context/AppContext", async () => {
   const { ganchosDoMock } = await import("@/test/mockApp");
@@ -249,5 +251,88 @@ describe("LoginPage, conta da plataforma na porta do estabelecimento (Run 5, lev
 
     expect(screen.getByText("PAINEL DA PLATAFORMA")).toBeInTheDocument();
     expect(appMock.logout).not.toHaveBeenCalled();
+  });
+});
+
+// Rodada 297 (g27 e g22): os rótulos Usuário e Senha não estavam ligados aos
+// campos (o leitor de tela lia só o texto de exemplo), e o botão Mostrar senha
+// tinha cerca de 25 px de área de toque. O design system pede 44 x 44 px em
+// interface de toque (docs/02_DESIGN_SYSTEM/ESPACAMENTOS.md).
+describe("LoginPage, campos com rótulo e olho com alvo de toque (rodada 297)", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    setAppMock({ currentUser: null, login: vi.fn(() => Promise.resolve({ ok: true })) });
+  });
+
+  it("os rótulos Usuário e Senha dão nome aos campos", async () => {
+    await abrir();
+    expect(screen.getByLabelText("Usuário")).toBe(screen.getByPlaceholderText("Digite seu usuário"));
+    expect(screen.getByLabelText("Senha")).toBe(screen.getByPlaceholderText("Digite sua senha"));
+  });
+
+  it("o botão Mostrar senha continua fora do rótulo, com nome próprio", async () => {
+    await abrir();
+    const olho = screen.getByRole("button", { name: "Mostrar senha" });
+    expect(olho.closest("label")).toBeNull();
+    fireEvent.click(olho);
+    expect(screen.getByLabelText("Senha")).toHaveAttribute("type", "text");
+  });
+
+  it("o botão do olho tem pelo menos 44 x 44 px, e o campo reserva o espaço dele", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/pages/LoginPage.css"), "utf8");
+    const regra = (seletor) => css.match(new RegExp(`^${seletor.replace(/[.]/g, "\\.")} \\{([^}]*)\\}`, "m"))?.[1] ?? "";
+    const olho = regra(".login-page__olho");
+    expect(olho).toMatch(/min-width:\s*44px/);
+    expect(olho).toMatch(/min-height:\s*44px/);
+    const direita = Number(olho.match(/right:\s*(\d+)px/)?.[1] ?? NaN);
+    const reserva = Number(regra(".login-page__input--senha").match(/padding-right:\s*(\d+)px/)?.[1] ?? NaN);
+    expect(reserva).toBeGreaterThanOrEqual(direita + 44);
+  });
+});
+
+// Rodada 341: os Manuais abrem pedindo só o login. Quem saiu com eles abertos deixava o
+// endereço para quem entra depois, que caía nos manuais em vez da tela inicial do cargo.
+describe("LoginPage, para onde vai quem entra", () => {
+  const BIA = { id: 1, name: "Bia", username: "bia", role: "caixa", permissions: { pdv: true } };
+  const tela = (pathname) => (
+    <MemoryRouter initialEntries={[{ pathname: "/login", state: { from: { pathname } } }]}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/app" element={<p>Tela inicial</p>} />
+        <Route path="/app/manuais" element={<p>Os Manuais</p>} />
+        <Route path="/app/clientes" element={<p>Os Clientes</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+  /** Entra pelo formulário: a sessão nasce com o login ainda respondendo, como no app. */
+  async function entrarPelaSenha(vindoDe) {
+    let rerender;
+    const login = vi.fn(() => { setAppMock({ currentUser: BIA, login }); rerender(tela(vindoDe)); return new Promise(() => {}); });
+    setAppMock({ currentUser: null, login });
+    await act(async () => { ({ rerender } = render(tela(vindoDe))); });
+    digitar("Digite seu usuário", "bia");
+    digitar("Digite sua senha", "SenhaCerta#123");
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Entrar/ })); });
+    expect(login).toHaveBeenCalledTimes(1);
+  }
+
+  // Ajuste da revisão: o roteador abre os manuais também com a barra no fim e com maiúscula, e
+  // esses dois endereços escapavam da regra.
+  it.each(["/app/manuais", "/app/manuais/", "/app/Manuais"])("quem entra pela senha depois de alguém que saiu dos manuais (%s) vai para a tela inicial", async (endereco) => {
+    await entrarPelaSenha(endereco);
+    expect(screen.getByText("Tela inicial")).toBeInTheDocument();
+  });
+
+  it("vindo de outra tela, volta a ela, como antes", async () => {
+    await entrarPelaSenha("/app/clientes");
+    expect(screen.getByText("Os Clientes")).toBeInTheDocument();
+  });
+
+  it("a sessão que só voltou, numa aba nova, segue para os manuais que a pessoa abriu", async () => {
+    setAppMock({ currentUser: BIA });
+    await act(async () => { render(tela("/app/manuais")); });
+    expect(screen.getByText("Os Manuais")).toBeInTheDocument();
   });
 });

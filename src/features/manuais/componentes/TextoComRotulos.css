@@ -1,0 +1,13 @@
+/* O nome do botão, da aba ou do campo dentro do texto do manual: negrito, com
+   um fundo leve de botão para o olho achar na hora. Em tela estreita o nome
+   pode quebrar de linha, e cada pedaço leva o fundo inteiro. */
+.manual-rotulo {
+  padding: 1px 6px;
+  border: 1px solid var(--gm-border);
+  border-radius: 6px;
+  background: var(--gm-chip);
+  color: var(--gm-text);
+  font-weight: 700;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

@@ -209,3 +209,50 @@ describe("normalizarItensIA", () => {
     expect(normalizarItensIA(undefined).produtos).toEqual([]);
   });
 });
+
+// Reteste 3 pela tela (rodada 299), a mesma concordância do "1 item consumidos"
+// do Finalizar comanda: os avisos da importação do cardápio (Configurações,
+// Importar e exportar) diziam "1 item(ns) sem seção no PDF entraram" e "1 item(ns)
+// vieram sem nome ou preço válido e foram ignorados". A contagem concorda com o
+// número, no singular e no plural.
+describe("os avisos da importação concordam com a contagem", () => {
+  const SEM_SECAO = `em "${CATEGORIA_PADRAO}", ajuste a categoria na tela de Produtos depois.`;
+  const mensagens = ({ avisos }) => avisos.map((a) => a.mensagem);
+
+  it("PDF com 1 item sem seção: 1 item sem seção no PDF entrou", () => {
+    expect(mensagens(extrairProdutosDoTextoPdf(["X-Salada 24,90"]))).toEqual([
+      `1 item sem seção no PDF entrou ${SEM_SECAO}`,
+    ]);
+  });
+
+  it("PDF com 2 itens sem seção: 2 itens sem seção no PDF entraram", () => {
+    expect(mensagens(extrairProdutosDoTextoPdf(["X-Salada 24,90", "Coca 8,00"]))).toEqual([
+      `2 itens sem seção no PDF entraram ${SEM_SECAO}`,
+    ]);
+  });
+
+  it("leitura por IA com 1 item sem seção: 1 item sem seção entrou", () => {
+    expect(mensagens(normalizarItensIA([{ name: "Pastel", price: 7 }]))).toEqual([
+      `1 item sem seção entrou ${SEM_SECAO}`,
+    ]);
+  });
+
+  it("leitura por IA com 3 itens sem seção: 3 itens sem seção entraram", () => {
+    const tres = [{ name: "Pastel", price: 7 }, { name: "Coxinha", price: 6 }, { name: "Quibe", price: 6 }];
+    expect(mensagens(normalizarItensIA(tres))).toEqual([`3 itens sem seção entraram ${SEM_SECAO}`]);
+  });
+
+  it("leitura por IA com 1 item descartado: 1 item veio sem nome ou preço válido e foi ignorado", () => {
+    const umRuim = [{ name: "Válido", price: 10, category: "X" }, { name: "Sem preço", price: 0 }];
+    expect(mensagens(normalizarItensIA(umRuim))).toEqual([
+      "1 item veio sem nome ou preço válido e foi ignorado, confira o cardápio na prévia.",
+    ]);
+  });
+
+  it("leitura por IA com 4 itens descartados: 4 itens vieram sem nome ou preço válido e foram ignorados", () => {
+    const quatroRuins = [{ name: "Válido", price: 10, category: "X" }, { name: "", price: 10 }, { name: "Sem preço", price: 0 }, { name: "Preço lixo", price: "abc" }, null];
+    expect(mensagens(normalizarItensIA(quatroRuins))).toEqual([
+      "4 itens vieram sem nome ou preço válido e foram ignorados, confira o cardápio na prévia.",
+    ]);
+  });
+});

@@ -15,6 +15,13 @@
   z-index: 9100;
 }
 
+/* Por cima da folha e do que estava embaixo dela, sem pintar nada: recebe o segundo toque do mesmo gesto (SeguraOToque). */
+.segura-o-toque {
+  position: fixed;
+  inset: 0;
+  z-index: 9200;
+}
+
 .escolhas-sheet__backdrop {
   position: absolute;
   inset: 0;
@@ -167,6 +174,41 @@
   font-family: var(--gm-font-texto);
   font-size: var(--fs-sm);
   color: var(--gm-muted);
+}
+
+/* O que sai do pedido e a observação que vai junto, antes das perguntas (rodada 350). Rola com elas: com uma observação
+   comprida, o botão de confirmar continua à vista. */
+.escolhas-sheet__nota {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--gm-border);
+  background: var(--gm-surface);
+  color: var(--gm-text);
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* A cozinha avisou que a opção escolhida acabou, com a folha aberta. */
+.escolhas-sheet__acabou {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--gm-font-texto);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  font-weight: 700;
+  color: var(--gm-red);
+}
+
+.escolhas-sheet__acabou svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
 }
 
 .escolhas-sheet__opcoes {

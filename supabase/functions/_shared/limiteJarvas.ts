@@ -1,11 +1,32 @@
 // Limite diário de perguntas ao Jarvas (migration 20261230_jarvas_limite_diario.sql).
 // Regra pura, testada em src/features/jarvas/regras/limiteJarvas.test.js.
 
-export type CotaJarvas = { permitido?: boolean; motivo?: string; usadas?: number; limite?: number; tenant_id?: string; dia?: string } | null;
+import {
+  ERRO_CARGO_JARVAS,
+  ERRO_MENSALIDADE_JARVAS,
+  ERRO_PLANO_SEM_JARVAS,
+  ERRO_SEM_ESTABELECIMENTO_JARVAS,
+  ERRO_SEM_PERMISSAO_JARVAS,
+} from "./guardaEntrada.ts";
+
+export type CotaJarvas = { permitido?: boolean; motivo?: string; mensagem?: string; usadas?: number; limite?: number; tenant_id?: string; dia?: string } | null;
 export type ErroRpc = { code?: string; message?: string } | null;
 
 /** Códigos de "a função não existe": a migration ainda não foi aplicada. */
 const FUNCAO_AUSENTE = new Set(["PGRST202", "42883"]);
+
+/**
+ * As portas que o consumo confere no banco (jarvas_portas_do_login, 20270222,
+ * rodada 222), cada uma com a frase da tela. A frase é a da função de borda,
+ * nunca o texto que veio do banco; as duas são iguais, e o guard da migration
+ * cobra isso.
+ */
+const RECUSA_DAS_PORTAS = new Map<string, string>([
+  ["sem_modulo", ERRO_PLANO_SEM_JARVAS],
+  ["mensalidade", ERRO_MENSALIDADE_JARVAS],
+  ["cargo", ERRO_CARGO_JARVAS],
+  ["sem_permissao", ERRO_SEM_PERMISSAO_JARVAS],
+]);
 
 /**
  * Decide se a pergunta segue, a partir da resposta de `jarvas_consumir_pergunta`.
@@ -19,8 +40,10 @@ export function decidirCotaJarvas(cota: CotaJarvas, erro: ErroRpc): { segue: tru
   }
   if (cota?.permitido) return { segue: true };
   if (cota?.motivo === "sem_estabelecimento") {
-    return { segue: false, status: 403, mensagem: "O assistente só responde dentro de um estabelecimento." };
+    return { segue: false, status: 403, mensagem: ERRO_SEM_ESTABELECIMENTO_JARVAS };
   }
+  const porta = typeof cota?.motivo === "string" ? RECUSA_DAS_PORTAS.get(cota.motivo) : undefined;
+  if (porta) return { segue: false, status: 403, mensagem: porta };
   const limite = Number(cota?.limite) || 0;
   if (limite <= 0) {
     return { segue: false, status: 429, mensagem: "O plano do estabelecimento não inclui perguntas ao Jarvas." };

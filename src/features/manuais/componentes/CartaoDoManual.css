@@ -1,0 +1,98 @@
+/* Cartão de artigo do índice. O botão do título estica por cima do cartão
+   inteiro (::after), então qualquer toque no cartão abre o artigo. */
+.manual-cartao {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 180px;
+  padding: 20px;
+  border: 1.5px solid var(--gm-border);
+  border-radius: 16px;
+  background: var(--gm-card);
+  transition: border-color 0.18s, background 0.18s;
+}
+
+.manual-cartao:hover {
+  border-color: color-mix(in srgb, var(--gm-accent) 45%, var(--gm-border));
+  background: color-mix(in srgb, var(--gm-accent) 3%, var(--gm-card));
+}
+
+.manual-cartao:focus-within {
+  border-color: var(--gm-accent);
+  box-shadow: 0 0 0 3px var(--gm-input-ring);
+}
+
+.manual-cartao__assunto {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: var(--gm-alow);
+  color: var(--gm-accent);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  font-weight: 700;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.manual-cartao__titulo {
+  margin: 0;
+  font-family: var(--gm-font-titulo);
+  font-size: var(--fs-xl);
+  line-height: var(--lh-xl);
+  font-weight: 800;
+}
+
+.manual-cartao__abrir {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--gm-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.manual-cartao__abrir::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+}
+
+.manual-cartao__abrir:focus-visible {
+  outline: none;
+}
+
+.manual-cartao__resumo {
+  margin: 0;
+  flex: 1;
+  color: var(--gm-muted);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+}
+
+.manual-cartao__rodape {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--gm-muted);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.manual-cartao__tempo,
+.manual-cartao__ler {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.manual-cartao__ler {
+  color: var(--gm-accent);
+  font-weight: 700;
+}

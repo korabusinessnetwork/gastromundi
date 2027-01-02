@@ -32,7 +32,7 @@ export function createMockSupabase() {
     calls.push(record);
 
     const builder = {};
-    const chainable = ["select", "eq", "neq", "not", "is", "order", "limit", "range", "gt", "gte", "lt", "lte", "in", "match", "or", "contains", "single", "maybeSingle"];
+    const chainable = ["select", "eq", "neq", "not", "is", "order", "limit", "range", "gt", "gte", "lt", "lte", "in", "match", "or", "contains", "single", "maybeSingle", "setHeader"];
     for (const m of chainable) {
       builder[m] = vi.fn((...a) => {
         calls.push({ table, method: m, args: a });
@@ -67,9 +67,11 @@ export function createMockSupabase() {
 
   const rpc = vi.fn((name, params) => {
     calls.push({ rpc: name, args: [params] });
-    if (rpcErrors[name]) return Promise.resolve({ data: null, error: rpcErrors[name] });
-    if (rpcResults[name]) return Promise.resolve(rpcResults[name]);
-    return Promise.resolve({ data: null, error: null });
+    const resposta = rpcErrors[name] ? { data: null, error: rpcErrors[name] } : rpcResults[name] ?? { data: null, error: null };
+    // `.setHeader` como no client de verdade: prende a chamada a um token (rodada 236).
+    const chamada = Promise.resolve(resposta);
+    chamada.setHeader = vi.fn((...args) => { calls.push({ rpc: name, method: "setHeader", args }); return chamada; });
+    return chamada;
   });
 
   // Callbacks de realtime registrados, por nome de canal. Guardar isso é o que
